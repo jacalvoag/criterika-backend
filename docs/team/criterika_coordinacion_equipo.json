@@ -1,8 +1,8 @@
 {
   "documento": {
     "titulo": "Criterika: contexto y coordinación del equipo",
-    "version": "1.0.0",
-    "fecha_local": "2026-11-15",
+    "version": "1.1.0",
+    "fecha_local": "2026-11-28",
     "zona_horaria": "America/Mexico_City",
     "idioma": "es-MX",
     "destinatarios": ["José", "Uzzi", "Rafael"],
@@ -15,6 +15,7 @@
     "precedencia": "Respetar los acuerdos e instrucciones vigentes. Una contradicción entre contrato, arquitectura, modelo y código se informa y resuelve antes de integrar; no se cambia unilateralmente una fuente."
   },
   "acuerdos_principales": [
+    "Vigente desde 2026-11-28 por decisión explícita de José: los bloques compartidos, la autenticación y sus derivados y las 142 operaciones HTTP pasan a José; Uzzi y Rafael conservan solo entregas autónomas de su especialidad. El reparto anterior se conserva como procedencia histórica y no implica trabajo completado.",
     "Una rama por funcionalidad o bloque coherente, con varios commits pequeños y entendibles.",
     "Permanecer en la rama durante ese bloque y sus revisiones; no crear ramas por cada commit, archivo, método, prueba o corrección.",
     "Crear otra rama cuando comienza otro bloque, un trabajo independiente en paralelo o una urgencia coordinada. Una rama ya integrada no se reutiliza para otro bloque.",
@@ -621,9 +622,9 @@
     "prefijo_comun": "/api/v1",
     "total": 142,
     "cantidades_funcionales": {
-      "jose": 4,
-      "uzzi": 69,
-      "rafael": 69
+      "jose": 142,
+      "uzzi": 0,
+      "rafael": 0
     },
     "propietario_persistencia_todas": "José",
     "convencion": "Cada cadena contiene MÉTODO y ruta sin prefijo común. Se asigna responsabilidad funcional; no se reasigna SQL.",
@@ -776,7 +777,13 @@
         "POST /admin/players/{playerId}/life-adjustments",
         "POST /admin/players/{playerId}/progress-corrections"
       ]
-    }
+    },
+    "cantidades_funcionales_historicas": {
+      "jose": 4,
+      "uzzi": 69,
+      "rafael": 69
+    },
+    "nota_vigencia": "Desde 2026-11-28 el responsable actual de todas las operaciones es José; por_integrante conserva la procedencia histórica."
   },
   "uso_por_asistentes": {
     "contexto": "Compartir este JSON con el repositorio y leer las fuentes actuales antes de modificar.",
@@ -800,9 +807,23 @@
       "Cambian operaciones/contrato.",
       "Cambian arquitectura o interfaces públicas.",
       "Se implementan realmente nuevas etapas o cambian herramientas/validaciones.",
-      "Cambian acuerdos de commits, ramas o integración."
+      "Cambian acuerdos de commits, ramas o integración.",
+      "Cambia la distribución por decisión explícita de José."
     ],
     "coherencia": "Actualizar el JSON y el acuerdo de responsabilidades cuando cambie una regla. Consultar especificaciones actuales y código revisado antes de cada bloque.",
     "datos_excluidos": "Credenciales, endpoints reales de RDS, datos personales de usuarios, claves de proveedor y usuarios GitHub supuestos."
+  },
+  "distribucion_vigente": {
+    "fecha": "2026-11-28",
+    "decision": "José",
+    "jose": [
+      "Bloques compartidos José–Uzzi, Uzzi–Rafael y José–Rafael.",
+      "Autenticación y derivados.",
+      "Integración HTTP de las 142 operaciones.",
+      "Base de datos, persistencia y mantenimiento."
+    ],
+    "uzzi_y_rafael": "Solo entregas autónomas de su especialidad (componentes y reglas puras) sin depender de autenticación, persistencia ni integración compartida.",
+    "regla": "Reasignar no completa una tarea ni elimina dependencias técnicas; el estado se declara por separado.",
+    "historico": "Las secciones responsabilidades y asignacion_operaciones.por_integrante conservan el reparto original como procedencia."
   }
 }
