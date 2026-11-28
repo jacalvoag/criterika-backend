@@ -14,6 +14,8 @@ export interface VerifiedPlayer {
   readonly accountId: string;
   readonly sessionId: string;
   readonly actor: { readonly tipo: 'JUGADOR'; readonly actorId: string };
+  /** Last confirmation of identity of this session, if any; see hasRecentIdentity. */
+  readonly identityConfirmedAt: Date | null;
 }
 
 /** Trusted context for TransactionRunner.run; requestId comes from correlation. */
@@ -104,6 +106,7 @@ export class PlayerSessionVerifier {
         accountId: claims.accountId,
         sessionId: claims.sessionId,
         actor: { tipo: 'JUGADOR', actorId: claims.accountId },
+        identityConfirmedAt: session.identidadConfirmadaEn,
       },
     };
   }

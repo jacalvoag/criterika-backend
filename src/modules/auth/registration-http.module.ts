@@ -34,6 +34,10 @@ import { PlayerLogoutService } from './player-logout.js';
 import { PlayerLoginApplication } from './player-login-application.js';
 import { PlayerLoginHttpController } from './player-login-http.controller.js';
 import { PlayerLoginService } from './player-login.js';
+import { CredentialAttemptLimiter } from './credential-attempt-limiter.js';
+import { PlayerReauthenticationHttpController } from './player-reauthentication-http.controller.js';
+import { SessionReauthentication } from './session-reauthentication.js';
+import { PostgresSessionIdentityRepository } from '../security/repositories/session-identity.repository.js';
 
 @Module({})
 export class RegistrationHttpModule {
@@ -50,6 +54,7 @@ export class RegistrationHttpModule {
         RegistrationHttpController,
         PlayerLoginHttpController,
         PlayerLogoutHttpController,
+        PlayerReauthenticationHttpController,
       ],
       providers: [
         limiter,
@@ -127,6 +132,32 @@ export class RegistrationHttpModule {
           ) => new PlayerSessionVerifier(key, runner, sessions),
         },
         PlayerAuthGuard,
+        PostgresSessionIdentityRepository,
+        {
+          provide: CredentialAttemptLimiter,
+          useFactory: () => new CredentialAttemptLimiter(),
+        },
+        {
+          provide: SessionReauthentication,
+          inject: [
+            TransactionRunner,
+            PostgresSessionIdentityRepository,
+            RegistrationPasswords,
+            CredentialAttemptLimiter,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            identities: PostgresSessionIdentityRepository,
+            passwords: RegistrationPasswords,
+            limiter: CredentialAttemptLimiter,
+          ) =>
+            new SessionReauthentication({
+              runner,
+              identities,
+              passwords,
+              limiter,
+            }),
+        },
         {
           provide: PlayerLogoutService,
           inject: [TransactionRunner, PostgresSessionAccessRepository],

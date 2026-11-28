@@ -1,10 +1,12 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ThrottlerStorageService } from '@nestjs/throttler';
-import type { RegistrationRateLimiter } from './registration-http.controller.js';
+import type {
+  RateLimitedOperation,
+  RegistrationRateLimiter,
+} from './registration-http.controller.js';
 
-type Operation =
-  'documents' | 'start' | 'resend' | 'verify' | 'login' | 'refresh';
+type Operation = RateLimitedOperation;
 const WINDOW_MS = 60_000;
 const GLOBAL_LIMIT = 500;
 const MAX_ACTIVE_KEYS = 10_000;
@@ -15,6 +17,7 @@ const LIMITS: Record<Operation, number> = {
   verify: 30,
   login: 10,
   refresh: 30,
+  reauthentication: 10,
 };
 
 /**

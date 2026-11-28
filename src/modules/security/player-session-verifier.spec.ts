@@ -110,6 +110,7 @@ describe('PlayerSessionVerifier', () => {
         accountId,
         sessionId,
         actor: { tipo: 'JUGADOR', actorId: accountId },
+        identityConfirmedAt: null,
       },
     });
     expect(findActive).toHaveBeenCalledWith(
@@ -188,6 +189,7 @@ describe('PlayerSessionVerifier', () => {
           accountId,
           sessionId,
           actor: { tipo: 'JUGADOR', actorId: accountId },
+          identityConfirmedAt: null,
         },
         'req-1',
       ),

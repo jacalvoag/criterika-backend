@@ -9,7 +9,7 @@ import type { Response } from 'express';
 import { sendAuthResult } from './auth-http-response.js';
 
 /**
- * problem+json for authenticated auth routes: the player guard's 401 keeps its
+ * problem+json for authenticated auth routes: the player guards' 401 and 403 keep its
  * public code and gains correlation; any other failure is a generic 500.
  */
 @Catch()
@@ -20,12 +20,22 @@ export class AuthenticatedProblemFilter implements ExceptionFilter {
     const requestId = randomUUID();
     response.setHeader('X-Request-Id', requestId);
     response.setHeader('Cache-Control', 'no-store');
-    if (exception instanceof HttpException && exception.getStatus() === 401) {
-      response.setHeader('WWW-Authenticate', 'Bearer');
+    if (
+      exception instanceof HttpException &&
+      (exception.getStatus() === 401 || exception.getStatus() === 403)
+    ) {
+      const status = exception.getStatus();
+      if (status === 401) response.setHeader('WWW-Authenticate', 'Bearer');
       const body = exception.getResponse() as { code?: string };
       return sendAuthResult(response, requestId, {
-        status: 401,
-        body: { code: body.code ?? 'AUTHENTICATION_REQUIRED' },
+        status,
+        body: {
+          code:
+            body.code ??
+            (status === 401
+              ? 'AUTHENTICATION_REQUIRED'
+              : 'OPERATION_FORBIDDEN'),
+        },
       });
     }
     return sendAuthResult(response, requestId, {
