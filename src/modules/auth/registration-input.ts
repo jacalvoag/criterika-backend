@@ -2,7 +2,10 @@ import { parseAcceptanceInput } from '../legal/acceptance-input.js';
 import type { RegistrationLegalSelection } from '../legal/registration-selection.js';
 import { checkRegistrationAge } from './registration-eligibility.js';
 import type { LeapDayAnniversary } from './registration-eligibility.js';
-import { normalizeRegistrationEmail } from './registration-email.js';
+import {
+  isRegistrationMailbox,
+  normalizeRegistrationEmail,
+} from './registration-email.js';
 import { isRegistrationPasswordLengthValid } from './registration-password.js';
 
 interface RegistrationDatePolicy {
@@ -42,8 +45,6 @@ const fields = [
   'contrasena',
   'aceptacion',
 ];
-const emailAtom = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+$/i;
-const domainLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 
 function isName(value: unknown): value is string {
   return (
@@ -51,18 +52,6 @@ function isName(value: unknown): value is string {
     value.trim().length > 0 &&
     !value.includes('\0') &&
     Array.from(value).length <= 120
-  );
-}
-
-function isMailbox(value: string): boolean {
-  const parts = value.split('@');
-  if (value.length > 254 || parts.length !== 2) return false;
-  const [local, domain] = parts;
-  return (
-    local.length <= 64 &&
-    !/\s/.test(value) &&
-    local.split('.').every((atom) => emailAtom.test(atom)) &&
-    domain.split('.').every((label) => domainLabel.test(label))
   );
 }
 
@@ -94,7 +83,7 @@ export function parseRegistrationInput(
   );
   if (!age.ok) return age;
 
-  if (typeof correo !== 'string' || !isMailbox(correo.trim())) {
+  if (typeof correo !== 'string' || !isRegistrationMailbox(correo.trim())) {
     return { ok: false, reason: 'INVALID_EMAIL' };
   }
   if (
