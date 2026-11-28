@@ -33,7 +33,9 @@ export type RateLimitedOperation =
   | 'admin_resend'
   | 'admin_verify'
   | 'admin_refresh'
-  | 'admin_logout';
+  | 'admin_logout'
+  | 'session_list'
+  | 'session_revoke';
 
 export const REGISTRATION_RATE_LIMITER = Symbol('REGISTRATION_RATE_LIMITER');
 

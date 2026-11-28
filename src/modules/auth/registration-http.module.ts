@@ -30,6 +30,10 @@ import {
 } from '../security/player-session-verifier.js';
 import type { PlayerAccessTokenKey } from '../security/player-access-token.js';
 import { PlayerLogoutHttpController } from './player-logout-http.controller.js';
+import { PlayerSessionManagement } from './player-session-management.js';
+import { PlayerSessionsHttpController } from './player-sessions-http.controller.js';
+import { PostgresSessionManagementRepository } from '../security/repositories/session-management.repository.js';
+import { IdempotencyStore } from '../../database/idempotency-store.js';
 import { PlayerLogoutService } from './player-logout.js';
 import { PlayerLoginApplication } from './player-login-application.js';
 import { PlayerLoginHttpController } from './player-login-http.controller.js';
@@ -83,6 +87,7 @@ export class RegistrationHttpModule {
         RegistrationHttpController,
         PlayerLoginHttpController,
         PlayerLogoutHttpController,
+        PlayerSessionsHttpController,
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
@@ -93,6 +98,37 @@ export class RegistrationHttpModule {
         limiter,
         PostgresLoginAccountRepository,
         PostgresSessionAccessRepository,
+        PostgresSessionManagementRepository,
+        {
+          provide: IdempotencyStore,
+          inject: [REGISTRATION_SETTINGS],
+          useFactory: (settings: RegistrationSettings) =>
+            new IdempotencyStore(
+              settings.idempotencyHmac,
+              settings.idempotencyEncryption,
+            ),
+        },
+        {
+          provide: PlayerSessionManagement,
+          inject: [
+            TransactionRunner,
+            PostgresSessionManagementRepository,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            management: PostgresSessionManagementRepository,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+          ) =>
+            new PlayerSessionManagement({
+              runner,
+              management,
+              sessions,
+              idempotency,
+            }),
+        },
         PostgresPlayerProfileRepository,
         PostgresPlayerAccountStateRepository,
         {
