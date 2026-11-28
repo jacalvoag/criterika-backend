@@ -63,6 +63,20 @@ export function verifyPlayerAccessToken(
   key: PlayerAccessTokenKey,
   now: Date,
 ): PlayerAccessTokenResult {
+  return verifyAccessToken(token, key, now, 'JUGADOR');
+}
+
+/**
+ * Same checks for any role. The key carries the audience of that role: player
+ * and administrator tokens differ in audience and `rol`, so one never opens
+ * the other's routes.
+ */
+export function verifyAccessToken(
+  token: unknown,
+  key: PlayerAccessTokenKey,
+  now: Date,
+  role: 'JUGADOR' | 'ADMINISTRADOR',
+): PlayerAccessTokenResult {
   if (!Number.isFinite(now.getTime()))
     throw new RangeError('Instante de verificación inválido.');
   if (typeof token !== 'string' || token.length > MAX_TOKEN_LENGTH)
@@ -95,7 +109,7 @@ export function verifyPlayerAccessToken(
   if (claims.iss !== key.issuer) return { ok: false, reason: 'INVALID_ISSUER' };
   if (claims.aud !== key.audience)
     return { ok: false, reason: 'INVALID_AUDIENCE' };
-  if (claims.rol !== 'JUGADOR') return { ok: false, reason: 'INVALID_ROLE' };
+  if (claims.rol !== role) return { ok: false, reason: 'INVALID_ROLE' };
   const { sub, sid, iat, exp } = claims;
   if (
     typeof sub !== 'string' ||

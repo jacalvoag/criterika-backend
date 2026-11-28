@@ -78,7 +78,7 @@ export class PublicRegistrationIdempotency {
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         i.key,
       ) ||
-      !/^(?:\/api\/v1\/auth\/registrations(?:\/[0-9a-f-]{36}\/(?:resend|verify))?|\/api\/v1\/auth\/sessions|\/api\/v1\/auth\/refresh|\/api\/v1\/auth\/password-reset-requests|\/api\/v1\/auth\/password-resets)$/.test(
+      !/^(?:\/api\/v1\/auth\/registrations(?:\/[0-9a-f-]{36}\/(?:resend|verify))?|\/api\/v1\/auth\/sessions|\/api\/v1\/auth\/refresh|\/api\/v1\/auth\/password-reset-requests|\/api\/v1\/auth\/password-resets|\/api\/v1\/admin\/auth\/challenges(?:\/[0-9a-f-]{36}\/(?:resend|verify))?|\/api\/v1\/admin\/auth\/refresh)$/.test(
         i.route,
       ) ||
       fingerprint.length !== 32
@@ -180,10 +180,7 @@ export class PublicRegistrationIdempotency {
         typeof body !== 'object' ||
         (status !== 200 && status !== 201) ||
         body.sessionId !== binding.sessionId ||
-        body.usuario === null ||
-        typeof body.usuario !== 'object' ||
-        Array.isArray(body.usuario) ||
-        body.usuario.id !== binding.accountId
+        !principalMatches(body.usuario ?? body.administrador, binding.accountId)
       ) {
         throw new PersistenceInvariantError(
           'Vinculación de respuesta no válida.',
@@ -210,4 +207,17 @@ export class PublicRegistrationIdempotency {
     );
     requireOne(r.rowCount);
   }
+}
+
+function principalMatches(
+  value: JsonValue | undefined,
+  accountId: string,
+): boolean {
+  return (
+    value !== null &&
+    value !== undefined &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    value.id === accountId
+  );
 }

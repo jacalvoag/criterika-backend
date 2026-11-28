@@ -93,6 +93,16 @@ export class PostgresAdminChallengeRepository {
     );
     return rows[0] ?? null;
   }
+  /** Destination of an open challenge, to compose the new code mail; resend re-validates under lock. */
+  async findDestination(tx: PoolClient, id: string): Promise<string | null> {
+    await requireSystemContext(tx);
+    const { rows } = await tx.query<{ correo: string }>(
+      `SELECT correo_destino AS correo FROM criterika.desafios_verificacion
+       WHERE id=$1 AND clase='CODIGO' AND finalidad='LOGIN_ADMIN'`,
+      [id],
+    );
+    return rows[0]?.correo ?? null;
+  }
   async resend(
     tx: PoolClient,
     id: string,

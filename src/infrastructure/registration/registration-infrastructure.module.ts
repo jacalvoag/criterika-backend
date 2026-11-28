@@ -121,6 +121,7 @@ class RegistrationConfigurationModule {}
           s.jwtIssuer,
           s.jwtAudience,
           s.jwtKeyId,
+          s.jwtAdminAudience,
         ),
     },
     {
