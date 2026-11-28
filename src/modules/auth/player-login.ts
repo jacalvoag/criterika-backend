@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { JsonValue } from '../../database/persistence-values.js';
 import type { LoginAccount } from '../accounts/repositories/login-account.repository.js';
+import { serverInstant } from '../../database/persistence-checks.js';
 import {
   PlayerSessionView,
   type IssuedPlayerSession,
@@ -52,6 +53,7 @@ export interface PlayerLoginDependencies extends PlayerSessionViewDependencies {
       tx: PoolClient,
       email: string,
       role: 'JUGADOR',
+      forUpdate?: boolean,
     ): Promise<LoginAccount | null>;
   };
   passwords: {
@@ -105,6 +107,7 @@ export class PlayerLoginService {
     tx: PoolClient,
     input: PlayerLoginInput,
     at: Date,
+    clock: () => Date = () => at,
   ): Promise<PlayerLoginResult> {
     const d = this.dependencies;
     const account = await d.accounts.findByNormalizedEmail(
@@ -119,7 +122,23 @@ export class PlayerLoginService {
     if (!account || !passwordOk || account.correoConfirmadoEn === null)
       return { kind: 'rejected', code: 'INVALID_CREDENTIALS' };
 
-    const prepared = await this.view.prepare(tx, account.id, at);
+    // Argon2 runs without a row lock. Re-read under the account lock before
+    // issuing anything: a concurrent password change must win over this login.
+    const current = await d.accounts.findByNormalizedEmail(
+      tx,
+      input.email,
+      'JUGADOR',
+      true,
+    );
+    if (
+      !current ||
+      current.id !== account.id ||
+      current.contrasenaHash !== account.contrasenaHash ||
+      current.correoConfirmadoEn === null
+    )
+      return { kind: 'rejected', code: 'INVALID_CREDENTIALS' };
+    const issuedAt = serverInstant(clock);
+    const prepared = await this.view.prepare(tx, account.id, issuedAt);
     if (!prepared.ok)
       return {
         kind: 'rejected',
@@ -128,7 +147,11 @@ export class PlayerLoginService {
             ? 'INVALID_CREDENTIALS'
             : 'LEGAL_CONFIGURATION_MISSING',
       };
-    const session = await d.sessions.issueForNewPlayer(tx, account.id, at);
+    const session = await d.sessions.issueForNewPlayer(
+      tx,
+      account.id,
+      issuedAt,
+    );
     return {
       kind: 'success',
       accountId: account.id,

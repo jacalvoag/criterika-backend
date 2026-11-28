@@ -110,6 +110,43 @@ describe('parsePlayerLoginInput', () => {
   });
 });
 
+describe('PlayerLoginService: credencial vigente al emitir sesión', () => {
+  it('emite con el reloj posterior a la espera por el bloqueo', async () => {
+    const { deps, service } = build();
+    const afterLock = new Date(at.getTime() + 60_000);
+    await service.login(tx, input, at, () => afterLock);
+    expect(deps.accounts.findByNormalizedEmail).toHaveBeenLastCalledWith(
+      tx,
+      input.email,
+      'JUGADOR',
+      true,
+    );
+    expect(deps.states.getOwned).toHaveBeenCalledWith(tx, ID, afterLock);
+    expect(deps.sessions.issueForNewPlayer).toHaveBeenCalledWith(
+      tx,
+      ID,
+      afterLock,
+    );
+  });
+  it.each([
+    ['contraseña modificada', { ...account, contrasenaHash: 'new-hash' }],
+    ['correo sin confirmar', { ...account, correoConfirmadoEn: null }],
+    ['cuenta ya no disponible', null],
+    ['cuenta distinta', { ...account, id: SID }],
+  ])('rechaza %s después de verificar Argon2', async (_name, locked) => {
+    const { deps, service } = build();
+    deps.accounts.findByNormalizedEmail
+      .mockResolvedValueOnce(account)
+      .mockResolvedValueOnce(locked);
+    expect(await service.login(tx, input, at)).toEqual({
+      kind: 'rejected',
+      code: 'INVALID_CREDENTIALS',
+    });
+    expect(deps.passwords.verify).toHaveBeenCalledTimes(1);
+    expect(deps.sessions.issueForNewPlayer).not.toHaveBeenCalled();
+  });
+});
+
 describe('PlayerLoginService', () => {
   it('emite la sesión con el perfil y sin exponer el hash', async () => {
     const { deps, service } = build();

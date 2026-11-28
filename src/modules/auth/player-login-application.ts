@@ -19,6 +19,7 @@ export interface PlayerLoginApplicationDependencies {
       tx: PoolClient,
       input: { email: string; password: string },
       at: Date,
+      clock?: () => Date,
     ): Promise<PlayerLoginResult>;
   };
   idempotency: {
@@ -52,6 +53,7 @@ export class PlayerLoginApplication {
           tx,
           parsed.value,
           clock(),
+          clock,
         );
         if (outcome.kind === 'rejected') return reject(outcome.code);
         return {
