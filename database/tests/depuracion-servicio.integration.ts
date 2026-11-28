@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { legalPublicationFixture } from './helpers/legal-publication.fixture.js';
 import { TransactionRunner } from '../../src/database/transaction-runner.js';
 import { seedTaskStates } from './helpers/task-states.fixture.js';
+import { PostgresIdempotencyRetentionRepository } from '../../src/modules/system/repositories/idempotency-retention.repository.js';
 import { PostgresTaskStatusRepository } from '../../src/modules/system/repositories/task-status.repository.js';
 import { PostgresSessionRetentionRepository } from '../../src/modules/system/repositories/session-retention.repository.js';
 import { PostgresTemporaryDataPurgeRepository } from '../../src/modules/system/repositories/temporary-data-purge.repository.js';
@@ -13,6 +14,7 @@ const service = new TemporaryDataPurgeService(
   new TransactionRunner(operator),
   new PostgresTemporaryDataPurgeRepository(),
   new PostgresSessionRetentionRepository(),
+  new PostgresIdempotencyRetentionRepository(),
   new PostgresTaskStatusRepository(),
   {
     registrationGraceMs: 10 * 60_000,
@@ -76,6 +78,7 @@ describe('servicio de depuración sobre PostgreSQL', () => {
       registrations: 1,
       challenges: 1,
       sessions: 0,
+      responses: 0,
       sessionsBlocked: 0,
       skipped: 0,
       partial: false,

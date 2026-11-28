@@ -4,6 +4,7 @@ import { TransactionRunner } from '../../src/database/transaction-runner.js';
 import { seedTaskStates } from './helpers/task-states.fixture.js';
 import { PersistenceInvariantError } from '../../src/database/persistence-values.js';
 import { PostgresSessionRetentionRepository } from '../../src/modules/system/repositories/session-retention.repository.js';
+import { PostgresIdempotencyRetentionRepository } from '../../src/modules/system/repositories/idempotency-retention.repository.js';
 import { PostgresTaskStatusRepository } from '../../src/modules/system/repositories/task-status.repository.js';
 import { PostgresTemporaryDataPurgeRepository } from '../../src/modules/system/repositories/temporary-data-purge.repository.js';
 import { TemporaryDataPurgeService } from '../../src/modules/system/temporary-data-purge.service.js';
@@ -17,6 +18,7 @@ const service = new TemporaryDataPurgeService(
   maintenance,
   new PostgresTemporaryDataPurgeRepository(),
   new PostgresSessionRetentionRepository(),
+  new PostgresIdempotencyRetentionRepository(),
   repository,
   {
     registrationGraceMs: 600_000,
