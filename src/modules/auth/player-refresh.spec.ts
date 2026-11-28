@@ -81,6 +81,22 @@ describe('parsePlayerRefreshInput', () => {
 });
 
 describe('PlayerRefreshService', () => {
+  it('comprueba el vencimiento con el reloj posterior al bloqueo y no emite acceso vencido', async () => {
+    const { deps, service } = build();
+    let current = at;
+    deps.sessions.rotateRefresh.mockImplementation(
+      async (...args: unknown[]) => {
+        current = session.expiraEn;
+        expect((args[5] as () => Date)()).toEqual(current);
+        return true;
+      },
+    );
+    expect(await service.refresh(tx, TOKEN, at, () => current)).toEqual({
+      kind: 'rejected',
+      code: 'AUTHENTICATION_REQUIRED',
+    });
+    expect(deps.access.issueAccess).not.toHaveBeenCalled();
+  });
   it('rota con el hash presentado, conserva el vencimiento y devuelve el nuevo token', async () => {
     const { deps, service } = build();
     const r = await service.refresh(tx, TOKEN, at);

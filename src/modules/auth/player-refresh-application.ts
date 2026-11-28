@@ -19,6 +19,7 @@ export interface PlayerRefreshApplicationDependencies {
       tx: PoolClient,
       refreshToken: string,
       at: Date,
+      clock?: () => Date,
     ): Promise<PlayerRefreshResult>;
   };
   idempotency: {
@@ -50,6 +51,7 @@ export class PlayerRefreshApplication {
           tx,
           parsed.value.refreshToken,
           clock(),
+          clock,
         );
         if (outcome.kind === 'rejected') return reject(outcome.code);
         return {

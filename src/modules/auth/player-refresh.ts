@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { serverInstant } from '../../database/persistence-checks.js';
 import type { JsonValue } from '../../database/persistence-values.js';
 import type { SessionIdentity } from '../security/repositories/session-access.repository.js';
 import type { PlayerSessionView } from './player-session-view.js';
@@ -98,6 +99,7 @@ export class PlayerRefreshService {
     tx: PoolClient,
     refreshToken: string,
     at: Date,
+    clock: () => Date = () => at,
   ): Promise<PlayerRefreshResult> {
     const d = this.dependencies;
     const presented = digest(refreshToken);
@@ -114,7 +116,7 @@ export class PlayerRefreshService {
     );
     if (!session) return this.rejected('AUTHENTICATION_REQUIRED');
     if (candidate.coincidencia === 'ANTERIOR')
-      return this.revokeForReuse(tx, session, at);
+      return this.revokeForReuse(tx, session, clock);
 
     const remaining = Math.floor(
       (session.expiraEn.getTime() - at.getTime()) / 1000,
@@ -135,20 +137,23 @@ export class PlayerRefreshService {
       session.id,
       presented,
       digest(nextToken),
-      () => at,
+      clock,
     );
     if (!rotated) {
       // The compare-and-swap lost: classify from the state after the lock,
       // never from the answer read before it.
       const again = await d.sessions.findRefreshCandidate(tx, presented);
       return again?.coincidencia === 'ANTERIOR'
-        ? this.revokeForReuse(tx, session, at)
+        ? this.revokeForReuse(tx, session, clock)
         : this.rejected('AUTHENTICATION_REQUIRED');
     }
+    const issuedAt = serverInstant(clock);
+    if (session.expiraEn.getTime() - issuedAt.getTime() < 1000)
+      return this.rejected('AUTHENTICATION_REQUIRED');
     const access = d.access.issueAccess(
       session.cuentaId,
       session.id,
-      at,
+      issuedAt,
       session.expiraEn,
     );
     return {
@@ -169,13 +174,13 @@ export class PlayerRefreshService {
   private async revokeForReuse(
     tx: PoolClient,
     session: SessionIdentity,
-    at: Date,
+    clock: () => Date,
   ): Promise<PlayerRefreshResult> {
     await this.dependencies.sessions.revokeOwned(
       tx,
       session.cuentaId,
       session.id,
-      () => at,
+      clock,
     );
     return this.rejected('REFRESH_REUSED');
   }

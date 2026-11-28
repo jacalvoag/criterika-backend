@@ -48,9 +48,10 @@ export class PostgresPasswordRepository {
   async findOwnedCredential(
     tx: PoolClient,
     authenticatedPlayerId: string,
+    forUpdate = false,
   ): Promise<string | null> {
     const { rows } = await tx.query<{ hash: string }>(
-      `SELECT contrasena_hash AS hash FROM criterika.cuentas WHERE id=$1 AND rol='JUGADOR'`,
+      `SELECT contrasena_hash AS hash FROM criterika.cuentas WHERE id=$1 AND rol='JUGADOR'${forUpdate ? ' FOR UPDATE' : ''}`,
       [authenticatedPlayerId],
     );
     return rows[0]?.hash ?? null;

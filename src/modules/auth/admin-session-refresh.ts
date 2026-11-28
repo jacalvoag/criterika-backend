@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { serverInstant } from '../../database/persistence-checks.js';
 import type { JsonValue } from '../../database/persistence-values.js';
 import type { TransactionContext } from '../../database/transaction-runner.js';
 import type { AdminIdentity } from '../accounts/repositories/admin-identity.repository.js';
@@ -87,6 +88,7 @@ export class AdminSessionRefresh {
     tx: PoolClient,
     refreshToken: string,
     at: Date,
+    clock: () => Date = () => at,
   ): Promise<AdminRefreshResult> {
     const presented = digest(refreshToken);
     const candidate = await this.d.sessions.findRefreshCandidate(tx, presented);
@@ -100,7 +102,7 @@ export class AdminSessionRefresh {
     );
     if (!session) return this.rejected('AUTHENTICATION_REQUIRED');
     if (candidate.coincidencia === 'ANTERIOR')
-      return this.revokeForReuse(tx, session, at);
+      return this.revokeForReuse(tx, session, clock);
     if (session.expiraEn.getTime() - at.getTime() < 1000)
       return this.rejected('AUTHENTICATION_REQUIRED');
     const identity = await this.d.identities.findEnabled(tx, session.cuentaId);
@@ -113,19 +115,22 @@ export class AdminSessionRefresh {
       session.id,
       presented,
       digest(nextToken),
-      () => at,
+      clock,
     );
     if (!rotated) {
       // The compare-and-swap lost: classify from the state after the lock.
       const again = await this.d.sessions.findRefreshCandidate(tx, presented);
       return again?.coincidencia === 'ANTERIOR'
-        ? this.revokeForReuse(tx, session, at)
+        ? this.revokeForReuse(tx, session, clock)
         : this.rejected('AUTHENTICATION_REQUIRED');
     }
+    const issuedAt = serverInstant(clock);
+    if (session.expiraEn.getTime() - issuedAt.getTime() < 1000)
+      return this.rejected('AUTHENTICATION_REQUIRED');
     const access = this.d.access.issueAccess(
       session.cuentaId,
       session.id,
-      at,
+      issuedAt,
       session.expiraEn,
     );
     return {
@@ -177,13 +182,7 @@ export class AdminSessionRefresh {
     await this.d.runner.run(
       { requestId, tipo: 'ADMINISTRADOR', actorId: found.cuentaId },
       async (tx) => {
-        const at = clock();
-        await this.d.sessions.revokeOwned(
-          tx,
-          found.cuentaId,
-          found.id,
-          () => at,
-        );
+        await this.d.sessions.revokeOwned(tx, found.cuentaId, found.id, clock);
       },
     );
     return 'closed';
@@ -192,14 +191,9 @@ export class AdminSessionRefresh {
   private async revokeForReuse(
     tx: PoolClient,
     session: SessionIdentity,
-    at: Date,
+    clock: () => Date,
   ): Promise<AdminRefreshResult> {
-    await this.d.sessions.revokeOwned(
-      tx,
-      session.cuentaId,
-      session.id,
-      () => at,
-    );
+    await this.d.sessions.revokeOwned(tx, session.cuentaId, session.id, clock);
     return this.rejected('REFRESH_REUSED');
   }
 

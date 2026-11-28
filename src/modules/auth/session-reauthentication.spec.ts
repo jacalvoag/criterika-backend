@@ -18,7 +18,12 @@ const now = new Date('2026-11-28T12:00:00Z');
 const tx = {} as PoolClient;
 
 function build(
-  over: { stored?: string | null; valid?: boolean; confirmed?: boolean } = {},
+  over: {
+    stored?: string | null;
+    valid?: boolean;
+    confirmed?: boolean;
+    clock?: () => Date;
+  } = {},
 ) {
   const limiter = new CredentialAttemptLimiter();
   const readCredential = vi
@@ -34,7 +39,7 @@ function build(
     identities: { readCredential, confirm },
     passwords: { verify },
     limiter,
-    clock: () => now,
+    clock: over.clock ?? (() => now),
   });
   return { service, readCredential, confirm, verify, run, limiter };
 }
@@ -75,6 +80,23 @@ describe('hasRecentIdentity', () => {
 });
 
 describe('SessionReauthentication', () => {
+  it('devuelve la misma hora posterior al bloqueo usada para confirmar', async () => {
+    let current = now;
+    const { service, confirm } = build({ clock: () => current });
+    const later = new Date(now.getTime() + 10_000);
+    confirm.mockImplementation(async (...args: unknown[]) => {
+      current = later;
+      expect((args[5] as () => Date)()).toEqual(later);
+      return true;
+    });
+    expect(
+      await service.confirm(principal, 'Ejemplo-seguro-2026', 'req'),
+    ).toEqual({
+      kind: 'confirmed',
+      confirmadaEn: later.toISOString(),
+      validaHasta: new Date(later.getTime() + 300_000).toISOString(),
+    });
+  });
   it('confirma con contraseña correcta y devuelve la ventana de cinco minutos', async () => {
     const { service, confirm, run } = build();
     const r = await service.confirm(principal, 'Ejemplo-seguro-2026', 'req');
@@ -89,6 +111,7 @@ describe('SessionReauthentication', () => {
       principal.sessionId,
       'hash',
       now,
+      expect.any(Function),
     );
     expect(run).toHaveBeenCalledWith(
       { requestId: 'req', tipo: 'JUGADOR', actorId: principal.accountId },

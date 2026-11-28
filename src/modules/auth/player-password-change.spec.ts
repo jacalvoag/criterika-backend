@@ -63,7 +63,17 @@ function build(
     limiter,
     clock: () => now,
   });
-  return { service, order, run, changeOwned, hash, verify, limiter };
+  return {
+    service,
+    order,
+    run,
+    findOwnedCredential,
+    findActive,
+    changeOwned,
+    hash,
+    verify,
+    limiter,
+  };
 }
 
 describe('parsePlayerPasswordChangeInput', () => {
@@ -92,6 +102,34 @@ describe('parsePlayerPasswordChangeInput', () => {
 });
 
 describe('PlayerPasswordChangeService', () => {
+  it('rechaza una sesión revocada antes del bloqueo sin cambiar la contraseña', async () => {
+    const { service, order, findOwnedCredential, changeOwned } = build({
+      active: false,
+    });
+    expect(await service.change(player, input, 'req')).toEqual({
+      kind: 'rejected',
+      code: 'AUTHENTICATION_REQUIRED',
+    });
+    expect(findOwnedCredential).toHaveBeenLastCalledWith(
+      tx,
+      player.accountId,
+      true,
+    );
+    expect(order).toEqual(['read', 'verify', 'hash', 'run', 'read', 'active']);
+    expect(changeOwned).not.toHaveBeenCalled();
+  });
+  it('detecta la credencial cambiada bajo bloqueo antes de autorizar', async () => {
+    const { service, findOwnedCredential, findActive, changeOwned } = build();
+    findOwnedCredential
+      .mockResolvedValueOnce('stored')
+      .mockResolvedValueOnce('changed');
+    expect(await service.change(player, input, 'req')).toEqual({
+      kind: 'rejected',
+      code: 'STATE_CONFLICT',
+    });
+    expect(findActive).not.toHaveBeenCalled();
+    expect(changeOwned).not.toHaveBeenCalled();
+  });
   it('verifica y deriva fuera del SQL, y luego cambia dentro de la transacción', async () => {
     const { service, order, run, changeOwned } = build();
     expect(await service.change(player, input, 'req')).toEqual({
@@ -102,6 +140,7 @@ describe('PlayerPasswordChangeService', () => {
       'verify',
       'hash',
       'run',
+      'read',
       'active',
       'change',
     ]);

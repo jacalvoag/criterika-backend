@@ -69,6 +69,16 @@ function build(
 }
 
 describe('AdminSessionRefresh.refresh', () => {
+  it('no emite acceso cuando la sesión vence durante la espera del bloqueo', async () => {
+    const { service, issueAccess } = build();
+    expect(
+      await service.refresh(tx, TOKEN, AT, () => session().expiraEn),
+    ).toEqual({
+      kind: 'rejected',
+      code: 'AUTHENTICATION_REQUIRED',
+    });
+    expect(issueAccess).not.toHaveBeenCalled();
+  });
   it('rota el refresh, mantiene el vencimiento y entrega el nuevo secreto', async () => {
     const { service, rotateRefresh, issueAccess, findActive } = build();
     const r = await service.refresh(tx, TOKEN, AT);

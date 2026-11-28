@@ -39,6 +39,7 @@ export interface SessionReauthenticationDependencies {
       sessionId: string,
       verifiedHash: string,
       at: Date,
+      clock?: () => Date,
     ): Promise<boolean>;
   };
   passwords: { verify(password: string, encoded: string): Promise<boolean> };
@@ -112,7 +113,7 @@ export class SessionReauthentication {
       this.deps.limiter.fail(accountId, this.clock());
       return { kind: 'rejected', code: 'INVALID_CREDENTIALS' };
     }
-    const at = this.clock();
+    let at = this.clock();
     const confirmed = await this.deps.runner.run(
       {
         requestId,
@@ -120,7 +121,17 @@ export class SessionReauthentication {
         actorId: principal.actor.actorId,
       },
       (tx) =>
-        this.deps.identities.confirm(tx, accountId, sessionId, stored, at),
+        this.deps.identities.confirm(
+          tx,
+          accountId,
+          sessionId,
+          stored,
+          at,
+          () => {
+            at = this.clock();
+            return at;
+          },
+        ),
     );
     if (!confirmed)
       return { kind: 'rejected', code: 'AUTHENTICATION_REQUIRED' };

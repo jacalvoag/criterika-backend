@@ -51,6 +51,7 @@ describe('PlayerRefreshApplication', () => {
       {},
       TOKEN,
       new Date('2026-11-28T20:00:00Z'),
+      expect.any(Function),
     );
     expect(unitOfWork.execute.mock.calls[0][4]).toBe('req');
   });

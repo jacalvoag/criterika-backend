@@ -152,6 +152,31 @@ const sessionRow = async (id: string) =>
     .rows[0];
 const sha = (t: string) => createHash('sha256').update(t, 'ascii').digest();
 
+it('rechaza el refresh vencido al obtener los bloqueos y conserva el verificador', async () => {
+  const first = await login();
+  const before = await sessionRow(first.sessionId);
+  const service = new PlayerRefreshService({
+    sessions: accessRepo,
+    access: playerSessions,
+    view: new PlayerSessionView({ profiles, states, acceptances }),
+  });
+  const expires = new Date(first.sessionExpiresAt);
+  const result = await runner.run(
+    { tipo: 'SISTEMA', requestId: randomUUID() },
+    (tx) =>
+      service.refresh(
+        tx,
+        first.refreshToken,
+        new Date(expires.getTime() - 2000),
+        () => expires,
+      ),
+  );
+  expect(result).toEqual({ kind: 'rejected', code: 'AUTHENTICATION_REQUIRED' });
+  expect((await sessionRow(first.sessionId)).refresh_hash).toEqual(
+    before.refresh_hash,
+  );
+});
+
 beforeAll(async () => {
   hash = await passwords.hash(PASSWORD);
 });

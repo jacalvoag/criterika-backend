@@ -16,6 +16,7 @@ export interface AdminRefreshApplicationDependencies {
       tx: PoolClient,
       refreshToken: string,
       at: Date,
+      clock?: () => Date,
     ): Promise<AdminRefreshResult>;
   };
   idempotency: {
@@ -39,7 +40,12 @@ export class AdminRefreshApplication {
       intention,
       fingerprint,
       async (tx, clock) => {
-        const outcome = await this.d.refresh.refresh(tx, refreshToken, clock());
+        const outcome = await this.d.refresh.refresh(
+          tx,
+          refreshToken,
+          clock(),
+          clock,
+        );
         if (outcome.kind === 'rejected') return reject(outcome.code);
         return {
           status: 200,
