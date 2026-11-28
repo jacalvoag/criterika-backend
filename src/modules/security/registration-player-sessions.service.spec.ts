@@ -41,3 +41,52 @@ it('vincula credenciales a una sesión de 30 días y guarda solo el verificador 
       .digest(),
   });
 });
+
+describe('issueAccess', () => {
+  const at = new Date('2026-11-23T12:00:00Z');
+  const build = () => {
+    const signPlayerAccess = vi
+      .fn<RegistrationAccessSigner['signPlayerAccess']>()
+      .mockReturnValue('signed-access-token-exclusive-to-this-test');
+    return {
+      signPlayerAccess,
+      service: new RegistrationPlayerSessionsService(
+        { create: vi.fn() },
+        { signPlayerAccess },
+      ),
+    };
+  };
+
+  it('usa 15 minutos cuando la sesión dura más', () => {
+    const { service, signPlayerAccess } = build();
+    const r = service.issueAccess(
+      'a',
+      's',
+      at,
+      new Date(at.getTime() + 3_600_000),
+    );
+    expect(r.accessExpiresIn).toBe(900);
+    expect(signPlayerAccess).toHaveBeenCalledWith({
+      accountId: 'a',
+      sessionId: 's',
+      issuedAt: at,
+      expiresInSeconds: 900,
+    });
+  });
+
+  it('se acota al tiempo restante de la sesión, en segundos enteros', () => {
+    const { service } = build();
+    expect(
+      service.issueAccess('a', 's', at, new Date(at.getTime() + 120_999))
+        .accessExpiresIn,
+    ).toBe(120);
+  });
+
+  it.each([0, 999, -5000])('no emite acceso con %i ms de sesión', (ms) => {
+    const { service, signPlayerAccess } = build();
+    expect(() =>
+      service.issueAccess('a', 's', at, new Date(at.getTime() + ms)),
+    ).toThrow(RangeError);
+    expect(signPlayerAccess).not.toHaveBeenCalled();
+  });
+});
