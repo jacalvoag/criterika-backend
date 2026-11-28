@@ -59,6 +59,26 @@ Vencer o limpiar un valor cifrado no acredita su depuración integral. `DEPURACI
 - `SKIP LOCKED` puede devolver cero filas aunque queden pendientes bloqueadas, por lo que cero no implica terminado.
 - No se repite a ciegas una transacción con confirmación de `COMMIT` incierta.
 
+## Operación del comando `maintenance:purge`
+
+Implementado en `src/run-purge-worker.ts`. Compilar con `npm run build` y ejecutar `npm run maintenance:purge` (bucle continuo) o `npm run maintenance:purge -- --once` (un ciclo, código de salida 1 si alguna categoría falló, para un programador externo). No arranca con la API ni con el trabajador de correo.
+
+| Variable                                         | Predeterminado | Intervalo admitido            |
+| ------------------------------------------------ | -------------- | ----------------------------- |
+| `MAINTENANCE_DB_USER`, `MAINTENANCE_DB_PASSWORD` | sin valor      | Obligatorias; login propio.   |
+| `PURGE_BATCH`                                    | `100`          | `1`–`500` filas por lote.     |
+| `PURGE_INTERVAL_MS`                              | `60000`        | `5000`–`3600000` ms.          |
+| `PURGE_REGISTRATION_GRACE_MS`                    | `600000`       | `60000`–`43200000` ms (12 h). |
+| `PURGE_CHALLENGE_GRACE_MS`                       | `3600000`      | `60000`–`43200000` ms (12 h). |
+
+- Destino, TLS y CA salen de `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_TLS_MODE` y `DB_CA_FILE`. El login de mantenimiento debe ser distinto de `DB_USER`.
+- Al arrancar verifica que el login pertenezca a `criterika_maintenance`; si no, termina con `MAINTENANCE_ROLE_REQUIRED` sin ejecutar nada.
+- Cada ciclo procesa hasta 20 lotes por categoría en transacciones separadas; si queda trabajo informa `partial: true` y el siguiente ciclo continúa.
+- Una categoría que falla no impide la otra. La salida solo contiene conteos y códigos (`PURGE_REGISTRATIONS_FAILED`, `PURGE_CHALLENGES_FAILED`), nunca mensajes del controlador ni datos de filas.
+- Los márgenes (10 min para registros pendientes, 1 h para desafíos) son valores operativos propuestos, no una política legal decidida. El tope de 12 h queda por debajo de las 24 h del aviso.
+- No escribe `estados_tareas`: `DEPURACION` cubre más que este alcance.
+- Un cierre por SIGINT/SIGTERM impide iniciar otro lote; el lote en curso termina.
+
 ## Relación con el trabajador de correo
 
 `PostgresRegistrationMailRepository` limpia el mensaje cifrado al enviar y al detectar un desafío usado o vencido, pero no elimina desafíos ni registros pendientes. La depuración va en un repositorio propio, sin mezclarla con la entrega SMTP, y reevalúa la elegibilidad bajo el mismo bloqueo por registro que usa el trabajador.
