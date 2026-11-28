@@ -1097,7 +1097,7 @@ describe('Idempotencia real del inicio/abandono', () => {
     ).toBe(0);
   });
 
-  it('expira la caché a las 24 horas conservando el alcance por recurso', async () => {
+  it('rechaza la clave vencida a las 24 horas conservando el alcance por recurso', async () => {
     const id = identity();
     const now = new Date();
     await playerTransaction(10, async (client) => {
@@ -1125,7 +1125,7 @@ describe('Idempotencia real del inicio/abandono', () => {
             new Date(now.getTime() + 86_400_000),
           )
         ).kind,
-      ).toBe('NEW');
+      ).toBe('EXPIRED');
     });
   });
 
