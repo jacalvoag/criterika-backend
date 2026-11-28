@@ -19,6 +19,18 @@ import { PostgresSessionAccessRepository } from '../security/repositories/sessio
 import { PlayerRefreshApplication } from './player-refresh-application.js';
 import { PlayerRefreshService } from './player-refresh.js';
 import { PlayerSessionView } from './player-session-view.js';
+import { TransactionRunner } from '../../database/transaction-runner.js';
+import { RegistrationJwtSigner } from '../../infrastructure/registration/registration-crypto.js';
+import { REGISTRATION_SETTINGS } from '../../infrastructure/registration/registration-infrastructure.module.js';
+import type { RegistrationSettings } from '../../config/registration-settings.js';
+import { PlayerAuthGuard } from '../security/player-auth.guard.js';
+import {
+  PLAYER_ACCESS_TOKEN_KEY,
+  PlayerSessionVerifier,
+} from '../security/player-session-verifier.js';
+import type { PlayerAccessTokenKey } from '../security/player-access-token.js';
+import { PlayerLogoutHttpController } from './player-logout-http.controller.js';
+import { PlayerLogoutService } from './player-logout.js';
 import { PlayerLoginApplication } from './player-login-application.js';
 import { PlayerLoginHttpController } from './player-login-http.controller.js';
 import { PlayerLoginService } from './player-login.js';
@@ -34,7 +46,11 @@ export class RegistrationHttpModule {
     return {
       module: RegistrationHttpModule,
       imports: [RegistrationInfrastructureModule],
-      controllers: [RegistrationHttpController, PlayerLoginHttpController],
+      controllers: [
+        RegistrationHttpController,
+        PlayerLoginHttpController,
+        PlayerLogoutHttpController,
+      ],
       providers: [
         limiter,
         PostgresLoginAccountRepository,
@@ -82,6 +98,42 @@ export class RegistrationHttpModule {
               acceptances,
               sessions,
             }),
+        },
+        {
+          // The verifier uses the same key material as the session signer.
+          provide: PLAYER_ACCESS_TOKEN_KEY,
+          inject: [RegistrationJwtSigner, REGISTRATION_SETTINGS],
+          useFactory: (
+            signer: RegistrationJwtSigner,
+            settings: RegistrationSettings,
+          ): PlayerAccessTokenKey => ({
+            publicKey: signer.publicKey,
+            issuer: settings.jwtIssuer,
+            audience: settings.jwtAudience,
+            keyId: settings.jwtKeyId,
+          }),
+        },
+        {
+          provide: PlayerSessionVerifier,
+          inject: [
+            PLAYER_ACCESS_TOKEN_KEY,
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+          ],
+          useFactory: (
+            key: PlayerAccessTokenKey,
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+          ) => new PlayerSessionVerifier(key, runner, sessions),
+        },
+        PlayerAuthGuard,
+        {
+          provide: PlayerLogoutService,
+          inject: [TransactionRunner, PostgresSessionAccessRepository],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+          ) => new PlayerLogoutService({ runner, sessions }),
         },
         {
           provide: PlayerSessionView,
