@@ -18,6 +18,7 @@ function build() {
   const repository = {
     listDue: vi.fn(),
     markDeleted: vi.fn().mockResolvedValue(true),
+    countHeld: vi.fn().mockResolvedValue(0),
   };
   const storage = { delete: vi.fn().mockResolvedValue('DELETED') };
   const service = new FileDeletionService(
@@ -47,6 +48,7 @@ describe('FileDeletionService', () => {
       deleted: 1,
       alreadyAbsent: 0,
       failed: 0,
+      held: 0,
       partial: false,
       failures: [],
     });
@@ -67,6 +69,7 @@ describe('FileDeletionService', () => {
       deleted: 1,
       alreadyAbsent: 0,
       failed: 1,
+      held: 0,
       partial: true,
       failures: ['FILE_STORAGE_DELETE_FAILED'],
     });
@@ -128,6 +131,7 @@ describe('FileDeletionService', () => {
       deleted: 0,
       alreadyAbsent: 0,
       failed: 0,
+      held: 0,
       partial: true,
       failures: ['FILE_LIST_FAILED'],
     });
@@ -144,5 +148,20 @@ describe('FileDeletionService', () => {
     const result = await service.cycle(10, () => now, stop.signal);
     expect(storage.delete).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ deleted: 1, partial: true });
+  });
+
+  it('informa los archivos retenidos por un bloqueo sin tratarlos como fallo', async () => {
+    const { service, repository } = build();
+    repository.listDue.mockResolvedValueOnce([]);
+    repository.countHeld.mockResolvedValue(3);
+    expect(await service.cycle(10, () => now)).toEqual({
+      deleted: 0,
+      alreadyAbsent: 0,
+      failed: 0,
+      held: 3,
+      partial: false,
+      failures: [],
+    });
+    expect(repository.countHeld).toHaveBeenCalledWith(tx, now);
   });
 });
