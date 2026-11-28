@@ -233,6 +233,29 @@ describe('cierre de sesion de administrador', () => {
 });
 
 describe('reautenticacion y cierre generalizado con sesion de administrador', () => {
+  it('no confirma una sesión vencida al obtener el bloqueo de cuenta', async () => {
+    const s = await issue();
+    const session = await row(s.sessionId);
+    const at = new Date(new Date(session.expira_en).getTime() - 1000);
+    const expires = new Date(session.expira_en);
+    const identities = new PostgresSessionIdentityRepository();
+    const confirmed = await h.runner.run(
+      { tipo: 'ADMINISTRADOR', actorId: ADMIN_ID, requestId: randomUUID() },
+      async (tx) => {
+        const hash = await identities.readCredential(tx, ADMIN_ID);
+        return identities.confirm(
+          tx,
+          ADMIN_ID,
+          s.sessionId,
+          hash!,
+          at,
+          () => expires,
+        );
+      },
+    );
+    expect(confirmed).toBe(false);
+    expect((await h.session(s.sessionId)).identidad_confirmada_en).toBeNull();
+  });
   const reauth = () =>
     new SessionReauthentication({
       runner: h.runner,
