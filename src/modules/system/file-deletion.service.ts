@@ -1,0 +1,108 @@
+import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
+import type { TransactionRunner } from '../../database/transaction-runner.js';
+import type { ObjectStorage } from './object-storage.port.js';
+import type { PostgresFileDeletionRepository } from './repositories/file-deletion.repository.js';
+
+export interface FileDeletionResult {
+  deleted: number;
+  /** Binaries already gone from storage, for example after a crash. */
+  alreadyAbsent: number;
+  /** Files that failed this cycle and stay `PENDIENTE_BORRADO`. */
+  failed: number;
+  /** True when work may remain: batch cap reached, abort, or a failure. */
+  partial: boolean;
+  /** Sanitized failure codes; never driver or storage messages. */
+  failures: string[];
+}
+
+const MAX_PASSES = 20;
+const MOTIVE = 'Eliminación de archivos programados para borrado.';
+
+/**
+ * Deletes scheduled files in two phases: the binary first, the `BORRADO`
+ * state only after storage confirmed it. Storage runs outside any database
+ * transaction. One failing file never blocks the others.
+ */
+export class FileDeletionService {
+  constructor(
+    private readonly runner: TransactionRunner,
+    private readonly repository: PostgresFileDeletionRepository,
+    private readonly storage: ObjectStorage,
+  ) {}
+
+  async cycle(
+    limit: number,
+    clock: () => Date = () => new Date(),
+    signal?: AbortSignal,
+  ): Promise<FileDeletionResult> {
+    const result: FileDeletionResult = {
+      deleted: 0,
+      alreadyAbsent: 0,
+      failed: 0,
+      partial: false,
+      failures: [],
+    };
+    const failedIds: string[] = [];
+    for (let pass = 0; pass < MAX_PASSES; pass += 1) {
+      if (signal?.aborted) return { ...result, partial: true };
+      let due;
+      try {
+        due = await this.inTransaction((tx) =>
+          this.repository.listDue(tx, clock(), limit, failedIds),
+        );
+      } catch {
+        return this.fail(result, 'FILE_LIST_FAILED');
+      }
+      for (const file of due) {
+        if (signal?.aborted) return { ...result, partial: true };
+        await this.process(file, result, failedIds, signal);
+      }
+      if (due.length < limit) return result;
+    }
+    return { ...result, partial: true };
+  }
+
+  private async process(
+    file: { id: string; objectKey: string },
+    result: FileDeletionResult,
+    failedIds: string[],
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    let outcome: 'DELETED' | 'ABSENT';
+    try {
+      outcome = await this.storage.delete(file.objectKey, signal);
+    } catch {
+      failedIds.push(file.id);
+      result.failed += 1;
+      this.fail(result, 'FILE_STORAGE_DELETE_FAILED');
+      return;
+    }
+    try {
+      await this.inTransaction((tx) =>
+        this.repository.markDeleted(tx, file.id),
+      );
+    } catch {
+      // The binary is gone; the next run sees it as absent and marks it.
+      failedIds.push(file.id);
+      result.failed += 1;
+      this.fail(result, 'FILE_MARK_DELETED_FAILED');
+      return;
+    }
+    if (outcome === 'ABSENT') result.alreadyAbsent += 1;
+    else result.deleted += 1;
+  }
+
+  private fail(result: FileDeletionResult, code: string): FileDeletionResult {
+    if (!result.failures.includes(code)) result.failures.push(code);
+    result.partial = true;
+    return result;
+  }
+
+  private inTransaction<T>(work: (tx: PoolClient) => Promise<T>): Promise<T> {
+    return this.runner.run(
+      { tipo: 'MANTENIMIENTO', requestId: randomUUID(), motivo: MOTIVE },
+      work,
+    );
+  }
+}
