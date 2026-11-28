@@ -6,7 +6,7 @@ import type { ObjectStorage } from '../../src/modules/system/object-storage.port
 import { FileDeletionService } from '../../src/modules/system/file-deletion.service.js';
 import { PostgresFileDeletionRepository } from '../../src/modules/system/repositories/file-deletion.repository.js';
 
-const { operator, player, at } = legalPublicationFixture();
+const { operator, at } = legalPublicationFixture();
 const repository = new PostgresFileDeletionRepository();
 // Maintenance context needs a maintenance-capable login; the operator pool is the disposable equivalent.
 const maintenance = new TransactionRunner(operator);
