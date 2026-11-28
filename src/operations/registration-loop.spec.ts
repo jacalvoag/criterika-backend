@@ -41,3 +41,22 @@ it('rechaza intervalos y lotes fuera de rango sin mostrar el valor', () => {
     registrationWorkerOptions({ REGISTRATION_WORK_INTERVAL_MS: '0' }),
   ).toThrow('REGISTRATION_WORK_INTERVAL_MS');
 });
+it('permite otro código de fallo sin cambiar el predeterminado', async () => {
+  const stop = new AbortController();
+  const results: unknown[] = [];
+  let calls = 0;
+  const cycle = async () => {
+    calls++;
+    if (calls === 1) throw new Error('privado');
+    stop.abort();
+    return { status: 'ok' };
+  };
+  await runRegistrationLoop(
+    cycle,
+    1,
+    stop.signal,
+    (r) => results.push(r),
+    'PURGE_WORK_FAILED',
+  );
+  expect(results[0]).toEqual({ status: 'error', code: 'PURGE_WORK_FAILED' });
+});

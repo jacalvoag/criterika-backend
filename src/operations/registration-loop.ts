@@ -24,12 +24,13 @@ export async function runRegistrationLoop(
   intervalMs: number,
   signal: AbortSignal,
   onResult: (result: unknown) => void,
+  failureCode = 'REGISTRATION_WORK_FAILED',
 ) {
   while (!signal.aborted) {
     try {
       onResult(await cycle());
     } catch {
-      onResult({ status: 'error', code: 'REGISTRATION_WORK_FAILED' });
+      onResult({ status: 'error', code: failureCode });
     }
     try {
       await delay(intervalMs, undefined, { signal });
