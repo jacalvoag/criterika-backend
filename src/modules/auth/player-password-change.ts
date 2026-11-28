@@ -64,6 +64,7 @@ export interface PlayerPasswordChangeDependencies {
     findOwnedCredential(
       tx: PoolClient,
       playerId: string,
+      forUpdate?: boolean,
     ): Promise<string | null>;
     changeOwned(
       tx: PoolClient,
@@ -132,6 +133,16 @@ export class PlayerPasswordChangeService {
     return this.deps.runner.run(
       { requestId, tipo: 'JUGADOR', actorId: accountId },
       async (tx): Promise<PlayerPasswordChangeResult> => {
+        // Serialize with revocations before checking the session, not after.
+        const current = await this.deps.credentials.findOwnedCredential(
+          tx,
+          accountId,
+          true,
+        );
+        if (current === null)
+          return { kind: 'rejected', code: 'AUTHENTICATION_REQUIRED' };
+        if (current !== stored)
+          return { kind: 'rejected', code: 'STATE_CONFLICT' };
         const active = await this.deps.sessions.findActive(
           tx,
           accountId,

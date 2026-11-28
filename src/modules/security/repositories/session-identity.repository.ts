@@ -28,6 +28,7 @@ export class PostgresSessionIdentityRepository {
     sessionId: string,
     verifiedHash: string,
     at: Date,
+    clock: () => Date = () => at,
   ): Promise<boolean> {
     if (!Number.isFinite(at.getTime()))
       throw new PersistenceInvariantError('Instante de confirmación inválido.');
@@ -37,10 +38,13 @@ export class PostgresSessionIdentityRepository {
       [accountId],
     );
     if (account.rows[0]?.hash !== verifiedHash) return false;
+    const confirmedAt = clock();
+    if (!Number.isFinite(confirmedAt.getTime()))
+      throw new PersistenceInvariantError('Instante de confirmación inválido.');
     const { rowCount } = await tx.query(
       `UPDATE criterika.sesiones SET identidad_confirmada_en=$3
       WHERE id=$1 AND cuenta_id=$2 AND revocada_en IS NULL AND creada_en<=$3 AND expira_en>$3`,
-      [sessionId, accountId, at],
+      [sessionId, accountId, confirmedAt],
     );
     return rowCount === 1;
   }
