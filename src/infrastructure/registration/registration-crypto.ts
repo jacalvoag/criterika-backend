@@ -88,7 +88,12 @@ export class RegistrationJwtSigner implements RegistrationAccessSigner {
   signPlayerAccess(
     i: Parameters<RegistrationAccessSigner['signPlayerAccess']>[0],
   ): string {
-    if (!Number.isFinite(i.issuedAt.getTime()) || i.expiresInSeconds !== 900)
+    if (
+      !Number.isFinite(i.issuedAt.getTime()) ||
+      !Number.isInteger(i.expiresInSeconds) ||
+      i.expiresInSeconds < 1 ||
+      i.expiresInSeconds > 900
+    )
       throw new RangeError('Vigencia de acceso inválida.');
     const encode = (v: unknown) =>
       Buffer.from(JSON.stringify(v)).toString('base64url');

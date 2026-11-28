@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { PlayerLoginApplication } from '../src/modules/auth/player-login-application.js';
+import { PlayerRefreshApplication } from '../src/modules/auth/player-refresh-application.js';
 import { PlayerLoginHttpController } from '../src/modules/auth/player-login-http.controller.js';
 import { REGISTRATION_RATE_LIMITER } from '../src/modules/auth/registration-http.controller.js';
 
@@ -15,14 +16,17 @@ describe('POST /api/v1/auth/sessions (HTTP)', () => {
   let app: INestApplication;
   const login = vi.fn();
   const check = vi.fn();
+  const refresh = vi.fn();
 
   beforeEach(async () => {
     login.mockReset();
+    refresh.mockReset();
     check.mockReset().mockResolvedValue({ allowed: true });
     const module = await Test.createTestingModule({
       controllers: [PlayerLoginHttpController],
       providers: [
         { provide: PlayerLoginApplication, useValue: { login } },
+        { provide: PlayerRefreshApplication, useValue: { refresh } },
         { provide: REGISTRATION_RATE_LIMITER, useValue: { check } },
       ],
     }).compile();
@@ -99,5 +103,49 @@ describe('POST /api/v1/auth/sessions (HTTP)', () => {
     });
     await post('').expect(400);
     expect(login.mock.calls[0][1]).toBeUndefined();
+  });
+
+  describe('POST /api/v1/auth/refresh', () => {
+    const send = (key: string = KEY) =>
+      request(app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Idempotency-Key', key)
+        .send({ refreshToken: 'r'.repeat(43) });
+
+    it('renueva con el mismo tratamiento de cabeceras y su propio límite', async () => {
+      refresh.mockResolvedValue({
+        status: 200,
+        body: { sessionId: 's' },
+        replayed: false,
+      });
+      const r = await send().expect(200);
+      expect(r.headers['cache-control']).toBe('no-store');
+      expect(r.headers['idempotency-replayed']).toBe('false');
+      expect(refresh).toHaveBeenCalledWith(
+        { refreshToken: 'r'.repeat(43) },
+        KEY,
+        r.headers['x-request-id'],
+      );
+      expect(check).toHaveBeenCalledWith(expect.any(String), 'refresh');
+      expect(login).not.toHaveBeenCalled();
+    });
+
+    it('la reutilización llega como 401 REFRESH_REUSED sin eco del token', async () => {
+      refresh.mockResolvedValue({
+        status: 401,
+        body: { code: 'REFRESH_REUSED' },
+        replayed: false,
+      });
+      const r = await send().expect(401);
+      expect(r.body.code).toBe('REFRESH_REUSED');
+      expect(JSON.stringify(r.body)).not.toContain('rrrr');
+    });
+
+    it('respeta el límite de solicitudes', async () => {
+      check.mockResolvedValue({ allowed: false, retryAfterSeconds: 7 });
+      const r = await send().expect(429);
+      expect(r.headers['retry-after']).toBe('7');
+      expect(refresh).not.toHaveBeenCalled();
+    });
   });
 });

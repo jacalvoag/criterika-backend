@@ -32,6 +32,33 @@ export class RegistrationPlayerSessionsService {
     private readonly signer: RegistrationAccessSigner,
   ) {}
 
+  /**
+   * New access token for an existing session. It never outlives the session:
+   * the lifetime is the shorter of 15 minutes and the remaining session time.
+   */
+  issueAccess(
+    accountId: string,
+    sessionId: string,
+    at: Date,
+    sessionExpiresAt: Date,
+  ) {
+    const remaining = Math.floor(
+      (sessionExpiresAt.getTime() - at.getTime()) / 1000,
+    );
+    if (!Number.isFinite(remaining) || remaining < 1)
+      throw new RangeError('La sesión ya no admite un acceso nuevo.');
+    const accessExpiresIn = Math.min(ACCESS_TTL_SECONDS, remaining);
+    const accessToken = this.signer.signPlayerAccess({
+      accountId,
+      sessionId,
+      issuedAt: at,
+      expiresInSeconds: accessExpiresIn,
+    });
+    if (accessToken.length < 32 || accessToken.length > 4096)
+      throw new RangeError('Credencial de acceso inválida.');
+    return { accessToken, accessExpiresIn } as const;
+  }
+
   async issueForNewPlayer(tx: PoolClient, accountId: string, at: Date) {
     const expiresAt = new Date(at.getTime() + SESSION_TTL_MS);
     if (!Number.isFinite(expiresAt.getTime()))
