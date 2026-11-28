@@ -23,16 +23,16 @@ const key = {
   audience: 'admin-aud',
   keyId: 'k1',
 };
+const claims = {
+  accountId: ACC,
+  sessionId: SES,
+  issuedAt: NOW,
+  expiresInSeconds: 900,
+};
 const tokenOf = (kind: 'admin' | 'player') =>
-  (kind === 'admin' ? signer.signAdminAccess : signer.signPlayerAccess).call(
-    signer,
-    {
-      accountId: ACC,
-      sessionId: SES,
-      issuedAt: NOW,
-      expiresInSeconds: 900,
-    },
-  );
+  kind === 'admin'
+    ? signer.signAdminAccess(claims)
+    : signer.signPlayerAccess(claims);
 
 function verifier(found: unknown) {
   const findActive = vi.fn(async () => found);
