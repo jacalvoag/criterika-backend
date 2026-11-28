@@ -13,6 +13,13 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { RegistrationApplication } from './registration-application.js';
+import {
+  sendAuthResult,
+  type AuthResponseResult,
+} from './auth-http-response.js';
+
+export type RateLimitedOperation =
+  'documents' | 'start' | 'resend' | 'verify' | 'login';
 
 export const REGISTRATION_RATE_LIMITER = Symbol('REGISTRATION_RATE_LIMITER');
 
@@ -20,11 +27,11 @@ export const REGISTRATION_RATE_LIMITER = Symbol('REGISTRATION_RATE_LIMITER');
 export interface RegistrationRateLimiter {
   check(
     ip: string,
-    operation: 'documents' | 'start' | 'resend' | 'verify',
+    operation: RateLimitedOperation,
   ): Promise<{ allowed: true } | { allowed: false; retryAfterSeconds: number }>;
 }
 
-type ResponseResult = { status: number; body: unknown; replayed?: boolean };
+type ResponseResult = AuthResponseResult;
 
 @Controller('api/v1')
 export class RegistrationHttpController {
@@ -83,7 +90,7 @@ export class RegistrationHttpController {
   private async handle(
     request: Request,
     response: Response,
-    operation: 'documents' | 'start' | 'resend' | 'verify',
+    operation: RateLimitedOperation,
     work: (ip: string, requestId: string) => Promise<ResponseResult>,
   ) {
     const requestId = randomUUID();
@@ -121,30 +128,6 @@ export class RegistrationHttpController {
   }
 
   private send(response: Response, requestId: string, result: ResponseResult) {
-    if (result.replayed !== undefined) {
-      response.setHeader('Idempotency-Replayed', String(result.replayed));
-    }
-    if (result.status < 400)
-      return response.status(result.status).json(result.body);
-    const problem = result.body as { code: string; retryAfterSeconds?: number };
-    if (
-      result.status === 429 &&
-      Number.isInteger(problem.retryAfterSeconds) &&
-      problem.retryAfterSeconds! >= 1 &&
-      problem.retryAfterSeconds! <= 86400
-    ) {
-      response.setHeader('Retry-After', String(problem.retryAfterSeconds));
-    }
-    return response
-      .status(result.status)
-      .type('application/problem+json')
-      .json({
-        type: 'about:blank',
-        title: 'No se pudo completar la solicitud',
-        status: result.status,
-        detail: 'No se pudo completar la solicitud.',
-        code: problem.code,
-        requestId,
-      });
+    return sendAuthResult(response, requestId, result);
   }
 }
