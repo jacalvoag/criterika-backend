@@ -20,12 +20,13 @@ export class PostgresLoginAccountRepository {
     tx: PoolClient,
     email: string,
     role: AccountRole,
+    forUpdate = false,
   ): Promise<LoginAccount | null> {
     const { rows } = await tx.query<LoginAccount>(
       `SELECT id,rol,contrasena_hash AS "contrasenaHash",
       nombre,correo_presentacion AS correo,fecha_nacimiento::text AS "fechaNacimiento",
       correo_confirmado_en AS "correoConfirmadoEn",situacion_operativa AS "situacionOperativa"
-      FROM criterika.cuentas WHERE correo_normalizado=$1 AND rol=$2`,
+      FROM criterika.cuentas WHERE correo_normalizado=$1 AND rol=$2${forUpdate ? ' FOR UPDATE' : ''}`,
       [email, role],
     );
     return rows[0] ?? null;
