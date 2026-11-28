@@ -21,6 +21,11 @@ const LIMITS: Record<Operation, number> = {
   password_change: 10,
   recovery_request: 5,
   recovery: 10,
+  admin_challenge: 5,
+  admin_resend: 5,
+  admin_verify: 10,
+  admin_refresh: 30,
+  admin_logout: 30,
 };
 
 /**
