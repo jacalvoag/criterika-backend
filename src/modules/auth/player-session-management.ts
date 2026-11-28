@@ -259,6 +259,14 @@ export class PlayerSessionManagement {
       return await this.d.runner.run(
         { requestId, tipo: 'JUGADOR', actorId: player.accountId },
         async (tx): Promise<RevokeSessionResult> => {
+          // Account first, then its sessions in id order, before the key is claimed:
+          // the claim row references the requesting session, and claiming first
+          // lets two requests hold that reference while waiting for each other.
+          await this.d.management.lockOwned(
+            tx,
+            player.accountId,
+            isCurrent ? [current] : [current, target],
+          );
           let claimId: string | null = null;
           if (!isCurrent) {
             const claim = await this.d.idempotency.claim(
@@ -283,11 +291,6 @@ export class PlayerSessionManagement {
               return { kind: 'rejected', code: 'STATE_CONFLICT' };
             claimId = claim.id;
           }
-          await this.d.management.lockOwned(
-            tx,
-            player.accountId,
-            isCurrent ? [current] : [current, target],
-          );
           // After the waits: a confirmation that expired in the queue does not count.
           const at = clock();
           if (

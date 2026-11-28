@@ -238,7 +238,7 @@ describe('PlayerSessionManagement.list', () => {
 });
 
 describe('PlayerSessionManagement.revoke de otra sesión', () => {
-  it('reclama la clave, bloquea, lee el reloj después, revoca y confirma el 204', async () => {
+  it('bloquea, reclama la clave, lee el reloj después, revoca y confirma el 204', async () => {
     const t = build();
     expect(await t.service.revoke(player, OTH, KEY, 'req')).toEqual({
       kind: 'revoked',
@@ -261,8 +261,8 @@ describe('PlayerSessionManagement.revoke de otra sesión', () => {
       expect.any(Date),
     );
     expect(t.lockOwned).toHaveBeenCalledWith(tx, ACC, [CUR, OTH]);
-    // First clock read is the claim; the one that counts comes after the lock.
-    expect(t.calls).toEqual(['clock', 'lock', 'clock']);
+    // Locks first (account, then sessions), then the claim, then the clock that counts.
+    expect(t.calls).toEqual(['lock', 'clock', 'clock']);
     expect(t.revokeOwned).toHaveBeenCalledWith(
       tx,
       ACC,
@@ -279,8 +279,8 @@ describe('PlayerSessionManagement.revoke de otra sesión', () => {
       kind: 'revoked',
       replayed: true,
     });
-    expect(t.lockOwned).not.toHaveBeenCalled();
     expect(t.revokeOwned).not.toHaveBeenCalled();
+    expect(t.confirm).not.toHaveBeenCalled();
   });
   it.each([
     ['MISMATCH', 'IDEMPOTENCY_KEY_REUSED'],
