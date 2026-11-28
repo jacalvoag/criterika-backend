@@ -10,17 +10,17 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import {
-  CurrentPlayer,
-  PlayerAuthGuard,
-} from '../security/player-auth.guard.js';
-import type { VerifiedPlayer } from '../security/player-session-verifier.js';
+  CurrentSession,
+  SessionAuthGuard,
+} from '../security/session-auth.guard.js';
+import type { VerifiedSession } from '../security/session-principal.js';
 import { AuthenticatedProblemFilter } from './authenticated-problem.filter.js';
 import { sendAuthResult } from './auth-http-response.js';
 import { PlayerLogoutService } from './player-logout.js';
 import { parseRegistrationIdempotencyKey } from './registration-request.js';
 
 @Controller('api/v1/auth')
-@UseGuards(PlayerAuthGuard)
+@UseGuards(SessionAuthGuard)
 @UseFilters(AuthenticatedProblemFilter)
 export class PlayerLogoutHttpController {
   constructor(
@@ -31,7 +31,7 @@ export class PlayerLogoutHttpController {
   /** POST /auth/logout: revokes the current session only. */
   @Post('logout')
   async logout(
-    @CurrentPlayer() player: VerifiedPlayer,
+    @CurrentSession() session: VerifiedSession,
     @Res() response: Response,
     @Headers('idempotency-key') key: unknown,
   ) {
@@ -44,7 +44,7 @@ export class PlayerLogoutHttpController {
         status: 400,
         body: { code: parsed.reason },
       });
-    await this.service.logout(player, requestId);
+    await this.service.logout(session, requestId);
     // The revoked session cannot authenticate a retry, so no response is kept.
     response.setHeader('Idempotency-Replayed', 'false');
     return response.status(204).send();

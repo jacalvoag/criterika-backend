@@ -13,10 +13,10 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import {
-  CurrentPlayer,
-  PlayerAuthGuard,
-} from '../security/player-auth.guard.js';
-import type { VerifiedPlayer } from '../security/player-session-verifier.js';
+  CurrentSession,
+  SessionAuthGuard,
+} from '../security/session-auth.guard.js';
+import type { VerifiedSession } from '../security/session-principal.js';
 import { AuthenticatedProblemFilter } from './authenticated-problem.filter.js';
 import { sendAuthResult } from './auth-http-response.js';
 import {
@@ -30,7 +30,7 @@ import {
 } from './session-reauthentication.js';
 
 @Controller('api/v1/auth')
-@UseGuards(PlayerAuthGuard)
+@UseGuards(SessionAuthGuard)
 @UseFilters(AuthenticatedProblemFilter)
 export class PlayerReauthenticationHttpController {
   constructor(
@@ -43,7 +43,7 @@ export class PlayerReauthenticationHttpController {
   /** POST /auth/reauthentications: confirms the identity of the current session. */
   @Post('reauthentications')
   async confirm(
-    @CurrentPlayer() player: VerifiedPlayer,
+    @CurrentSession() session: VerifiedSession,
     @Req() request: Request,
     @Res() response: Response,
     @Headers('idempotency-key') key: unknown,
@@ -75,7 +75,7 @@ export class PlayerReauthenticationHttpController {
           retryAfterSeconds: limit.retryAfterSeconds,
         },
       });
-    const result = await this.service.confirm(player, input.value, requestId);
+    const result = await this.service.confirm(session, input.value, requestId);
     // Each call verifies the password again; there is no response to replay.
     response.setHeader('Idempotency-Replayed', 'false');
     if (result.kind === 'rejected')

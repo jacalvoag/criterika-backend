@@ -1,9 +1,6 @@
 import type { PoolClient } from 'pg';
 import type { TransactionContext } from '../../database/transaction-runner.js';
-import {
-  playerTransactionContext,
-  type VerifiedPlayer,
-} from '../security/player-session-verifier.js';
+import type { VerifiedSession } from '../security/session-principal.js';
 
 export interface PlayerLogoutDependencies {
   runner: {
@@ -24,23 +21,23 @@ export interface PlayerLogoutDependencies {
 }
 
 /**
- * Revokes only the session named by the verified access token, never the
+ * Revokes (player or administrator) only the session named by the verified access token, never the
  * account's other sessions. Revoking is idempotent: an already revoked
  * session (a concurrent logout) is still a successful logout.
  */
 export class PlayerLogoutService {
   constructor(private readonly dependencies: PlayerLogoutDependencies) {}
 
-  async logout(player: VerifiedPlayer, requestId: string): Promise<void> {
+  async logout(session: VerifiedSession, requestId: string): Promise<void> {
     const clock = this.dependencies.clock ?? (() => new Date());
     await this.dependencies.runner.run(
-      playerTransactionContext(player, requestId),
+      { requestId, tipo: session.actor.tipo, actorId: session.actor.actorId },
       async (tx) => {
         const at = clock();
         await this.dependencies.sessions.revokeOwned(
           tx,
-          player.accountId,
-          player.sessionId,
+          session.accountId,
+          session.sessionId,
           () => at,
         );
       },
