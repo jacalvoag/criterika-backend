@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { TransactionRunner } from '../../database/transaction-runner.js';
 import type { PostgresTemporaryDataPurgeRepository } from './repositories/temporary-data-purge.repository.js';
+import type { PostgresTaskStatusRepository } from './repositories/task-status.repository.js';
 import type { PostgresSessionRetentionRepository } from './repositories/session-retention.repository.js';
 import { TemporaryDataPurgeService } from './temporary-data-purge.service.js';
 
@@ -28,13 +29,15 @@ function build() {
     purgeInactiveSessions: vi.fn().mockResolvedValue(0),
     countBlockedByIdempotency: vi.fn().mockResolvedValue(0),
   };
+  const status = { record: vi.fn().mockResolvedValue(undefined) };
   const service = new TemporaryDataPurgeService(
     runner,
     repository as unknown as PostgresTemporaryDataPurgeRepository,
     sessions as unknown as PostgresSessionRetentionRepository,
+    status as unknown as PostgresTaskStatusRepository,
     policy,
   );
-  return { service, repository, sessions, contexts };
+  return { service, repository, sessions, status, contexts };
 }
 
 const none = { registrations: 0, challenges: 0, skipped: 0 };
@@ -62,7 +65,7 @@ describe('TemporaryDataPurgeService', () => {
     repository.purgeExpiredRegistrations.mockResolvedValue(none);
     repository.purgeInvalidatedChallenges.mockResolvedValue(0);
     await service.cycle(10, () => now);
-    expect(contexts).toHaveLength(4);
+    expect(contexts).toHaveLength(5);
     for (const context of contexts)
       expect(context).toMatchObject({
         tipo: 'MANTENIMIENTO',
@@ -173,6 +176,54 @@ describe('TemporaryDataPurgeService', () => {
       failures: ['PURGE_SESSIONS_FAILED'],
     });
     expect(sessions.countBlockedByIdempotency).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toContain('secreto');
+  });
+
+  it('registra DEPURACION al terminar cada ciclo con la hora del reloj', async () => {
+    const { service, repository, status } = build();
+    repository.purgeExpiredRegistrations.mockResolvedValue(none);
+    repository.purgeInvalidatedChallenges.mockResolvedValue(0);
+    await service.cycle(50, () => now);
+    expect(status.record).toHaveBeenCalledOnce();
+    expect(status.record).toHaveBeenCalledWith(
+      tx,
+      'DEPURACION',
+      { estado: 'PENDIENTE', pendientes: 0, codigoError: null },
+      now,
+    );
+  });
+
+  it('registra ERROR con el código sanitizado cuando una categoría falla', async () => {
+    const { service, repository, status } = build();
+    repository.purgeExpiredRegistrations.mockRejectedValue(new Error('x'));
+    repository.purgeInvalidatedChallenges.mockResolvedValue(0);
+    await service.cycle(50, () => now);
+    expect(status.record).toHaveBeenCalledWith(
+      tx,
+      'DEPURACION',
+      expect.objectContaining({
+        estado: 'ERROR',
+        codigoError: 'PURGE_REGISTRATIONS_FAILED',
+      }),
+      now,
+    );
+  });
+
+  it('si no puede registrar el estado lo informa sin ocultar el resultado', async () => {
+    const { service, repository, status } = build();
+    repository.purgeExpiredRegistrations.mockResolvedValue({
+      registrations: 1,
+      challenges: 1,
+      skipped: 0,
+    });
+    repository.purgeInvalidatedChallenges.mockResolvedValue(0);
+    status.record.mockRejectedValue(new Error('secreto'));
+    const result = await service.cycle(50, () => now);
+    expect(result).toMatchObject({
+      registrations: 1,
+      partial: true,
+      failures: ['PURGE_STATUS_FAILED'],
+    });
     expect(JSON.stringify(result)).not.toContain('secreto');
   });
 });

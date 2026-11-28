@@ -37,12 +37,20 @@ Vencer o limpiar un valor cifrado no acredita su depuración integral. `DEPURACI
 
 ## Estado de la tarea `DEPURACION`
 
-`criterika.estados_tareas` ya existe con cinco filas fijas y los campos `ultima_ejecucion_en`, `ultimo_exito_en`, `estado` (`OK`, `PENDIENTE`, `ERROR`), `pendientes` y `codigo_error`. Hoy no hay escritura desde ningún trabajador. Reglas propuestas:
+Decisión tomada el 2026-11-28 por José y Codex: se conserva una fila por tarea, reutilizando las cinco existentes de `criterika.estados_tareas`, sin migración. El comando `maintenance:purge` escribe únicamente `DEPURACION` al final de cada ciclo, en su propia transacción de mantenimiento (`evaluateDepuracion`, `PostgresTaskStatusRepository`).
 
-- `PENDIENTE` mientras quede trabajo en el alcance definido o la ejecución esté incompleta.
-- `ERROR` ante un fallo, con un código sanitizado y sin datos privados.
-- `ultimo_exito_en` avanza únicamente al completar el alcance definido, no por un lote correcto ni por una tabla vacía.
-- Semántica exacta de `pendientes` y recuperación tras una caída: se fija al implementar.
+| Estado      | Cuándo                                                                                                                                               |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ERROR`     | Alguna categoría falló. `codigo_error` guarda el primer código sanitizado; se limpia en la siguiente ejecución.                                      |
+| `PENDIENTE` | No hubo fallo pero el ciclo fue parcial, hay sesiones bloqueadas o registros omitidos, o queda alguna categoría sin cubrir (`UNCOVERED_CATEGORIES`). |
+| `OK`        | Ejecución integral: sin fallos, sin corte, sin bloqueos y con `UNCOVERED_CATEGORIES` vacía.                                                          |
+
+- `ultimo_exito_en` solo avanza con `OK`; un `PENDIENTE` o `ERROR` posterior lo conserva.
+- `pendientes` es un conteo agregado sin datos personales: sesiones bloqueadas por idempotencia más registros omitidos por bloqueo.
+- Hoy `UNCOVERED_CATEGORIES` contiene idempotencia, aceptaciones con IP, auditoría, adjuntos, `controles_eliminacion` y desafíos ARCO. Por eso `DEPURACION` permanece `PENDIENTE` y `ultimo_exito_en` queda vacío. Una entrada solo se retira en el cambio que efectivamente depura esa categoría.
+- Si no se puede registrar el estado, el ciclo lo informa con `PURGE_STATUS_FAILED` sin ocultar su resultado.
+- Una fila ausente es un error de invariantes: el repositorio no crea filas.
+- Si más adelante hace falta detalle persistente por categoría, requiere una migración complementaria justificada.
 
 ## Ejecución y permisos
 
@@ -77,7 +85,7 @@ Implementado en `src/run-purge-worker.ts`. Compilar con `npm run build` y ejecut
 - Cada ciclo procesa hasta 20 lotes por categoría (registros, desafíos y sesiones) en transacciones separadas; si queda trabajo informa `partial: true` y el siguiente ciclo continúa.
 - Una categoría que falla no impide la otra. La salida solo contiene conteos y códigos (`PURGE_REGISTRATIONS_FAILED`, `PURGE_CHALLENGES_FAILED`), nunca mensajes del controlador ni datos de filas.
 - Los márgenes (10 min para registros pendientes, 1 h para desafíos) son valores operativos propuestos, no una política legal decidida. El tope de 12 h queda por debajo de las 24 h del aviso.
-- No escribe `estados_tareas`: `DEPURACION` cubre más que este alcance.
+- Escribe `DEPURACION` en `estados_tareas` con las reglas de la sección anterior; las demás tareas no se tocan.
 - Un cierre por SIGINT/SIGTERM impide iniciar otro lote; el lote en curso termina.
 
 ## Sesiones
