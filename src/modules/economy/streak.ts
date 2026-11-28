@@ -100,3 +100,26 @@ export function calculateStreak(approval: StreakApproval): StreakResult {
     },
   };
 }
+
+/**
+ * Visible streak at a server instant. The stored zone is the one of the last
+ * credited day, so the local "today" is computed in that zone. If that date is
+ * the same as or the day right after the last approved date, the next approval
+ * still adds to the streak and the stored count is shown. A longer gap means
+ * the next approval restarts at one, so the visible count is zero ("salto
+ * reinicia a uno"; Streak.dias allows zero). Read only: nothing is stored.
+ */
+export function currentStreak(racha: StreakState, now: Date): StreakResult {
+  const formatter = createDateFormatter(racha.zonaHoraria);
+  if (formatter === null) {
+    return { ok: false, reason: 'INVALID_TIME_ZONE' };
+  }
+  if (racha.ultimaFechaLocalAprobada === null) {
+    return { ok: true, racha: { ...racha, dias: 0 } };
+  }
+  const gap = daysBetween(
+    racha.ultimaFechaLocalAprobada,
+    formatLocalDate(formatter, now),
+  );
+  return { ok: true, racha: gap <= 1 ? { ...racha } : { ...racha, dias: 0 } };
+}

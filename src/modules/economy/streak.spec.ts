@@ -1,4 +1,4 @@
-import { calculateStreak, type StreakState } from './streak.js';
+import { calculateStreak, currentStreak, type StreakState } from './streak.js';
 
 const MEXICO = 'America/Mexico_City';
 
@@ -234,5 +234,51 @@ describe('calculateStreak', () => {
         racha: streak(6, '2026-11-16', 'Pacific/Kiritimati'),
       });
     });
+  });
+});
+
+describe('currentStreak', () => {
+  it('muestra la racha el mismo día y el día siguiente en la zona guardada', () => {
+    const racha = streak(4, '2026-11-15');
+    expect(currentStreak(racha, new Date('2026-11-16T05:59:59Z'))).toEqual({
+      ok: true,
+      racha,
+    });
+    // 2026-11-17T05:59:59Z sigue siendo 2026-11-16 en Ciudad de México.
+    expect(currentStreak(racha, new Date('2026-11-17T05:59:59Z'))).toEqual({
+      ok: true,
+      racha,
+    });
+  });
+
+  it('la racha vence en cuanto empieza el segundo día local sin aprobar', () => {
+    expect(
+      currentStreak(streak(4, '2026-11-15'), new Date('2026-11-17T06:00:00Z')),
+    ).toEqual({ ok: true, racha: streak(0, '2026-11-15') });
+  });
+
+  it('usa la zona del último hito y no la de UTC', () => {
+    // En UTC ya sería 2026-11-18, pero en Tokio cambia de día antes.
+    const tokio = streak(2, '2026-11-16', 'Asia/Tokyo');
+    expect(currentStreak(tokio, new Date('2026-11-17T14:59:59Z'))).toEqual({
+      ok: true,
+      racha: tokio,
+    });
+    expect(currentStreak(tokio, new Date('2026-11-17T15:00:00Z'))).toEqual({
+      ok: true,
+      racha: { ...tokio, dias: 0 },
+    });
+  });
+
+  it('sin aprobaciones la racha visible es cero', () => {
+    expect(
+      currentStreak(streak(0, null), new Date('2026-11-17T15:00:00Z')),
+    ).toEqual({ ok: true, racha: streak(0, null) });
+  });
+
+  it('rechaza una zona guardada inválida', () => {
+    expect(
+      currentStreak(streak(1, '2026-11-15', '+02:00'), new Date()),
+    ).toEqual({ ok: false, reason: 'INVALID_TIME_ZONE' });
   });
 });
