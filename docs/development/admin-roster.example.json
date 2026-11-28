@@ -1,0 +1,19 @@
+{
+  "administradores": [
+    {
+      "correo": "primero@example.invalid",
+      "nombre": "Primer nombre",
+      "apellidos": "Primer apellido"
+    },
+    {
+      "correo": "segundo@example.invalid",
+      "nombre": "Segundo nombre",
+      "apellidos": "Segundo apellido"
+    },
+    {
+      "correo": "tercero@example.invalid",
+      "nombre": "Tercer nombre",
+      "apellidos": "Tercer apellido"
+    }
+  ]
+}
