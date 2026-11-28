@@ -33,35 +33,32 @@ export class RegistrationUnitOfWork {
     clock: () => Date = () => new Date(),
     requestId: string = randomUUID(),
   ) {
-    return this.runner.run(
-      { tipo: 'SISTEMA', requestId },
-      async (tx) => {
-        const claim = await this.idempotency.claim(
-          tx,
-          i,
-          fingerprint,
-          clock,
-          async (account, session) => {
-            return this.sessions.canRecover(tx, account, session, clock);
-          },
-        );
-        if (claim.kind !== 'NEW') return claim;
-        await this.locks.prepare(tx, i.route);
-        const result = await work(tx, clock);
-        await this.idempotency.confirm(
-          tx,
-          claim.id,
-          result.status,
-          result.body,
-          clock(),
-          result.sessionBinding,
-        );
-        return {
-          kind: 'EXECUTED',
-          status: result.status,
-          body: result.body,
-        } as const;
-      },
-    );
+    return this.runner.run({ tipo: 'SISTEMA', requestId }, async (tx) => {
+      const claim = await this.idempotency.claim(
+        tx,
+        i,
+        fingerprint,
+        clock,
+        async (account, session) => {
+          return this.sessions.canRecover(tx, account, session, clock);
+        },
+      );
+      if (claim.kind !== 'NEW') return claim;
+      await this.locks.prepare(tx, i.route);
+      const result = await work(tx, clock);
+      await this.idempotency.confirm(
+        tx,
+        claim.id,
+        result.status,
+        result.body,
+        clock(),
+        result.sessionBinding,
+      );
+      return {
+        kind: 'EXECUTED',
+        status: result.status,
+        body: result.body,
+      } as const;
+    });
   }
 }

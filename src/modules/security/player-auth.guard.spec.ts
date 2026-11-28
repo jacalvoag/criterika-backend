@@ -13,6 +13,7 @@ const player = {
     tipo: 'JUGADOR' as const,
     actorId: '11111111-1111-4111-8111-111111111111',
   },
+  identityConfirmedAt: null,
 };
 function http(authorization?: string) {
   const request: Record<PropertyKey, unknown> = { headers: { authorization } };
