@@ -35,6 +35,9 @@ import { PlayerLoginApplication } from './player-login-application.js';
 import { PlayerLoginHttpController } from './player-login-http.controller.js';
 import { PlayerLoginService } from './player-login.js';
 import { CredentialAttemptLimiter } from './credential-attempt-limiter.js';
+import { PostgresPasswordRepository } from './repositories/password.repository.js';
+import { PlayerPasswordChangeService } from './player-password-change.js';
+import { PlayerPasswordHttpController } from './player-password-http.controller.js';
 import { PlayerReauthenticationHttpController } from './player-reauthentication-http.controller.js';
 import { SessionReauthentication } from './session-reauthentication.js';
 import { PostgresSessionIdentityRepository } from '../security/repositories/session-identity.repository.js';
@@ -55,6 +58,7 @@ export class RegistrationHttpModule {
         PlayerLoginHttpController,
         PlayerLogoutHttpController,
         PlayerReauthenticationHttpController,
+        PlayerPasswordHttpController,
       ],
       providers: [
         limiter,
@@ -133,6 +137,31 @@ export class RegistrationHttpModule {
         },
         PlayerAuthGuard,
         PostgresSessionIdentityRepository,
+        PostgresPasswordRepository,
+        {
+          provide: PlayerPasswordChangeService,
+          inject: [
+            TransactionRunner,
+            PostgresPasswordRepository,
+            PostgresSessionAccessRepository,
+            RegistrationPasswords,
+            CredentialAttemptLimiter,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            credentials: PostgresPasswordRepository,
+            sessions: PostgresSessionAccessRepository,
+            passwords: RegistrationPasswords,
+            limiter: CredentialAttemptLimiter,
+          ) =>
+            new PlayerPasswordChangeService({
+              runner,
+              credentials,
+              sessions,
+              passwords,
+              limiter,
+            }),
+        },
         {
           provide: CredentialAttemptLimiter,
           useFactory: () => new CredentialAttemptLimiter(),
