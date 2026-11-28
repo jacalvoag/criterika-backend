@@ -13,6 +13,18 @@ export interface DueFile {
   objectKey: string;
 }
 
+/**
+ * A privacy resolution with `bloqueo_hasta` in the future holds every file
+ * attached to its request. The resolution row carries the grounds
+ * (`fundamento`), scope (request and `datos_conservados`) and expiry, is
+ * immutable, and its author is recorded by the audit trigger. A null expiry
+ * means no hold. Held files stay `PENDIENTE_BORRADO` and are not touched.
+ */
+const HELD = `EXISTS (
+  SELECT 1 FROM criterika.adjuntos_privacidad ap
+  JOIN criterika.resoluciones_privacidad r ON r.solicitud_id = ap.solicitud_id
+  WHERE ap.archivo_id = a.id AND r.bloqueo_hasta > $1)`;
+
 function assertDate(value: Date): void {
   if (!Number.isFinite(value.getTime())) throw new PersistenceInvariantError();
 }
@@ -42,7 +54,11 @@ export class PostgresFileDeletionRepository {
     return rowCount === 1;
   }
 
-  /** Scheduled files whose wait is over, oldest first. Takes no lock. */
+  /**
+   * Scheduled files whose wait is over and that are not held, oldest first.
+   * Takes no lock. The hold is evaluated at `now`, when deletion happens, so
+   * a hold created after scheduling still protects the file.
+   */
   async listDue(
     tx: PoolClient,
     now: Date,
@@ -53,15 +69,29 @@ export class PostgresFileDeletionRepository {
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_BATCH)
       throw new PersistenceInvariantError();
     const { rows } = await tx.query<{ id: string; clave_objeto: string }>(
-      `SELECT id, clave_objeto FROM criterika.archivos
-       WHERE estado = 'PENDIENTE_BORRADO' AND uso = '${USE}'
-         AND (eliminar_despues_de IS NULL OR eliminar_despues_de <= $1)
-         AND NOT (id = ANY($3::uuid[]))
-       ORDER BY eliminar_despues_de NULLS FIRST, id
+      `SELECT a.id, a.clave_objeto FROM criterika.archivos a
+       WHERE a.estado = 'PENDIENTE_BORRADO' AND a.uso = '${USE}'
+         AND (a.eliminar_despues_de IS NULL OR a.eliminar_despues_de <= $1)
+         AND NOT (a.id = ANY($3::uuid[]))
+         AND NOT ${HELD}
+       ORDER BY a.eliminar_despues_de NULLS FIRST, a.id
        LIMIT $2`,
       [now, limit, [...exclude]],
     );
     return rows.map((row) => ({ id: row.id, objectKey: row.clave_objeto }));
+  }
+
+  /** Due files that a justified hold keeps pending, for reporting. */
+  async countHeld(tx: PoolClient, now: Date): Promise<number> {
+    assertDate(now);
+    const { rows } = await tx.query<{ total: string }>(
+      `SELECT count(*)::text AS total FROM criterika.archivos a
+       WHERE a.estado = 'PENDIENTE_BORRADO' AND a.uso = '${USE}'
+         AND (a.eliminar_despues_de IS NULL OR a.eliminar_despues_de <= $1)
+         AND ${HELD}`,
+      [now],
+    );
+    return Number(rows[0]?.total ?? 0);
   }
 
   /** Call only after storage confirmed deletion. False if nothing changed. */
