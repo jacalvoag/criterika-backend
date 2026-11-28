@@ -84,6 +84,7 @@ export function registrationSettings(env: Record<string, unknown>) {
     jwtAudience: required('JWT_AUDIENCE'),
     jwtAdminAudience: optionalText('JWT_ADMIN_AUDIENCE') || 'criterika-admin',
     jwtKeyId: required('JWT_KEY_ID'),
+    adminPanelOrigins: adminPanelOrigins(optionalText('ADMIN_PANEL_ORIGINS')),
     smtpUrl: smtp,
     mailFrom: from,
     privacy: {
@@ -96,3 +97,24 @@ export function registrationSettings(env: Record<string, unknown>) {
   };
 }
 export type RegistrationSettings = ReturnType<typeof registrationSettings>;
+
+/** Exact origins (scheme://host[:port], no path) allowed to call the cookie-based administrator routes. */
+function adminPanelOrigins(raw: string | undefined): readonly string[] {
+  if (!raw) return [];
+  const origins = raw.split(',').map((o) => o.trim());
+  for (const origin of origins) {
+    let parsed: URL;
+    try {
+      parsed = new URL(origin);
+    } catch {
+      throw new Error('Configuración inválida: ADMIN_PANEL_ORIGINS.');
+    }
+    if (
+      !/^https?:$/.test(parsed.protocol) ||
+      parsed.origin !== origin ||
+      origin.length > 200
+    )
+      throw new Error('Configuración inválida: ADMIN_PANEL_ORIGINS.');
+  }
+  return [...new Set(origins)];
+}
