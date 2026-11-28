@@ -8,8 +8,9 @@ Operación `POST /api/v1/auth/sessions` (contrato 1.0.2, `createPlayerSession`).
 2. Se valida `Idempotency-Key` (UUID) y el cuerpo cerrado `{correo, contrasena}`: correo en la política de buzón compartida, contraseña de 12 a 128 puntos de código sin recortar. Entrada inválida: 400 o 422 sin abrir transacción.
 3. `RegistrationUnitOfWork` reclama la intención en `controles_idempotencia` (ruta `/api/v1/auth/sessions`) con una huella HMAC de ruta, correo normalizado y contraseña; no se guarda la contraseña.
 4. `PlayerLoginService` busca la cuenta con rol `JUGADOR`, verifica Argon2id y exige correo confirmado. Cuenta inexistente, contraseña incorrecta y correo sin confirmar son el mismo `401 INVALID_CREDENTIALS`; el caso inexistente verifica contra un hash señuelo para no distinguirse por trabajo realizado.
-5. Se calcula el estado efectivo (`resolveAccountStatus`), la fecha de fin de suspensión y si hay aceptación pendiente. El contrato permite la sesión restringida con suspensión, bloqueo, restricción de privacidad, cancelación en proceso o aceptación pendiente; esas condiciones no impiden iniciar sesión, solo se informan.
-6. Se emite la sesión con `RegistrationPlayerSessionsService`: 30 días absolutos, acceso de 15 minutos, refresh opaco guardado como SHA-256. La respuesta cifrada queda vinculada a cuenta y sesión.
+5. Después de Argon2id, se vuelve a leer la cuenta con `FOR UPDATE`. La identidad, el hash verificado y la confirmación de correo deben seguir vigentes antes de emitir la sesión. El bloqueo se conserva hasta confirmar la transacción y la hora de emisión se toma después de adquirirlo. Una contraseña cambiada concurrentemente devuelve el mismo `401 INVALID_CREDENTIALS`, sin crear sesión.
+6. Se calcula el estado efectivo (`resolveAccountStatus`), la fecha de fin de suspensión y si hay aceptación pendiente. El contrato permite la sesión restringida con suspensión, bloqueo, restricción de privacidad, cancelación en proceso o aceptación pendiente; esas condiciones no impiden iniciar sesión, solo se informan.
+7. Se emite la sesión con `RegistrationPlayerSessionsService`: 30 días absolutos, acceso de 15 minutos, refresh opaco guardado como SHA-256. La respuesta cifrada queda vinculada a cuenta y sesión.
 
 ## Idempotencia y repetición
 
@@ -31,3 +32,5 @@ Operación `POST /api/v1/auth/sessions` (contrato 1.0.2, `createPlayerSession`).
 
 - `src/modules/auth/player-login.spec.ts` y `player-login-application.spec.ts`: validación, 401 uniforme, señuelo, estados, aceptación pendiente, traducción de resultados de idempotencia.
 - `database/tests/login-jugador.integration.ts` (PostgreSQL local): sesión persistida a 30 días con hash de refresh, JWT verificable con la clave pública, repetición, reutilización de clave, clave vencida, sesión revocada, concurrencia con la misma clave y con claves distintas.
+
+La regresión de concurrencia comprueba una actualización real de contraseña entre Argon2id y la emisión: se conserva el nuevo hash y no se crea ninguna sesión con la credencial anterior.

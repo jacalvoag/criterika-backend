@@ -142,6 +142,49 @@ const count = async (table: string) =>
       .count,
   );
 
+it('no emite sesión si cambia la contraseña después de verificarla', async () => {
+  const nextHash = await passwords.hash('Nueva-contrasena-2026');
+  const racing = new PlayerLoginService({
+    accounts: new PostgresLoginAccountRepository(),
+    passwords: {
+      hash: (value) => passwords.hash(value),
+      verify: async (value, observed) => {
+        const valid = await passwords.verify(value, observed);
+        await asOperator([
+          [
+            'UPDATE criterika.cuentas SET contrasena_hash=$2 WHERE id=$1',
+            [ID, nextHash],
+          ],
+        ]);
+        return valid;
+      },
+    },
+    profiles: new PostgresPlayerProfileRepository(),
+    states: new PostgresPlayerAccountStateRepository(),
+    acceptances: { pending: async () => ({ ok: true, pending: false }) },
+    sessions: new RegistrationPlayerSessionsService(sessionRepo, signer),
+  });
+  const result = await runner.run(
+    { tipo: 'SISTEMA', requestId: randomUUID() },
+    (tx) =>
+      racing.login(
+        tx,
+        { email: 'jugador@example.invalid', password: PASSWORD },
+        new Date(),
+      ),
+  );
+  expect(result).toEqual({ kind: 'rejected', code: 'INVALID_CREDENTIALS' });
+  expect(await count('sesiones')).toBe(0);
+  expect(
+    (
+      await operator.query(
+        'SELECT contrasena_hash FROM criterika.cuentas WHERE id=$1',
+        [ID],
+      )
+    ).rows[0].contrasena_hash,
+  ).toBe(nextHash);
+});
+
 it('inicia sesión: 200, token verificable y sesión persistida a 30 días', async () => {
   const key = randomUUID();
   const r = await app.login(body, key, randomUUID());

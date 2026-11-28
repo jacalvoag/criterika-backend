@@ -44,6 +44,7 @@ describe('PlayerLoginApplication', () => {
       {},
       { email: 'ana@example.test', password: body.contrasena },
       new Date('2026-11-28T20:00:00Z'),
+      expect.any(Function),
     );
     const work = unitOfWork.execute.mock.calls[0];
     expect(work[0]).toEqual({ key: KEY, route: '/api/v1/auth/sessions' });
