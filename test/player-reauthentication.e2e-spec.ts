@@ -4,7 +4,9 @@ import request from 'supertest';
 import { PlayerReauthenticationHttpController } from '../src/modules/auth/player-reauthentication-http.controller.js';
 import { REGISTRATION_RATE_LIMITER } from '../src/modules/auth/registration-http.controller.js';
 import { SessionReauthentication } from '../src/modules/auth/session-reauthentication.js';
+import { AdminSessionVerifier } from '../src/modules/security/admin-session-verifier.js';
 import { PlayerAuthGuard } from '../src/modules/security/player-auth.guard.js';
+import { SessionAuthGuard } from '../src/modules/security/session-auth.guard.js';
 import { PlayerSessionVerifier } from '../src/modules/security/player-session-verifier.js';
 
 const KEY = '66666666-6666-4666-8666-666666666666';
@@ -40,6 +42,11 @@ describe('POST /api/v1/auth/reauthentications (HTTP)', () => {
         { provide: PlayerSessionVerifier, useValue: { verify } },
         { provide: REGISTRATION_RATE_LIMITER, useValue: { check } },
         PlayerAuthGuard,
+        SessionAuthGuard,
+        {
+          provide: AdminSessionVerifier,
+          useValue: { verify: async () => ({ ok: false }) },
+        },
       ],
     }).compile();
     app = module.createNestApplication();

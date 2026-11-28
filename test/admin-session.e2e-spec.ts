@@ -38,13 +38,11 @@ describe('Sesion administrativa (HTTP)', () => {
       .set('Cookie', COOKIE);
 
   beforeEach(async () => {
-    refresh
-      .mockReset()
-      .mockImplementation(async () => ({
-        status: 200,
-        body: session(),
-        replayed: false,
-      }));
+    refresh.mockReset().mockImplementation(async () => ({
+      status: 200,
+      body: session(),
+      replayed: false,
+    }));
     logout.mockReset().mockResolvedValue('closed');
     check.mockReset().mockResolvedValue({ allowed: true });
     const module = await Test.createTestingModule({

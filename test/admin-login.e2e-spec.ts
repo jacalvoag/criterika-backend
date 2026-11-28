@@ -32,13 +32,11 @@ describe('Acceso administrativo (HTTP)', () => {
     resend
       .mockReset()
       .mockResolvedValue({ status: 202, body: { id: ID }, replayed: false });
-    verify
-      .mockReset()
-      .mockImplementation(async () => ({
-        status: 200,
-        body: session(),
-        replayed: false,
-      }));
+    verify.mockReset().mockImplementation(async () => ({
+      status: 200,
+      body: session(),
+      replayed: false,
+    }));
     check.mockReset().mockResolvedValue({ allowed: true });
     const module = await Test.createTestingModule({
       controllers: [AdminLoginHttpController],

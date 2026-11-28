@@ -4,7 +4,9 @@ import request from 'supertest';
 import { PlayerPasswordChangeService } from '../src/modules/auth/player-password-change.js';
 import { PlayerPasswordHttpController } from '../src/modules/auth/player-password-http.controller.js';
 import { REGISTRATION_RATE_LIMITER } from '../src/modules/auth/registration-http.controller.js';
+import { AdminSessionVerifier } from '../src/modules/security/admin-session-verifier.js';
 import { PlayerAuthGuard } from '../src/modules/security/player-auth.guard.js';
+import { SessionAuthGuard } from '../src/modules/security/session-auth.guard.js';
 import { PlayerSessionVerifier } from '../src/modules/security/player-session-verifier.js';
 
 const KEY = '77777777-7777-4777-8777-777777777777';
@@ -39,6 +41,11 @@ describe('PUT /api/v1/me/password (HTTP)', () => {
         { provide: PlayerSessionVerifier, useValue: { verify } },
         { provide: REGISTRATION_RATE_LIMITER, useValue: { check } },
         PlayerAuthGuard,
+        SessionAuthGuard,
+        {
+          provide: AdminSessionVerifier,
+          useValue: { verify: async () => ({ ok: false }) },
+        },
       ],
     }).compile();
     app = module.createNestApplication();

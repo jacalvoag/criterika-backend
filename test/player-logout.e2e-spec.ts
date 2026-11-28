@@ -3,7 +3,9 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { PlayerLogoutHttpController } from '../src/modules/auth/player-logout-http.controller.js';
 import { PlayerLogoutService } from '../src/modules/auth/player-logout.js';
+import { AdminSessionVerifier } from '../src/modules/security/admin-session-verifier.js';
 import { PlayerAuthGuard } from '../src/modules/security/player-auth.guard.js';
+import { SessionAuthGuard } from '../src/modules/security/session-auth.guard.js';
 import { PlayerSessionVerifier } from '../src/modules/security/player-session-verifier.js';
 
 const KEY = '55555555-5555-4555-8555-555555555555';
@@ -29,6 +31,11 @@ describe('POST /api/v1/auth/logout (HTTP)', () => {
         { provide: PlayerLogoutService, useValue: { logout } },
         { provide: PlayerSessionVerifier, useValue: { verify } },
         PlayerAuthGuard,
+        SessionAuthGuard,
+        {
+          provide: AdminSessionVerifier,
+          useValue: { verify: async () => ({ ok: false }) },
+        },
       ],
     }).compile();
     app = module.createNestApplication();
@@ -49,6 +56,38 @@ describe('POST /api/v1/auth/logout (HTTP)', () => {
     expect(r.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
     expect(r.headers['idempotency-replayed']).toBe('false');
     expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it('acepta una sesión de administrador y la cierra con contexto de administrador', async () => {
+    verify.mockResolvedValue({ ok: false });
+    const admin = {
+      accountId: 'adm',
+      sessionId: 'ses',
+      actor: { tipo: 'ADMINISTRADOR', actorId: 'adm' },
+      identityConfirmedAt: null,
+      permissions: [],
+    };
+    const module = await Test.createTestingModule({
+      controllers: [PlayerLogoutHttpController],
+      providers: [
+        { provide: PlayerLogoutService, useValue: { logout } },
+        { provide: PlayerSessionVerifier, useValue: { verify } },
+        SessionAuthGuard,
+        {
+          provide: AdminSessionVerifier,
+          useValue: { verify: async () => ({ ok: true, admin }) },
+        },
+      ],
+    }).compile();
+    const adminApp = module.createNestApplication();
+    await adminApp.init();
+    await request(adminApp.getHttpServer())
+      .post('/api/v1/auth/logout')
+      .set('Authorization', 'Bearer x')
+      .set('Idempotency-Key', KEY)
+      .expect(204);
+    expect(logout).toHaveBeenCalledWith(admin, expect.any(String));
+    await adminApp.close();
   });
 
   it('sin autenticación: 401 problem+json con WWW-Authenticate y sin revocar', async () => {
