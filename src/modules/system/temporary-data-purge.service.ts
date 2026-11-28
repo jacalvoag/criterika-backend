@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { TransactionRunner } from '../../database/transaction-runner.js';
+import { evaluateDepuracion } from './depuracion-status.js';
+import type { PostgresTaskStatusRepository } from './repositories/task-status.repository.js';
 import type { PostgresSessionRetentionRepository } from './repositories/session-retention.repository.js';
 import type { PostgresTemporaryDataPurgeRepository } from './repositories/temporary-data-purge.repository.js';
 
@@ -44,15 +46,16 @@ type Batch = {
 };
 
 /**
- * Composes the temporary-data purge. It does not record `DEPURACION` in
- * `estados_tareas`: that task also covers sessions, audit and attachments,
- * and succeeding on a subset would report a global success that is false.
+ * Composes the temporary-data purge and records `DEPURACION`. The recorded
+ * state is `OK` only for an integral run (see `evaluateDepuracion`); success on
+ * the covered subset alone is reported as `PENDIENTE`.
  */
 export class TemporaryDataPurgeService {
   constructor(
     private readonly runner: TransactionRunner,
     private readonly repository: PostgresTemporaryDataPurgeRepository,
     private readonly sessionRepository: PostgresSessionRetentionRepository,
+    private readonly statusRepository: PostgresTaskStatusRepository,
     private readonly policy: PurgePolicy,
   ) {}
 
@@ -112,6 +115,7 @@ export class TemporaryDataPurgeService {
     });
     if (!result.failures.includes('PURGE_SESSIONS_FAILED'))
       await this.countBlocked(result, sessionCutoff);
+    await this.recordStatus(result, clock());
     return result;
   }
 
@@ -120,6 +124,19 @@ export class TemporaryDataPurgeService {
       { tipo: 'MANTENIMIENTO', requestId: randomUUID(), motivo: MOTIVE },
       work,
     );
+  }
+
+  /** The recorded state never replaces the cycle result, even if it fails. */
+  private async recordStatus(result: PurgeCycleResult, at: Date) {
+    try {
+      const outcome = evaluateDepuracion(result);
+      await this.inTransaction((tx) =>
+        this.statusRepository.record(tx, 'DEPURACION', outcome, at),
+      );
+    } catch {
+      result.failures.push('PURGE_STATUS_FAILED');
+      result.partial = true;
+    }
   }
 
   private async countBlocked(

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { legalPublicationFixture } from './helpers/legal-publication.fixture.js';
 import { TransactionRunner } from '../../src/database/transaction-runner.js';
+import { seedTaskStates } from './helpers/task-states.fixture.js';
+import { PostgresTaskStatusRepository } from '../../src/modules/system/repositories/task-status.repository.js';
 import { PostgresSessionRetentionRepository } from '../../src/modules/system/repositories/session-retention.repository.js';
 import { PostgresTemporaryDataPurgeRepository } from '../../src/modules/system/repositories/temporary-data-purge.repository.js';
 import { TemporaryDataPurgeService } from '../../src/modules/system/temporary-data-purge.service.js';
@@ -11,6 +13,7 @@ const service = new TemporaryDataPurgeService(
   new TransactionRunner(operator),
   new PostgresTemporaryDataPurgeRepository(),
   new PostgresSessionRetentionRepository(),
+  new PostgresTaskStatusRepository(),
   {
     registrationGraceMs: 10 * 60_000,
     challengeGraceMs: 60 * 60_000,
@@ -61,6 +64,8 @@ const remaining = async (table: string) =>
   ).rows.map((row) => row.id);
 
 describe('servicio de depuración sobre PostgreSQL', () => {
+  beforeEach(() => seedTaskStates(operator));
+
   it('aplica el margen propio de cada categoría en un mismo ciclo', async () => {
     const oldRegistration = await pending(at0(-11 * minute));
     const youngRegistration = await pending(at0(-9 * minute));
