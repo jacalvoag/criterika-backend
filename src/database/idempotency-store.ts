@@ -26,7 +26,13 @@ export type IdempotencyClaim =
   | { kind: 'NEW'; id: string }
   | { kind: 'REPLAY'; codigoHttp: number; respuesta: JsonValue }
   | { kind: 'IN_PROGRESS' }
-  | { kind: 'MISMATCH' };
+  | { kind: 'MISMATCH' }
+  /**
+   * The key was recognized but its 24 hours are over. The intention is
+   * rejected, never turned into a new operation: the client must send a new
+   * key, and the caller must not run the effect again.
+   */
+  | { kind: 'EXPIRED' };
 
 interface StoredControl {
   id: string;
@@ -103,14 +109,8 @@ export class IdempotencyStore {
        FOR UPDATE`,
       values,
     );
-    if (previous.rows[0] && previous.rows[0].expira_en <= now) {
-      await client.query(
-        'DELETE FROM criterika.controles_idempotencia WHERE id=$1',
-        [previous.rows[0].id],
-      );
-    } else if (previous.rows[0]) {
-      return this.recover(previous.rows[0], fingerprint);
-    }
+    if (previous.rows[0])
+      return this.recognized(client, previous.rows[0], fingerprint, now);
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO criterika.controles_idempotencia
        (ambito_hash, metodo, ruta_normalizada, clave, cuenta_id, sesion_id,
@@ -135,7 +135,7 @@ export class IdempotencyStore {
       values,
     );
     if (!concurrent.rows[0]) throw new PersistenceInvariantError();
-    return this.recover(concurrent.rows[0], fingerprint);
+    return this.recognized(client, concurrent.rows[0], fingerprint, now);
   }
 
   async confirm(
@@ -173,6 +173,34 @@ export class IdempotencyStore {
       .update(domain + '\0')
       .update(canonicalJson(value))
       .digest();
+  }
+
+  /**
+   * A known key never starts a new operation. After expiry the encrypted
+   * response is dropped but the row stays as a mark, so an old key cannot
+   * repeat its effect. A different body is reported as a mismatch first, as
+   * the public registration store does.
+   */
+  private async recognized(
+    client: PoolClient,
+    row: StoredControl,
+    fingerprint: Buffer,
+    now: Date,
+  ): Promise<IdempotencyClaim> {
+    if (row.expira_en <= now) {
+      if (
+        row.huella_solicitud.length !== fingerprint.length ||
+        !timingSafeEqual(row.huella_solicitud, fingerprint)
+      )
+        return { kind: 'MISMATCH' };
+      if (row.respuesta_cifrada)
+        await client.query(
+          'UPDATE criterika.controles_idempotencia SET respuesta_cifrada=NULL WHERE id=$1',
+          [row.id],
+        );
+      return { kind: 'EXPIRED' };
+    }
+    return this.recover(row, fingerprint);
   }
 
   private recover(row: StoredControl, fingerprint: Buffer): IdempotencyClaim {
