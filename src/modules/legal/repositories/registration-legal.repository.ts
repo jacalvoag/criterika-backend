@@ -89,6 +89,31 @@ export class PostgresLegalRegistrationRepository implements LegalRegistrationRep
       })),
     };
   }
+  /** An editorial revision cannot clear an earlier, unaccepted contractual change. */
+  async requiresAcceptanceAfter(
+    tx: PoolClient,
+    type: PublishedRegistrationDocument['type'],
+    acceptedVersionId: string,
+    currentVersionId: string,
+  ): Promise<boolean> {
+    const { rows } = await tx.query<{ pending: boolean }>(
+      `SELECT EXISTS (
+        SELECT 1 FROM criterika.versiones_documentos_legales revision
+        WHERE revision.tipo=$1 AND revision.requiere_aceptacion
+          AND revision.publicada_en >= accepted.publicada_en
+          AND revision.publicada_en <= current.publicada_en
+          AND revision.id <> accepted.id
+      ) AS pending
+      FROM criterika.versiones_documentos_legales accepted
+      JOIN criterika.versiones_documentos_legales current ON current.id=$3 AND current.tipo=$1
+      WHERE accepted.id=$2 AND accepted.tipo=$1
+        AND accepted.publicada_en IS NOT NULL AND current.publicada_en IS NOT NULL
+        AND accepted.publicada_en <= current.publicada_en`,
+      [type, acceptedVersionId, currentVersionId],
+    );
+    // Missing or inconsistent evidence must never authorize a new operation.
+    return rows[0]?.pending ?? true;
+  }
   async createAcceptance(
     tx: PoolClient,
     i: Parameters<LegalRegistrationRepository['createAcceptance']>[1],

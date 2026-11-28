@@ -89,6 +89,7 @@ describe('PlayerAcceptanceAccessService', () => {
           ? { id, type: 'AVISO_PRIVACIDAD' as const, requiresAcceptance }
           : null;
     const documents = {
+      requiresAcceptanceAfter: vi.fn().mockResolvedValue(false),
       getCurrentSnapshot: vi.fn().mockResolvedValue(selection),
       getCurrentForShare: vi.fn().mockResolvedValue(selection),
       getPublishedDocument: vi.fn((_tx: PoolClient, id: string) =>
@@ -105,6 +106,48 @@ describe('PlayerAcceptanceAccessService', () => {
     };
   }
   const v2 = { termsVersionId: T2, privacyVersionId: P1 };
+
+  it('una revisión editorial no borra el cambio contractual intermedio pendiente', async () => {
+    const { service, documents } = setup(v2, accepted(T1, P1), false);
+    documents.requiresAcceptanceAfter.mockResolvedValue(true);
+    expect(await service.authorize(tx, playerId, 'NEW_ATTEMPT')).toEqual({
+      ok: false,
+      reason: 'ACCEPTANCE_REQUIRED',
+    });
+    expect(documents.requiresAcceptanceAfter).toHaveBeenCalledWith(
+      tx,
+      'TERMINOS',
+      T1,
+      T2,
+    );
+  });
+
+  it('los cambios exclusivamente editoriales permiten operar sin nueva aceptación', async () => {
+    const { service, documents } = setup(v2, accepted(T1, P1), false);
+    expect(await service.authorize(tx, playerId, 'PURCHASE')).toEqual({
+      ok: true,
+    });
+    expect(documents.requiresAcceptanceAfter).toHaveBeenCalledOnce();
+  });
+
+  it('comprueba también el historial del aviso de privacidad', async () => {
+    const { service, documents } = setup(
+      { termsVersionId: T1, privacyVersionId: P2 },
+      accepted(T1, P1),
+      false,
+    );
+    documents.requiresAcceptanceAfter.mockResolvedValue(true);
+    expect(await service.pending(tx, playerId)).toEqual({
+      ok: true,
+      pending: true,
+    });
+    expect(documents.requiresAcceptanceAfter).toHaveBeenCalledWith(
+      tx,
+      'AVISO_PRIVACIDAD',
+      P1,
+      P2,
+    );
+  });
 
   it('bloquea un intento nuevo y una compra con aceptación pendiente', async () => {
     const { service, acceptances } = setup(v2, accepted(T1, P1));

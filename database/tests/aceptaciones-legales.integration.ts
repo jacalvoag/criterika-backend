@@ -7,6 +7,7 @@ import { checkDatabaseConnection } from '../../src/database/postgres.connection.
 import { PersistenceInvariantError } from '../../src/database/persistence-values.js';
 import { PostgresLegalRegistrationRepository } from '../../src/modules/legal/repositories/registration-legal.repository.js';
 import { RegistrationLegalService } from '../../src/modules/legal/registration-legal.service.js';
+import { PlayerAcceptanceAccessService } from '../../src/modules/legal/player-acceptance-access.service.js';
 import {
   PostgresLegalAcceptanceRepository,
   AcceptancePositionError,
@@ -146,6 +147,76 @@ it('reutiliza consulta por versión publicada, incluidos documentos que ya no so
     await runner.read((tx) => documents.getPublishedDocument(tx, terms)),
   ).toEqual(initial);
 });
+it.each([true, false])(
+  'una revisión editorial conserva solo obligaciones contractuales posteriores a lo aceptado (%s)',
+  async (contractual) => {
+    expect((await create()).ok).toBe(true);
+    const intermediate = randomUUID();
+    const editorial = randomUUID();
+    await operator.query(
+      'UPDATE criterika.versiones_documentos_legales SET es_vigente=false WHERE id=$1',
+      [terms],
+    );
+    for (const [id, stamp, required] of [
+      [intermediate, '2026-11-24T00:00:00Z', contractual],
+      [editorial, '2026-11-25T00:00:00Z', false],
+    ] as const) {
+      await operator.query(
+        `INSERT INTO criterika.versiones_documentos_legales
+      (id,tipo,etiqueta_version,contenido_markdown,tipo_cambio,requiere_aceptacion,sha256,publicada_en,es_vigente)
+      VALUES($1::uuid,'TERMINOS',$1::uuid::text,'Texto ficticio de prueba.',$2,$3,
+        sha256(convert_to('Texto ficticio de prueba.','UTF8')),$4,$5)`,
+        [
+          id,
+          required ? 'CONTRACTUAL' : 'EDITORIAL',
+          required,
+          stamp,
+          id === editorial,
+        ],
+      );
+    }
+    const access = new PlayerAcceptanceAccessService(documents, acceptances);
+    expect(await runner.read((tx) => access.pending(tx, player))).toEqual({
+      ok: true,
+      pending: contractual,
+    });
+    // Accepting the latest editorial revision also covers the intermediate change.
+    expect(
+      (
+        await create(
+          { ...body(), terminosVersionId: editorial },
+          '192.0.2.10',
+          () => new Date(at.getTime() + 1000),
+        )
+      ).ok,
+    ).toBe(true);
+    expect(await runner.read((tx) => access.pending(tx, player))).toEqual({
+      ok: true,
+      pending: false,
+    });
+    expect(
+      await runner.read((tx) =>
+        documents.requiresAcceptanceAfter(tx, 'TERMINOS', editorial, editorial),
+      ),
+    ).toBe(false);
+    expect(
+      await runner.read((tx) =>
+        documents.requiresAcceptanceAfter(tx, 'TERMINOS', privacy, editorial),
+      ),
+    ).toBe(true);
+    expect(
+      await runner.read((tx) =>
+        documents.requiresAcceptanceAfter(
+          tx,
+          'TERMINOS',
+          randomUUID(),
+          editorial,
+        ),
+      ),
+    ).toBe(true);
+  },
+);
+
 it('no expone borradores ni documentos inexistentes', async () => {
   const id = randomUUID();
   await operator.query(
