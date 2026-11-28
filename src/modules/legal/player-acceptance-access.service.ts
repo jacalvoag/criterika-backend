@@ -13,6 +13,12 @@ interface CurrentSelection {
   privacyVersionId: string;
 }
 interface CurrentLegalReader {
+  requiresAcceptanceAfter(
+    tx: PoolClient,
+    type: PublishedRegistrationDocument['type'],
+    acceptedVersionId: string,
+    currentVersionId: string,
+  ): Promise<boolean>;
   getCurrentSnapshot(tx: PoolClient): Promise<CurrentSelection | null>;
   getCurrentForShare(tx: PoolClient): Promise<CurrentSelection | null>;
   getPublishedDocument(
@@ -77,19 +83,34 @@ export class PlayerAcceptanceAccessService {
       authenticatedPlayerId,
       1,
     );
-    return {
-      ok: true,
-      pending: isAcceptancePending(
-        {
-          terms: { id: terms.id, requiresAcceptance: terms.requiresAcceptance },
-          privacy: {
-            id: privacy.id,
-            requiresAcceptance: privacy.requiresAcceptance,
-          },
+    const latest = items[0] ?? null;
+    const currentPending = isAcceptancePending(
+      {
+        terms: { id: terms.id, requiresAcceptance: terms.requiresAcceptance },
+        privacy: {
+          id: privacy.id,
+          requiresAcceptance: privacy.requiresAcceptance,
         },
-        items[0] ?? null,
-      ),
-    };
+      },
+      latest,
+    );
+    if (currentPending || !latest) return { ok: true, pending: true };
+    for (const [document, acceptedId] of [
+      [terms, latest.terminosVersionId],
+      [privacy, latest.avisoVersionId],
+    ] as const) {
+      if (
+        document.id.toLowerCase() !== acceptedId.toLowerCase() &&
+        (await this.documents.requiresAcceptanceAfter(
+          tx,
+          document.type,
+          acceptedId,
+          document.id,
+        ))
+      )
+        return { ok: true, pending: true };
+    }
+    return { ok: true, pending: false };
   }
 
   async authorize(
