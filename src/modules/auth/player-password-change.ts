@@ -80,7 +80,7 @@ export interface PlayerPasswordChangeDependencies {
       sessionId: string,
       role: 'JUGADOR',
       at: Date,
-    ): Promise<unknown | null>;
+    ): Promise<unknown>;
   };
   passwords: {
     verify(password: string, encoded: string): Promise<boolean>;
