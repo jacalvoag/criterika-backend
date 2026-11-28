@@ -39,6 +39,7 @@ export const FAILURE_STATUS = {
   IDEMPOTENCY_KEY_REUSED: 409,
   REQUEST_IN_PROGRESS: 409,
   OPERATION_FORBIDDEN: 403,
+  CSRF_REJECTED: 403,
 } as const;
 export type FailureCode = keyof typeof FAILURE_STATUS;
 

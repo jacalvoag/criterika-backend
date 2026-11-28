@@ -31,3 +31,22 @@ export function readAdminRefreshCookie(header: unknown): string | null {
     ? values[0]
     : null;
 }
+
+/** Splits the refresh secret out of an AdminSession body: JSON without it, cookie with it. */
+export function splitAdminSession(
+  body: unknown,
+  now: Date,
+): { session: Record<string, unknown>; cookie: string } {
+  const { refreshToken, ...session } = body as {
+    refreshToken: string;
+    sessionExpiresAt: string;
+  };
+  return {
+    session,
+    cookie: adminRefreshCookie(
+      refreshToken,
+      new Date(session.sessionExpiresAt),
+      now,
+    ),
+  };
+}

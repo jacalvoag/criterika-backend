@@ -44,6 +44,21 @@ import { PasswordRecoveryService } from './password-recovery.js';
 import { SecurityMailProtection } from '../../infrastructure/registration/security-mail-protection.js';
 import { AdminLoginApplication } from './admin-login-application.js';
 import { AdminLoginHttpController } from './admin-login-http.controller.js';
+import { AdminRefreshApplication } from './admin-session-refresh-application.js';
+import { AdminSessionRefresh } from './admin-session-refresh.js';
+import {
+  ADMIN_PANEL_ORIGINS,
+  AdminSessionHttpController,
+} from './admin-session-http.controller.js';
+import {
+  ADMIN_ACCESS_TOKEN_KEY,
+  AdminSessionVerifier,
+} from '../security/admin-session-verifier.js';
+import {
+  AdminAuthGuard,
+  AdminPermissionGuard,
+} from '../security/admin-auth.guard.js';
+import { SessionAuthGuard } from '../security/session-auth.guard.js';
 import { AdminLoginService } from './admin-login.js';
 import { PostgresAdminChallengeRepository } from './repositories/admin-challenge.repository.js';
 import { PostgresAdminIdentityRepository } from '../accounts/repositories/admin-identity.repository.js';
@@ -72,6 +87,7 @@ export class RegistrationHttpModule {
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
         AdminLoginHttpController,
+        AdminSessionHttpController,
       ],
       providers: [
         limiter,
@@ -149,6 +165,71 @@ export class RegistrationHttpModule {
           ) => new PlayerSessionVerifier(key, runner, sessions),
         },
         PlayerAuthGuard,
+        {
+          provide: ADMIN_ACCESS_TOKEN_KEY,
+          inject: [RegistrationJwtSigner, REGISTRATION_SETTINGS],
+          useFactory: (
+            signer: RegistrationJwtSigner,
+            settings: RegistrationSettings,
+          ): PlayerAccessTokenKey => ({
+            publicKey: signer.publicKey,
+            issuer: settings.jwtIssuer,
+            audience: settings.jwtAdminAudience,
+            keyId: settings.jwtKeyId,
+          }),
+        },
+        {
+          provide: AdminSessionVerifier,
+          inject: [
+            ADMIN_ACCESS_TOKEN_KEY,
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+          ],
+          useFactory: (
+            key: PlayerAccessTokenKey,
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+          ) => new AdminSessionVerifier(key, runner, sessions),
+        },
+        AdminAuthGuard,
+        AdminPermissionGuard,
+        SessionAuthGuard,
+        {
+          provide: ADMIN_PANEL_ORIGINS,
+          inject: [REGISTRATION_SETTINGS],
+          useFactory: (settings: RegistrationSettings) =>
+            settings.adminPanelOrigins,
+        },
+        {
+          provide: AdminSessionRefresh,
+          inject: [
+            PostgresSessionAccessRepository,
+            PostgresAdminIdentityRepository,
+            AdminSessionsService,
+            TransactionRunner,
+          ],
+          useFactory: (
+            sessions: PostgresSessionAccessRepository,
+            identities: PostgresAdminIdentityRepository,
+            access: AdminSessionsService,
+            runner: TransactionRunner,
+          ) =>
+            new AdminSessionRefresh({ sessions, identities, access, runner }),
+        },
+        {
+          provide: AdminRefreshApplication,
+          inject: [
+            AdminSessionRefresh,
+            PublicRegistrationIdempotency,
+            RegistrationUnitOfWork,
+          ],
+          useFactory: (
+            refresh: AdminSessionRefresh,
+            idempotency: PublicRegistrationIdempotency,
+            unitOfWork: RegistrationUnitOfWork,
+          ) =>
+            new AdminRefreshApplication({ refresh, idempotency, unitOfWork }),
+        },
         PostgresSessionIdentityRepository,
         PostgresPasswordRepository,
         PostgresAdminChallengeRepository,
