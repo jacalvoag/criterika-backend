@@ -30,7 +30,8 @@
     "registration:setup": "npm run build && node dist/prepare-registration.js",
     "registration:check": "npm run build && node dist/check-registration.js",
     "registration:worker": "node dist/run-registration-worker.js",
-    "registration:worker:dev": "npm run build && npm run registration:worker"
+    "registration:worker:dev": "npm run build && npm run registration:worker",
+    "maintenance:purge": "node dist/run-purge-worker.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
