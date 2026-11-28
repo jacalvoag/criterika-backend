@@ -30,6 +30,19 @@ Solicita tres entradas privadas: contraseña del operador SQL, nueva contraseña
 
 ## Resultado y límites
 
+Los errores de preparación se distinguen antes de solicitar contraseñas:
+
+| Código                      | Qué revisar                                                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `ADMIN_ROSTER_UNREADABLE`   | El archivo indicado por `--roster` no existe, apunta a un directorio o no se puede leer. Comprobar nombre, carpeta y permisos. |
+| `ADMIN_ROSTER_JSON_INVALID` | El archivo no es JSON válido. Se admite UTF-8 con o sin BOM, no HTML de una descarga ni documentos renombrados.                |
+| `ADMIN_ROSTER_INVALID`      | El JSON no tiene exactamente las tres identidades y campos permitidos.                                                         |
+| `ADMIN_ENV_UNREADABLE`      | No se puede leer `.env` desde la carpeta actual.                                                                               |
+| `ADMIN_ENV_INVALID`         | Faltan datos de conexión o tienen formato inválido; revisar las variables usadas por `db:check`.                               |
+| `ADMIN_CA_FILE_UNREADABLE`  | No se puede leer la CA indicada por `DB_CA_FILE` o está vacía.                                                                 |
+
+Estos códigos no imprimen rutas privadas, contenido del archivo ni credenciales. No se necesita compartir el `.env` para informar de un error.
+
 ```json
 { "status": "created", "id": "UUID_REAL", "emailConfirmed": false }
 ```
