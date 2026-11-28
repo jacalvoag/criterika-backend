@@ -59,6 +59,34 @@ const tx = <T>(work: Parameters<TransactionRunner['run']>[1]) =>
     { tipo: 'MANTENIMIENTO', requestId: randomUUID(), motivo: 'Prueba' },
     work,
   ) as Promise<T>;
+async function resolution(
+  fileId: string | null,
+  holdUntil: Date | null,
+): Promise<string> {
+  const requestId = randomUUID();
+  await tx(async (c) => {
+    await c.query(
+      `INSERT INTO criterika.solicitudes_privacidad
+      (id,folio,nombre_solicitante,correo_notificaciones,tipo,alcance,descripcion,limite_respuesta_en)
+      VALUES ($1::uuid,($1::uuid)::text,'Solicitante ficticio','ficticio@example.invalid',
+        'OPOSICION','DATOS_ESPECIFICOS','Expediente privado ficticio',$2)`,
+      [requestId, at0(24 * hour)],
+    );
+    if (fileId)
+      await c.query(
+        'INSERT INTO criterika.adjuntos_privacidad(solicitud_id,archivo_id) VALUES ($1,$2)',
+        [requestId, fileId],
+      );
+    await c.query(
+      `INSERT INTO criterika.resoluciones_privacidad
+      (solicitud_id,resultado,motivo_privado,fundamento,bloqueo_hasta)
+      VALUES ($1,'PARCIAL','Resolución privada ficticia','Fundamento ficticio',$2)`,
+      [requestId, holdUntil],
+    );
+  });
+  return requestId;
+}
+
 const state = async (id: string) =>
   (
     await operator.query<{ estado: string }>(
@@ -136,6 +164,62 @@ describe('contrato de borrado de archivos', () => {
     ).toBe(true);
     expect(await state(active.id)).toBe('ACTIVO');
     expect(await state(pending.id)).toBe('BORRADO');
+  });
+
+  describe('bloqueo fundado', () => {
+    const listed = async (now = at) =>
+      (await tx<{ id: string }[]>((c) => repository.listDue(c, now, 10))).map(
+        (f) => f.id,
+      );
+
+    it('un bloqueo vigente retiene el archivo aunque ya esté programado', async () => {
+      const held = await file({ state: 'PENDIENTE_BORRADO' });
+      const free = await file({ state: 'PENDIENTE_BORRADO' });
+      await resolution(held.id, at0(hour));
+      expect(await listed()).toEqual([free.id]);
+      expect(await tx<number>((c) => repository.countHeld(c, at))).toBe(1);
+    });
+
+    it('un bloqueo vencido o sin vencimiento no retiene', async () => {
+      const expired = await file({ state: 'PENDIENTE_BORRADO' });
+      const none = await file({ state: 'PENDIENTE_BORRADO' });
+      await resolution(expired.id, at0(-hour));
+      await resolution(none.id, null);
+      expect((await listed()).sort()).toEqual([expired.id, none.id].sort());
+      expect(await tx<number>((c) => repository.countHeld(c, at))).toBe(0);
+    });
+
+    it('el bloqueo se evalúa al momento de borrar y se libera al vencer', async () => {
+      const target = await file({ state: 'PENDIENTE_BORRADO' });
+      await resolution(target.id, at0(hour));
+      expect(await listed(at)).toEqual([]);
+      expect(await listed(at0(2 * hour))).toEqual([target.id]);
+    });
+
+    it('el bloqueo de otro expediente no retiene un archivo con su propio expediente', async () => {
+      const target = await file({ state: 'PENDIENTE_BORRADO' });
+      const other = await file({ state: 'PENDIENTE_BORRADO' });
+      await resolution(target.id, null);
+      await resolution(other.id, at0(hour));
+      expect(await listed()).toEqual([target.id]);
+      expect(await tx<number>((c) => repository.countHeld(c, at))).toBe(1);
+    });
+
+    it('el servicio no llama al almacenamiento para un archivo retenido y lo informa', async () => {
+      const storage = new FakeStorage();
+      const service = new FileDeletionService(maintenance, repository, storage);
+      const held = await file({ state: 'PENDIENTE_BORRADO' });
+      storage.objects.add(held.key);
+      await resolution(held.id, at0(hour));
+      expect(await service.cycle(10, () => at)).toMatchObject({
+        deleted: 0,
+        held: 1,
+        partial: false,
+        failures: [],
+      });
+      expect(storage.calls).toEqual([]);
+      expect(await state(held.id)).toBe('PENDIENTE_BORRADO');
+    });
   });
 
   describe('servicio con almacenamiento simulado', () => {

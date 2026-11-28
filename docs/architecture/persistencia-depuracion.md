@@ -97,8 +97,31 @@ Decisión tomada el 2026-11-28 por José y Codex. El almacenamiento físico no e
 - Recuperable: si el almacenamiento falla, el archivo sigue `PENDIENTE_BORRADO` y se reintenta; si la marca falla tras borrar el binario, el siguiente ciclo recibe `ABSENT` y marca. El almacenamiento nunca se llama dentro de una transacción de base de datos.
 - Un archivo que falla no bloquea a los demás: se excluye del resto del ciclo.
 - Alcance: solo `EVIDENCIA_PRIVACIDAD`. Los demás usos los referencian cartas, etapas y avatares y necesitan su propia regla.
-- `FileDeletionService` no está conectado al comando `maintenance:purge` ni se programa por `adjuntos_privacidad.expira_en`: falta el almacenamiento y el mecanismo de bloqueo fundado (D3/D4), sin el cual un borrado automático ignoraría la salvedad del plazo. `ADJUNTOS` sigue en `UNCOVERED_CATEGORIES`.
+- `FileDeletionService` no está conectado al comando `maintenance:purge` ni se programa por `adjuntos_privacidad.expira_en`: falta el almacenamiento y la regla que fija ese vencimiento. `ADJUNTOS` sigue en `UNCOVERED_CATEGORIES`.
+- Respeta el bloqueo fundado existente (ver la sección siguiente): un archivo retenido no se entrega al almacenamiento y se informa en `held`.
 - Limitación: la fila `BORRADO` conserva `clave_objeto`, `sha256`, tipo y tamaño. Se desconoce si eso es aceptable; queda como decisión pendiente.
+
+## Bloqueo fundado
+
+Decisión tomada el 2026-11-28 por José y Codex. Un bloqueo debe identificar fundamento, alcance, vencimiento y responsable; una bandera indefinida no basta.
+
+**Lo que ya existe y se reutiliza (sin migración).** `resoluciones_privacidad` es el bloqueo del dominio de privacidad:
+
+| Requisito   | Dónde consta                                                                                                            |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Fundamento  | `fundamento` (obligatorio).                                                                                             |
+| Alcance     | La solicitud (`solicitud_id`, única por resolución), sus adjuntos y `datos_conservados` (categorías, sin copiar datos). |
+| Vencimiento | `bloqueo_hasta`; nulo significa que no hay bloqueo.                                                                     |
+| Responsable | La fila es inmutable (`proteger_historico`) y `auditar_cambio` registra al administrador autor en `eventos_auditoria`.  |
+
+El borrado de archivos aplica esta regla: `listDue` excluye todo archivo adjunto a una solicitud cuya resolución tenga `bloqueo_hasta` posterior al instante de borrado. Se evalúa al borrar, no al programar, de modo que un bloqueo creado después sigue protegiendo el archivo. Un bloqueo vencido o sin vencimiento no retiene.
+
+**Lo que no cubre.** No existe bloqueo para auditoría ni para aceptaciones con IP; se diseña aquí sin activar ningún borrado de esas categorías:
+
+- `eventos_auditoria.expira_en` es obligatorio y está limitado por `CHECK` a 180 días desde `ocurrido_en`. La fila no se puede prolongar sin cambiar esa regla, y `criterika_app` no puede modificarla. Por eso un bloqueo sobre auditoría es una excepción a la política de 180 días, no un campo más; requiere decisión legal previa (D4).
+- Si esa política lo acepta, el diseño mínimo es una tabla `bloqueos_conservacion` en una migración `0002` con: alcance tipado (tipo y referencia, nunca texto libre), `fundamento` obligatorio, `vigente_hasta` obligatorio y acotado, `responsable_id` de un administrador, `creado_en`, y filas inmutables y auditadas. La depuración consultaría la tabla antes de borrar, igual que hoy consulta la resolución. Un bloqueo no se prorroga editándolo: se crea otro con su propio fundamento.
+- No se crea esa tabla ahora: sin política aprobada sería un mecanismo sin uso y ampliaría una migración compartida y dos instaladores (`aplicar.py` y `aplicar.sql`).
+- Las aceptaciones con IP (D3) tampoco tienen plazo decidido; el mismo diseño aplica si se opta por conservarlas bajo bloqueo.
 
 ## Sesiones
 

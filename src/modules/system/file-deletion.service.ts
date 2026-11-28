@@ -10,6 +10,11 @@ export interface FileDeletionResult {
   alreadyAbsent: number;
   /** Files that failed this cycle and stay `PENDIENTE_BORRADO`. */
   failed: number;
+  /**
+   * Due files kept pending by a justified hold. Expected and not a failure,
+   * but the legal retention is not complete while any remain held.
+   */
+  held: number;
   /** True when work may remain: batch cap reached, abort, or a failure. */
   partial: boolean;
   /** Sanitized failure codes; never driver or storage messages. */
@@ -40,6 +45,7 @@ export class FileDeletionService {
       deleted: 0,
       alreadyAbsent: 0,
       failed: 0,
+      held: 0,
       partial: false,
       failures: [],
     };
@@ -58,7 +64,7 @@ export class FileDeletionService {
         if (signal?.aborted) return { ...result, partial: true };
         await this.process(file, result, failedIds, signal);
       }
-      if (due.length < limit) return result;
+      if (due.length < limit) return this.countHeld(result, clock());
     }
     return { ...result, partial: true };
   }
@@ -91,6 +97,20 @@ export class FileDeletionService {
     }
     if (outcome === 'ABSENT') result.alreadyAbsent += 1;
     else result.deleted += 1;
+  }
+
+  private async countHeld(
+    result: FileDeletionResult,
+    now: Date,
+  ): Promise<FileDeletionResult> {
+    try {
+      result.held = await this.inTransaction((tx) =>
+        this.repository.countHeld(tx, now),
+      );
+    } catch {
+      this.fail(result, 'FILE_LIST_FAILED');
+    }
+    return result;
   }
 
   private fail(result: FileDeletionResult, code: string): FileDeletionResult {
