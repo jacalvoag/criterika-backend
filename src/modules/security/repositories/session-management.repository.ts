@@ -6,6 +6,8 @@ import {
   serverInstant,
 } from '../../../database/persistence-checks.js';
 import { PersistenceInvariantError } from '../../../database/persistence-values.js';
+/** Message of the invariant raised when the cursor anchor is not a session of the account. */
+export const SESSION_POSITION_INVALID = 'Posición de sesiones inválida.';
 export interface SessionPosition {
   sessionId: string;
 }
@@ -46,7 +48,7 @@ export class PostgresSessionManagementRepository {
       );
       anchor = result.rows[0];
       if (!anchor)
-        throw new PersistenceInvariantError('Posición de sesiones inválida.');
+        throw new PersistenceInvariantError(SESSION_POSITION_INVALID);
     }
     const { rows } = await tx.query<SessionRow>(
       `SELECT s.id,c.rol,s.creada_en AS "creadaEn",s.expira_en AS "expiraEn",s.id=$2::uuid AS "esActual"
@@ -111,6 +113,39 @@ export class PostgresSessionManagementRepository {
       WHERE c.id=$1 AND s.id=$2 AND c.situacion_operativa='HABILITADA' AND s.revocada_en IS NULL
       AND s.creada_en<=$3 AND s.expira_en>$3 AND s.identidad_confirmada_en<=$3
       AND s.identidad_confirmada_en>$3::timestamptz-interval '5 minutes'`,
+      [accountId, sessionId, now],
+    );
+    return rowCount === 1;
+  }
+
+  /**
+   * Serializes revocation like every other session writer: account first, then
+   * the sessions of that account in id order. The caller reads the clock only
+   * after this returns, so a wait here is never counted as validity.
+   */
+  async lockOwned(tx: PoolClient, accountId: string, sessionIds: string[]) {
+    await tx.query('SELECT id FROM criterika.cuentas WHERE id=$1 FOR UPDATE', [
+      accountId,
+    ]);
+    await tx.query(
+      `SELECT id FROM criterika.sesiones WHERE cuenta_id=$1 AND id=ANY($2::uuid[])
+      ORDER BY id FOR UPDATE`,
+      [accountId, sessionIds],
+    );
+  }
+
+  /** The session exists, belongs to the account, is neither revoked nor expired and the account is enabled. */
+  async isOwnedActive(
+    tx: PoolClient,
+    accountId: string,
+    sessionId: string,
+    at: Date,
+  ) {
+    const now = serverInstant(() => at);
+    const { rowCount } = await tx.query(
+      `SELECT s.id FROM criterika.sesiones s JOIN criterika.cuentas c ON c.id=s.cuenta_id
+      WHERE c.id=$1 AND s.id=$2 AND c.rol='JUGADOR' AND c.situacion_operativa='HABILITADA'
+      AND s.revocada_en IS NULL AND s.creada_en<=$3 AND s.expira_en>$3`,
       [accountId, sessionId, now],
     );
     return rowCount === 1;

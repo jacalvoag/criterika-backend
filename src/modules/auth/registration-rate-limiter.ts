@@ -26,6 +26,8 @@ const LIMITS: Record<Operation, number> = {
   admin_verify: 10,
   admin_refresh: 30,
   admin_logout: 30,
+  session_list: 60,
+  session_revoke: 20,
 };
 
 /**

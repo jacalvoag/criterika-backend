@@ -39,7 +39,13 @@ import { RegistrationCommands } from '../src/modules/auth/registration-commands.
     },
     {
       provide: REGISTRATION_SETTINGS,
-      useValue: { jwtIssuer: 'i', jwtAudience: 'a', jwtKeyId: 'k' },
+      useValue: {
+        jwtIssuer: 'i',
+        jwtAudience: 'a',
+        jwtKeyId: 'k',
+        idempotencyHmac: Buffer.alloc(32, 1),
+        idempotencyEncryption: Buffer.alloc(32, 2),
+      },
     },
     { provide: PostgresLegalRegistrationRepository, useValue: {} },
     { provide: RegistrationLegalService, useValue: {} },
