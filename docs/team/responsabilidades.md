@@ -10,6 +10,18 @@ Los caminos de este documento son límites de trabajo previstos; no indican que 
 
 La guía compartible con el contexto, las responsabilidades y los ejemplos de commits está en [criterika_coordinacion_equipo.json](criterika_coordinacion_equipo.json). Mantener ambos acuerdos coherentes cuando cambie una regla.
 
+## Distribución vigente (28 de noviembre de 2026)
+
+Por decisión explícita de José, a partir del 28 de noviembre de 2026:
+
+- Los bloques compartidos (José–Uzzi, Uzzi–Rafael y José–Rafael) y toda la autenticación y sus derivados pasan exclusivamente a José. No se espera a Uzzi ni a Rafael para integrarlos.
+- La entrega e integración HTTP de las 142 operaciones corresponde a José (véase la [matriz de operaciones](operaciones.md)).
+- Uzzi y Rafael conservan solo entregas autónomas de su especialidad: componentes y reglas puras que no dependan de autenticación, persistencia ni integración compartida.
+- La atribución histórica se conserva en las secciones siguientes y en la columna «Procedencia histórica» de la matriz. Reasignar un bloque no lo da por completado: su estado se declara por separado.
+- La rama de autenticación y la de depuración (COORD-J03) permanecen separadas, una por funcionalidad.
+
+Las secciones «Reparto principal», «Límites de archivos» y «Flujos que atraviesan áreas» describen el reparto original y se leen como procedencia. Donde contradigan esta sección, prevalece esta.
+
 ## Reparto principal
 
 | Integrante | Área principal                                                   | Entregables                                                                                                                                                                                               |
