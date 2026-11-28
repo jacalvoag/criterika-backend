@@ -7,6 +7,8 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
+    "legal:check": "npm run build && node dist/check-legal-package.js",
+    "legal:bootstrap": "npm run build && node dist/publish-initial-legal.js",
     "admin:provision": "npm run build && node dist/provision-admin.js",
     "admin:verify-email": "npm run build && node dist/verify-admin-email.js",
     "build": "nest build",
