@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { TransactionRunner } from '../../database/transaction-runner.js';
 import { evaluateDepuracion } from './depuracion-status.js';
+import type { PostgresIdempotencyRetentionRepository } from './repositories/idempotency-retention.repository.js';
 import type { PostgresTaskStatusRepository } from './repositories/task-status.repository.js';
 import type { PostgresSessionRetentionRepository } from './repositories/session-retention.repository.js';
 import type { PostgresTemporaryDataPurgeRepository } from './repositories/temporary-data-purge.repository.js';
@@ -19,6 +20,8 @@ export interface PurgeCycleResult {
   registrations: number;
   challenges: number;
   sessions: number;
+  /** Expired encrypted idempotency responses cleared; the marks stay. */
+  responses: number;
   /**
    * Inactive sessions past retention that idempotency marks still reference.
    * While this is above zero the session retention is not fully met.
@@ -40,6 +43,7 @@ type Batch = {
   registrations: number;
   challenges: number;
   sessions: number;
+  responses: number;
   skipped: number;
   /** The batch was full, so more eligible rows may remain. */
   more: boolean;
@@ -55,6 +59,7 @@ export class TemporaryDataPurgeService {
     private readonly runner: TransactionRunner,
     private readonly repository: PostgresTemporaryDataPurgeRepository,
     private readonly sessionRepository: PostgresSessionRetentionRepository,
+    private readonly idempotencyRepository: PostgresIdempotencyRetentionRepository,
     private readonly statusRepository: PostgresTaskStatusRepository,
     private readonly policy: PurgePolicy,
   ) {}
@@ -68,6 +73,7 @@ export class TemporaryDataPurgeService {
       registrations: 0,
       challenges: 0,
       sessions: 0,
+      responses: 0,
       sessionsBlocked: 0,
       skipped: 0,
       partial: false,
@@ -82,7 +88,12 @@ export class TemporaryDataPurgeService {
           limit,
         ),
       );
-      return { ...batch, sessions: 0, more: batch.registrations >= limit };
+      return {
+        ...batch,
+        sessions: 0,
+        responses: 0,
+        more: batch.registrations >= limit,
+      };
     });
     await this.drain(result, signal, 'PURGE_CHALLENGES_FAILED', async () => {
       const challenges = await this.inTransaction((tx) =>
@@ -96,8 +107,22 @@ export class TemporaryDataPurgeService {
         registrations: 0,
         challenges,
         sessions: 0,
+        responses: 0,
         skipped: 0,
         more: challenges >= limit,
+      };
+    });
+    await this.drain(result, signal, 'PURGE_RESPONSES_FAILED', async () => {
+      const responses = await this.inTransaction((tx) =>
+        this.idempotencyRepository.pruneExpiredResponses(tx, clock(), limit),
+      );
+      return {
+        registrations: 0,
+        challenges: 0,
+        sessions: 0,
+        responses,
+        skipped: 0,
+        more: responses >= limit,
       };
     });
     const sessionCutoff = cutoff(this.policy.sessionRetentionMs);
@@ -109,6 +134,7 @@ export class TemporaryDataPurgeService {
         registrations: 0,
         challenges: 0,
         sessions,
+        responses: 0,
         skipped: 0,
         more: sessions >= limit,
       };
@@ -175,6 +201,7 @@ export class TemporaryDataPurgeService {
       result.registrations += current.registrations;
       result.challenges += current.challenges;
       result.sessions += current.sessions;
+      result.responses += current.responses;
       result.skipped += current.skipped;
       if (!current.more) return;
     }

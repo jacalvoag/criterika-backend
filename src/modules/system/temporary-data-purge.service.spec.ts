@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { TransactionRunner } from '../../database/transaction-runner.js';
 import type { PostgresTemporaryDataPurgeRepository } from './repositories/temporary-data-purge.repository.js';
+import type { PostgresIdempotencyRetentionRepository } from './repositories/idempotency-retention.repository.js';
 import type { PostgresTaskStatusRepository } from './repositories/task-status.repository.js';
 import type { PostgresSessionRetentionRepository } from './repositories/session-retention.repository.js';
 import { TemporaryDataPurgeService } from './temporary-data-purge.service.js';
@@ -29,15 +30,17 @@ function build() {
     purgeInactiveSessions: vi.fn().mockResolvedValue(0),
     countBlockedByIdempotency: vi.fn().mockResolvedValue(0),
   };
+  const idempotency = { pruneExpiredResponses: vi.fn().mockResolvedValue(0) };
   const status = { record: vi.fn().mockResolvedValue(undefined) };
   const service = new TemporaryDataPurgeService(
     runner,
     repository as unknown as PostgresTemporaryDataPurgeRepository,
     sessions as unknown as PostgresSessionRetentionRepository,
+    idempotency as unknown as PostgresIdempotencyRetentionRepository,
     status as unknown as PostgresTaskStatusRepository,
     policy,
   );
-  return { service, repository, sessions, status, contexts };
+  return { service, repository, sessions, idempotency, status, contexts };
 }
 
 const none = { registrations: 0, challenges: 0, skipped: 0 };
@@ -65,7 +68,7 @@ describe('TemporaryDataPurgeService', () => {
     repository.purgeExpiredRegistrations.mockResolvedValue(none);
     repository.purgeInvalidatedChallenges.mockResolvedValue(0);
     await service.cycle(10, () => now);
-    expect(contexts).toHaveLength(5);
+    expect(contexts).toHaveLength(6);
     for (const context of contexts)
       expect(context).toMatchObject({
         tipo: 'MANTENIMIENTO',
@@ -84,6 +87,7 @@ describe('TemporaryDataPurgeService', () => {
       registrations: 12,
       challenges: 17,
       sessions: 0,
+      responses: 0,
       sessionsBlocked: 0,
       skipped: 1,
       partial: false,
@@ -113,6 +117,7 @@ describe('TemporaryDataPurgeService', () => {
       registrations: 0,
       challenges: 2,
       sessions: 0,
+      responses: 0,
       sessionsBlocked: 0,
       skipped: 0,
       partial: true,
@@ -223,6 +228,34 @@ describe('TemporaryDataPurgeService', () => {
       registrations: 1,
       partial: true,
       failures: ['PURGE_STATUS_FAILED'],
+    });
+    expect(JSON.stringify(result)).not.toContain('secreto');
+  });
+
+  it('depura las respuestas idempotentes vencidas con la hora del reloj', async () => {
+    const { service, repository, idempotency } = build();
+    repository.purgeExpiredRegistrations.mockResolvedValue(none);
+    repository.purgeInvalidatedChallenges.mockResolvedValue(0);
+    idempotency.pruneExpiredResponses
+      .mockResolvedValueOnce(5)
+      .mockResolvedValueOnce(2);
+    const result = await service.cycle(5, () => now);
+    expect(idempotency.pruneExpiredResponses).toHaveBeenCalledWith(tx, now, 5);
+    expect(result).toMatchObject({ responses: 7, partial: false });
+    expect(idempotency.pruneExpiredResponses).toHaveBeenCalledTimes(2);
+  });
+
+  it('un fallo al depurar respuestas se aísla y no filtra el mensaje', async () => {
+    const { service, repository, idempotency } = build();
+    repository.purgeExpiredRegistrations.mockResolvedValue(none);
+    repository.purgeInvalidatedChallenges.mockResolvedValue(1);
+    idempotency.pruneExpiredResponses.mockRejectedValue(new Error('secreto'));
+    const result = await service.cycle(5, () => now);
+    expect(result).toMatchObject({
+      challenges: 1,
+      responses: 0,
+      partial: true,
+      failures: ['PURGE_RESPONSES_FAILED'],
     });
     expect(JSON.stringify(result)).not.toContain('secreto');
   });
