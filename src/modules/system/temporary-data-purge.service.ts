@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { TransactionRunner } from '../../database/transaction-runner.js';
+import type { PostgresSessionRetentionRepository } from './repositories/session-retention.repository.js';
 import type { PostgresTemporaryDataPurgeRepository } from './repositories/temporary-data-purge.repository.js';
 
 export interface PurgePolicy {
@@ -8,11 +9,19 @@ export interface PurgePolicy {
   registrationGraceMs: number;
   /** Wait after a challenge is used or expires before deleting it. */
   challengeGraceMs: number;
+  /** Retention after a session expires or is revoked, whichever came first. */
+  sessionRetentionMs: number;
 }
 
 export interface PurgeCycleResult {
   registrations: number;
   challenges: number;
+  sessions: number;
+  /**
+   * Inactive sessions past retention that idempotency marks still reference.
+   * While this is above zero the session retention is not fully met.
+   */
+  sessionsBlocked: number;
   /** Registrations held by another process; they are retried next cycle. */
   skipped: number;
   /** True when work may remain: batch cap reached, abort, or a failure. */
@@ -28,6 +37,7 @@ const MOTIVE = 'Depuración de datos temporales vencidos.';
 type Batch = {
   registrations: number;
   challenges: number;
+  sessions: number;
   skipped: number;
   /** The batch was full, so more eligible rows may remain. */
   more: boolean;
@@ -42,6 +52,7 @@ export class TemporaryDataPurgeService {
   constructor(
     private readonly runner: TransactionRunner,
     private readonly repository: PostgresTemporaryDataPurgeRepository,
+    private readonly sessionRepository: PostgresSessionRetentionRepository,
     private readonly policy: PurgePolicy,
   ) {}
 
@@ -53,6 +64,8 @@ export class TemporaryDataPurgeService {
     const result: PurgeCycleResult = {
       registrations: 0,
       challenges: 0,
+      sessions: 0,
+      sessionsBlocked: 0,
       skipped: 0,
       partial: false,
       failures: [],
@@ -66,7 +79,7 @@ export class TemporaryDataPurgeService {
           limit,
         ),
       );
-      return { ...batch, more: batch.registrations >= limit };
+      return { ...batch, sessions: 0, more: batch.registrations >= limit };
     });
     await this.drain(result, signal, 'PURGE_CHALLENGES_FAILED', async () => {
       const challenges = await this.inTransaction((tx) =>
@@ -79,10 +92,26 @@ export class TemporaryDataPurgeService {
       return {
         registrations: 0,
         challenges,
+        sessions: 0,
         skipped: 0,
         more: challenges >= limit,
       };
     });
+    const sessionCutoff = cutoff(this.policy.sessionRetentionMs);
+    await this.drain(result, signal, 'PURGE_SESSIONS_FAILED', async () => {
+      const sessions = await this.inTransaction((tx) =>
+        this.sessionRepository.purgeInactiveSessions(tx, sessionCutoff, limit),
+      );
+      return {
+        registrations: 0,
+        challenges: 0,
+        sessions,
+        skipped: 0,
+        more: sessions >= limit,
+      };
+    });
+    if (!result.failures.includes('PURGE_SESSIONS_FAILED'))
+      await this.countBlocked(result, sessionCutoff);
     return result;
   }
 
@@ -91,6 +120,20 @@ export class TemporaryDataPurgeService {
       { tipo: 'MANTENIMIENTO', requestId: randomUUID(), motivo: MOTIVE },
       work,
     );
+  }
+
+  private async countBlocked(
+    result: PurgeCycleResult,
+    cutoff: Date,
+  ): Promise<void> {
+    try {
+      result.sessionsBlocked = await this.inTransaction((tx) =>
+        this.sessionRepository.countBlockedByIdempotency(tx, cutoff),
+      );
+    } catch {
+      result.failures.push('PURGE_SESSIONS_FAILED');
+      result.partial = true;
+    }
   }
 
   private async drain(
@@ -114,6 +157,7 @@ export class TemporaryDataPurgeService {
       }
       result.registrations += current.registrations;
       result.challenges += current.challenges;
+      result.sessions += current.sessions;
       result.skipped += current.skipped;
       if (!current.more) return;
     }

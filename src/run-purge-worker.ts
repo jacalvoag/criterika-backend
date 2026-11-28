@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { TransactionRunner } from './database/transaction-runner.js';
+import { PostgresSessionRetentionRepository } from './modules/system/repositories/session-retention.repository.js';
 import { PostgresTemporaryDataPurgeRepository } from './modules/system/repositories/temporary-data-purge.repository.js';
 import { TemporaryDataPurgeService } from './modules/system/temporary-data-purge.service.js';
 import { purgeSettings } from './operations/maintenance/purge-settings.js';
@@ -24,6 +25,7 @@ async function main() {
     const service = new TemporaryDataPurgeService(
       new TransactionRunner(pool),
       new PostgresTemporaryDataPurgeRepository(),
+      new PostgresSessionRetentionRepository(),
       policy,
     );
     if (once) {

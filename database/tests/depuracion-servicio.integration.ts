@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { legalPublicationFixture } from './helpers/legal-publication.fixture.js';
 import { TransactionRunner } from '../../src/database/transaction-runner.js';
+import { PostgresSessionRetentionRepository } from '../../src/modules/system/repositories/session-retention.repository.js';
 import { PostgresTemporaryDataPurgeRepository } from '../../src/modules/system/repositories/temporary-data-purge.repository.js';
 import { TemporaryDataPurgeService } from '../../src/modules/system/temporary-data-purge.service.js';
 
@@ -9,7 +10,12 @@ const { operator, terms, privacy, player, at } = legalPublicationFixture();
 const service = new TemporaryDataPurgeService(
   new TransactionRunner(operator),
   new PostgresTemporaryDataPurgeRepository(),
-  { registrationGraceMs: 10 * 60_000, challengeGraceMs: 60 * 60_000 },
+  new PostgresSessionRetentionRepository(),
+  {
+    registrationGraceMs: 10 * 60_000,
+    challengeGraceMs: 60 * 60_000,
+    sessionRetentionMs: 30 * 86_400_000,
+  },
 );
 const minute = 60_000;
 const at0 = (offsetMs: number) => new Date(at.getTime() + offsetMs);
@@ -64,6 +70,8 @@ describe('servicio de depuración sobre PostgreSQL', () => {
     expect(result).toEqual({
       registrations: 1,
       challenges: 1,
+      sessions: 0,
+      sessionsBlocked: 0,
       skipped: 0,
       partial: false,
       failures: [],

@@ -21,7 +21,11 @@ describe('purgeSettings', () => {
     expect(settings).toMatchObject({
       limit: 100,
       intervalMs: 60_000,
-      policy: { registrationGraceMs: 600_000, challengeGraceMs: 3_600_000 },
+      policy: {
+        registrationGraceMs: 600_000,
+        challengeGraceMs: 3_600_000,
+        sessionRetentionMs: 30 * 86_400_000,
+      },
     });
   });
 
@@ -46,12 +50,13 @@ describe('purgeSettings', () => {
         ...base,
         PURGE_BATCH: '9999',
         PURGE_CHALLENGE_GRACE_MS: 'PRIVADO',
+        PURGE_SESSION_RETENTION_MS: '1000',
       });
       expect.unreachable();
     } catch (error) {
       const message = (error as Error).message;
       expect(message).toBe(
-        'Configuración inválida: PURGE_BATCH, PURGE_CHALLENGE_GRACE_MS.',
+        'Configuración inválida: PURGE_BATCH, PURGE_CHALLENGE_GRACE_MS, PURGE_SESSION_RETENTION_MS.',
       );
       expect(message).not.toContain('PRIVADO');
       expect(message).not.toContain('clave');

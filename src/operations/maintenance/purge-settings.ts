@@ -57,6 +57,7 @@ export function purgeSettings(env: Record<string, unknown>): PurgeSettings {
     return Number(value);
   };
   const minute = 60_000;
+  const day = 24 * 60 * minute;
   const settings = {
     limit: number('PURGE_BATCH', 100, 1, 500),
     intervalMs: number('PURGE_INTERVAL_MS', 60_000, 5_000, 3_600_000),
@@ -72,6 +73,12 @@ export function purgeSettings(env: Record<string, unknown>): PurgeSettings {
         60 * minute,
         minute,
         12 * 60 * minute,
+      ),
+      sessionRetentionMs: number(
+        'PURGE_SESSION_RETENTION_MS',
+        30 * day,
+        day,
+        365 * day,
       ),
     },
   };
