@@ -14,7 +14,8 @@ export class RegistrationTransactionLocks {
       route === '/api/v1/auth/sessions' ||
       route === '/api/v1/auth/refresh' ||
       route === '/api/v1/auth/password-reset-requests' ||
-      route === '/api/v1/auth/password-resets'
+      route === '/api/v1/auth/password-resets' ||
+      route.startsWith('/api/v1/admin/auth/')
     )
       return;
     const match =

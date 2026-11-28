@@ -35,13 +35,14 @@ export class PostgresPlayerSessionRepository implements PlayerSessionRepository 
     const at = clock();
     const { rows } = await tx.query(
       `SELECT 1 FROM criterika.sesiones s JOIN criterika.cuentas c ON c.id=s.cuenta_id
-      WHERE s.id=$1 AND c.id=$2 AND c.rol='JUGADOR' AND c.situacion_operativa='HABILITADA'
+      WHERE s.id=$1 AND c.id=$2 AND c.situacion_operativa='HABILITADA'
+      AND s.revocada_en IS NULL AND s.expira_en>$3
+      AND (c.rol='ADMINISTRADOR' OR (c.rol='JUGADOR'
       AND (c.fecha_nacimiento+interval '18 years')::date<=($3::timestamptz AT TIME ZONE 'UTC')::date
       AND NOT EXISTS (SELECT 1 FROM criterika.restricciones_tratamiento r WHERE r.jugador_id=c.id
         AND r.levantada_en IS NULL AND r.aplicada_en<=$3)
-      AND s.revocada_en IS NULL AND s.expira_en>$3
       AND NOT EXISTS (SELECT 1 FROM criterika.sanciones x WHERE x.jugador_id=c.id
-        AND x.levantada_en IS NULL AND x.inicio<=$3 AND (x.vence_en IS NULL OR x.vence_en>$3))`,
+        AND x.levantada_en IS NULL AND x.inicio<=$3 AND (x.vence_en IS NULL OR x.vence_en>$3))))`,
       [sessionId, accountId, at],
     );
     return rows.length === 1;

@@ -53,6 +53,11 @@ export function registrationSettings(env: Record<string, unknown>) {
   const from = required('MAIL_FROM');
   if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+$/.test(from))
     throw new Error('Configuración inválida: MAIL_FROM.');
+  if (
+    (optionalText('JWT_ADMIN_AUDIENCE') || 'criterika-admin') ===
+    required('JWT_AUDIENCE')
+  )
+    throw new Error('Configuración inválida: JWT_ADMIN_AUDIENCE.');
   const recoveryUrl = optionalText('PASSWORD_RECOVERY_URL');
   if (recoveryUrl) {
     let r: URL;
@@ -77,6 +82,7 @@ export function registrationSettings(env: Record<string, unknown>) {
     jwtPrivateKey,
     jwtIssuer: required('JWT_ISSUER'),
     jwtAudience: required('JWT_AUDIENCE'),
+    jwtAdminAudience: optionalText('JWT_ADMIN_AUDIENCE') || 'criterika-admin',
     jwtKeyId: required('JWT_KEY_ID'),
     smtpUrl: smtp,
     mailFrom: from,

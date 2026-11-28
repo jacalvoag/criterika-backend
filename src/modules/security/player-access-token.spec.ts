@@ -1,6 +1,7 @@
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { RegistrationJwtSigner } from '../../infrastructure/registration/registration-crypto.js';
 import {
+  verifyAccessToken,
   verifyPlayerAccessToken,
   type PlayerAccessTokenKey,
 } from './player-access-token.js';
@@ -140,5 +141,57 @@ describe('verifyPlayerAccessToken', () => {
     expect(reason('a.b.c.d')).toBe('MALFORMED');
     expect(reason('x'.repeat(5000))).toBe('MALFORMED');
     expect(reason('e30.e30.$$$')).toBe('MALFORMED');
+  });
+});
+
+describe('tokens de administrador y de jugador no se intercambian', () => {
+  const adminKey: PlayerAccessTokenKey = {
+    ...key,
+    audience: 'criterika-admin',
+  };
+  const adminSigner = new RegistrationJwtSigner(pem, 'criterika', 'app', 'k1');
+  const adminToken = () =>
+    adminSigner.signAdminAccess({
+      accountId,
+      sessionId,
+      issuedAt,
+      expiresInSeconds: 900,
+    });
+
+  it('el token de administrador se acepta solo como administrador y con su audiencia', () => {
+    expect(
+      verifyAccessToken(adminToken(), adminKey, at(10), 'ADMINISTRADOR'),
+    ).toMatchObject({
+      ok: true,
+      accountId,
+      sessionId,
+    });
+    expect(
+      verifyAccessToken(adminToken(), adminKey, at(10), 'JUGADOR'),
+    ).toEqual({
+      ok: false,
+      reason: 'INVALID_ROLE',
+    });
+    expect(verifyPlayerAccessToken(adminToken(), key, at(10))).toEqual({
+      ok: false,
+      reason: 'INVALID_AUDIENCE',
+    });
+  });
+  it('el token de jugador no abre rutas de administrador', () => {
+    expect(
+      verifyAccessToken(issued(), adminKey, at(10), 'ADMINISTRADOR'),
+    ).toEqual({
+      ok: false,
+      reason: 'INVALID_AUDIENCE',
+    });
+    expect(verifyAccessToken(issued(), key, at(10), 'ADMINISTRADOR')).toEqual({
+      ok: false,
+      reason: 'INVALID_ROLE',
+    });
+  });
+  it('rechaza audiencias iguales en el firmador', () => {
+    expect(
+      () => new RegistrationJwtSigner(pem, 'i', 'misma', 'k', 'misma'),
+    ).toThrow();
   });
 });

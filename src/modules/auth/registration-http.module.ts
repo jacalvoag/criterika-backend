@@ -42,6 +42,13 @@ import { PasswordRecoveryApplication } from './password-recovery-application.js'
 import { PasswordRecoveryHttpController } from './password-recovery-http.controller.js';
 import { PasswordRecoveryService } from './password-recovery.js';
 import { SecurityMailProtection } from '../../infrastructure/registration/security-mail-protection.js';
+import { AdminLoginApplication } from './admin-login-application.js';
+import { AdminLoginHttpController } from './admin-login-http.controller.js';
+import { AdminLoginService } from './admin-login.js';
+import { PostgresAdminChallengeRepository } from './repositories/admin-challenge.repository.js';
+import { PostgresAdminIdentityRepository } from '../accounts/repositories/admin-identity.repository.js';
+import { AdminSessionsService } from '../security/admin-sessions.service.js';
+import { PostgresPlayerSessionRepository } from '../security/repositories/registration-session.repository.js';
 import { PlayerReauthenticationHttpController } from './player-reauthentication-http.controller.js';
 import { SessionReauthentication } from './session-reauthentication.js';
 import { PostgresSessionIdentityRepository } from '../security/repositories/session-identity.repository.js';
@@ -64,6 +71,7 @@ export class RegistrationHttpModule {
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
+        AdminLoginHttpController,
       ],
       providers: [
         limiter,
@@ -143,6 +151,60 @@ export class RegistrationHttpModule {
         PlayerAuthGuard,
         PostgresSessionIdentityRepository,
         PostgresPasswordRepository,
+        PostgresAdminChallengeRepository,
+        PostgresAdminIdentityRepository,
+        PostgresPlayerSessionRepository,
+        {
+          provide: AdminSessionsService,
+          inject: [PostgresPlayerSessionRepository, RegistrationJwtSigner],
+          useFactory: (
+            repository: PostgresPlayerSessionRepository,
+            signer: RegistrationJwtSigner,
+          ) => new AdminSessionsService(repository, signer),
+        },
+        {
+          provide: AdminLoginService,
+          inject: [
+            TransactionRunner,
+            PostgresLoginAccountRepository,
+            PostgresAdminIdentityRepository,
+            PostgresAdminChallengeRepository,
+            RegistrationPasswords,
+            SecurityMailProtection,
+            AdminSessionsService,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            accounts: PostgresLoginAccountRepository,
+            identities: PostgresAdminIdentityRepository,
+            challenges: PostgresAdminChallengeRepository,
+            passwords: RegistrationPasswords,
+            protection: SecurityMailProtection,
+            sessions: AdminSessionsService,
+          ) =>
+            new AdminLoginService({
+              runner,
+              accounts,
+              identities,
+              challenges,
+              passwords,
+              protection,
+              sessions,
+            }),
+        },
+        {
+          provide: AdminLoginApplication,
+          inject: [
+            AdminLoginService,
+            PublicRegistrationIdempotency,
+            RegistrationUnitOfWork,
+          ],
+          useFactory: (
+            login: AdminLoginService,
+            idempotency: PublicRegistrationIdempotency,
+            unitOfWork: RegistrationUnitOfWork,
+          ) => new AdminLoginApplication({ login, idempotency, unitOfWork }),
+        },
         {
           provide: PasswordRecoveryService,
           inject: [

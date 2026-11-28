@@ -71,6 +71,7 @@ export class RegistrationJwtSigner implements RegistrationAccessSigner {
     private readonly issuer: string,
     private readonly audience: string,
     private readonly keyId: string,
+    private readonly adminAudience: string = 'criterika-admin',
   ) {
     try {
       this.key = createPrivateKey(pem);
@@ -78,7 +79,10 @@ export class RegistrationJwtSigner implements RegistrationAccessSigner {
       if (
         this.key.asymmetricKeyType !== 'rsa' ||
         (this.key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048 ||
-        ![issuer, audience, keyId].every((v) => v.trim().length > 0)
+        ![issuer, audience, keyId, adminAudience].every(
+          (v) => v.trim().length > 0,
+        ) ||
+        adminAudience === audience
       )
         throw new Error();
     } catch {
@@ -86,6 +90,19 @@ export class RegistrationJwtSigner implements RegistrationAccessSigner {
     }
   }
   signPlayerAccess(
+    i: Parameters<RegistrationAccessSigner['signPlayerAccess']>[0],
+  ): string {
+    return this.sign('JUGADOR', this.audience, i);
+  }
+  /** Administrator access uses its own audience so a player token never opens admin routes. */
+  signAdminAccess(
+    i: Parameters<RegistrationAccessSigner['signPlayerAccess']>[0],
+  ): string {
+    return this.sign('ADMINISTRADOR', this.adminAudience, i);
+  }
+  private sign(
+    role: 'JUGADOR' | 'ADMINISTRADOR',
+    audience: string,
     i: Parameters<RegistrationAccessSigner['signPlayerAccess']>[0],
   ): string {
     if (
@@ -101,10 +118,10 @@ export class RegistrationJwtSigner implements RegistrationAccessSigner {
     const header = encode({ alg: 'RS256', typ: 'JWT', kid: this.keyId });
     const body = encode({
       iss: this.issuer,
-      aud: this.audience,
+      aud: audience,
       sub: i.accountId,
       sid: i.sessionId,
-      rol: 'JUGADOR',
+      rol: role,
       iat,
       exp: iat + i.expiresInSeconds,
     });
