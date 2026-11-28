@@ -1,7 +1,11 @@
 import { emitKeypressEvents } from 'node:readline';
 
 /** Requires a real terminal. Never falls back to echoed input, argv or environment secrets. */
-export function hiddenInput(label: string): Promise<string> {
+export function hiddenInput(
+  label: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  if (signal?.aborted) return Promise.reject(new Error('INPUT_CANCELLED'));
   const input = process.stdin;
   const output = process.stdout;
   if (!input.isTTY || !output.isTTY)
@@ -18,6 +22,7 @@ export function hiddenInput(label: string): Promise<string> {
       input.removeListener('end', onEnd);
       process.removeListener('SIGTERM', onEnd);
       process.removeListener('SIGINT', onEnd);
+      signal?.removeEventListener('abort', onEnd);
       input.setRawMode(raw);
       input.pause();
       output.write('\n');
@@ -63,5 +68,6 @@ export function hiddenInput(label: string): Promise<string> {
     input.once('end', onEnd);
     process.once('SIGTERM', onEnd);
     process.once('SIGINT', onEnd);
+    signal?.addEventListener('abort', onEnd, { once: true });
   });
 }

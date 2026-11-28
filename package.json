@@ -8,6 +8,7 @@
   "type": "module",
   "scripts": {
     "admin:provision": "npm run build && node dist/provision-admin.js",
+    "admin:verify-email": "npm run build && node dist/verify-admin-email.js",
     "build": "nest build",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",

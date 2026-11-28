@@ -1,34 +1,14 @@
-import { parseArgs } from 'node:util';
-import { Pool } from 'pg';
 import { TransactionCommitUncertainError } from '../../database/transaction-runner.js';
-import { normalizeRegistrationEmail } from '../../modules/auth/registration-email.js';
 import { isRegistrationPasswordLengthValid } from '../../modules/auth/registration-password.js';
 import { hiddenInput } from '../hidden-input.js';
 import { AdminProvisionError } from './admin-roster.js';
-import { readAdminRoster, readAdminDatabaseSettings } from './admin-files.js';
+import { adminCommand, adminOperatorPool } from './admin-command.js';
 import { AdminProvisioner } from './provision-admin.js';
 
 /** No SMTP, no email confirmation and no HTTP module is activated by this command. */
 export async function provisionAdminCli(args: string[]) {
-  const { values } = parseArgs({
-    args,
-    options: {
-      roster: { type: 'string' },
-      email: { type: 'string' },
-      operator: { type: 'string' },
-    },
-    strict: true,
-    allowPositionals: false,
-  });
-  if (!values.roster || !values.email || !values.operator?.trim())
-    throw new AdminProvisionError('ADMIN_ARGUMENTS_REQUIRED');
-  const roster = readAdminRoster(values.roster);
-  const email = normalizeRegistrationEmail(values.email);
-  const target = roster.find((item) => item.correo === email);
-  if (!target) throw new AdminProvisionError('ADMIN_NOT_IN_ROSTER');
-  const { settings, options } = readAdminDatabaseSettings();
-  if (values.operator === settings.database.user)
-    throw new AdminProvisionError('SEPARATE_OPERATOR_REQUIRED');
+  const command = adminCommand(args);
+  const { roster, email, target } = command;
   console.log(
     `Crear cuenta administrativa sin confirmar para ${target.nombre}: ${email}`,
   );
@@ -46,18 +26,7 @@ export async function provisionAdminCli(args: string[]) {
     throw new AdminProvisionError('ADMIN_PASSWORD_MISMATCH');
   if (!isRegistrationPasswordLengthValid(password))
     throw new AdminProvisionError('ADMIN_PASSWORD_INVALID');
-  if (!operatorPassword)
-    throw new AdminProvisionError('OPERATOR_PASSWORD_REQUIRED');
-  const pool = new Pool({
-    ...options,
-    user: values.operator,
-    password: operatorPassword,
-    // Membership is enforced by PostgreSQL. The API login must never be granted this role.
-    options: '-c timezone=UTC -c role=criterika_owner',
-    application_name: 'criterika-admin-provision',
-    max: 1,
-  });
-  pool.on('error', () => console.error('OPERATOR_CONNECTION_ERROR'));
+  const pool = adminOperatorPool(command, operatorPassword);
   try {
     const result = await new AdminProvisioner(pool).create(
       { administradores: roster },
