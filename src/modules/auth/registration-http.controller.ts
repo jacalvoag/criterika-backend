@@ -28,7 +28,12 @@ export type RateLimitedOperation =
   | 'reauthentication'
   | 'password_change'
   | 'recovery_request'
-  | 'recovery';
+  | 'recovery'
+  | 'admin_challenge'
+  | 'admin_resend'
+  | 'admin_verify'
+  | 'admin_refresh'
+  | 'admin_logout';
 
 export const REGISTRATION_RATE_LIMITER = Symbol('REGISTRATION_RATE_LIMITER');
 
