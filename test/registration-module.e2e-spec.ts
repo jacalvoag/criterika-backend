@@ -6,6 +6,9 @@ import { RegistrationPasswords } from '../src/infrastructure/registration/regist
 import { RegistrationInfrastructureModule } from '../src/infrastructure/registration/registration-infrastructure.module.js';
 import { RegistrationLegalReader } from '../src/infrastructure/registration/registration-legal-reader.js';
 import { RegistrationUnitOfWork } from '../src/infrastructure/registration/registration-unit-of-work.js';
+import { PostgresLegalRegistrationRepository } from '../src/modules/legal/repositories/registration-legal.repository.js';
+import { RegistrationLegalService } from '../src/modules/legal/registration-legal.service.js';
+import { RegistrationPlayerSessionsService } from '../src/modules/security/registration-player-sessions.service.js';
 import { RegistrationCommands } from '../src/modules/auth/registration-commands.js';
 import { REGISTRATION_RATE_LIMITER } from '../src/modules/auth/registration-http.controller.js';
 import { RegistrationHttpModule } from '../src/modules/auth/registration-http.module.js';
@@ -16,6 +19,9 @@ import { RegistrationHttpModule } from '../src/modules/auth/registration-http.mo
     { provide: RegistrationPasswords, useValue: {} },
     { provide: PublicRegistrationIdempotency, useValue: {} },
     { provide: RegistrationUnitOfWork, useValue: {} },
+    { provide: RegistrationPlayerSessionsService, useValue: {} },
+    { provide: PostgresLegalRegistrationRepository, useValue: {} },
+    { provide: RegistrationLegalService, useValue: {} },
     {
       provide: RegistrationLegalReader,
       useValue: {
@@ -31,6 +37,9 @@ import { RegistrationHttpModule } from '../src/modules/auth/registration-http.mo
     RegistrationPasswords,
     PublicRegistrationIdempotency,
     RegistrationUnitOfWork,
+    RegistrationPlayerSessionsService,
+    PostgresLegalRegistrationRepository,
+    RegistrationLegalService,
     RegistrationLegalReader,
   ],
 })

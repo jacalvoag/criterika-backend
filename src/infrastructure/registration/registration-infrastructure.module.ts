@@ -220,6 +220,9 @@ class RegistrationConfigurationModule {}
   exports: [
     RegistrationCommands,
     RegistrationPasswords,
+    RegistrationPlayerSessionsService,
+    PostgresLegalRegistrationRepository,
+    RegistrationLegalService,
     PublicRegistrationIdempotency,
     RegistrationUnitOfWork,
     RegistrationLegalReader,
