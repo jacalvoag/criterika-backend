@@ -53,8 +53,27 @@ export function registrationSettings(env: Record<string, unknown>) {
   const from = required('MAIL_FROM');
   if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+$/.test(from))
     throw new Error('Configuración inválida: MAIL_FROM.');
+  const recoveryUrl = optionalText('PASSWORD_RECOVERY_URL');
+  if (recoveryUrl) {
+    let r: URL;
+    try {
+      r = new URL(recoveryUrl);
+    } catch {
+      throw new Error('Configuración inválida: PASSWORD_RECOVERY_URL.');
+    }
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(r.hostname);
+    if (
+      !(r.protocol === 'https:' || (r.protocol === 'http:' && local)) ||
+      r.search ||
+      r.hash ||
+      r.username ||
+      r.password
+    )
+      throw new Error('Configuración inválida: PASSWORD_RECOVERY_URL.');
+  }
   return {
     ...keys,
+    recoveryUrl,
     jwtPrivateKey,
     jwtIssuer: required('JWT_ISSUER'),
     jwtAudience: required('JWT_AUDIENCE'),
