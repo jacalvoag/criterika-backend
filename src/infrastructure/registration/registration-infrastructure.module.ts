@@ -218,9 +218,11 @@ class RegistrationConfigurationModule {}
     },
   ],
   exports: [
+    PostgresModule,
     RegistrationCommands,
     RegistrationPasswords,
     RegistrationPlayerSessionsService,
+    RegistrationJwtSigner,
     PostgresLegalRegistrationRepository,
     RegistrationLegalService,
     PublicRegistrationIdempotency,

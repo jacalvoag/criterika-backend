@@ -2,13 +2,19 @@ import { Module, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { PublicRegistrationIdempotency } from '../src/database/public-registration-idempotency.js';
-import { RegistrationPasswords } from '../src/infrastructure/registration/registration-crypto.js';
+import {
+  RegistrationJwtSigner,
+  RegistrationPasswords,
+} from '../src/infrastructure/registration/registration-crypto.js';
 import { RegistrationInfrastructureModule } from '../src/infrastructure/registration/registration-infrastructure.module.js';
 import { RegistrationLegalReader } from '../src/infrastructure/registration/registration-legal-reader.js';
 import { RegistrationUnitOfWork } from '../src/infrastructure/registration/registration-unit-of-work.js';
 import { PostgresLegalRegistrationRepository } from '../src/modules/legal/repositories/registration-legal.repository.js';
 import { RegistrationLegalService } from '../src/modules/legal/registration-legal.service.js';
 import { RegistrationPlayerSessionsService } from '../src/modules/security/registration-player-sessions.service.js';
+import { generateKeyPairSync } from 'node:crypto';
+import { TransactionRunner } from '../src/database/transaction-runner.js';
+import { REGISTRATION_SETTINGS } from '../src/infrastructure/registration/registration-infrastructure.module.js';
 import { RegistrationCommands } from '../src/modules/auth/registration-commands.js';
 import { REGISTRATION_RATE_LIMITER } from '../src/modules/auth/registration-http.controller.js';
 import { RegistrationHttpModule } from '../src/modules/auth/registration-http.module.js';
@@ -20,6 +26,18 @@ import { RegistrationHttpModule } from '../src/modules/auth/registration-http.mo
     { provide: PublicRegistrationIdempotency, useValue: {} },
     { provide: RegistrationUnitOfWork, useValue: {} },
     { provide: RegistrationPlayerSessionsService, useValue: {} },
+    { provide: TransactionRunner, useValue: {} },
+    {
+      provide: RegistrationJwtSigner,
+      useValue: {
+        publicKey: generateKeyPairSync('rsa', { modulusLength: 2048 })
+          .publicKey,
+      },
+    },
+    {
+      provide: REGISTRATION_SETTINGS,
+      useValue: { jwtIssuer: 'i', jwtAudience: 'a', jwtKeyId: 'k' },
+    },
     { provide: PostgresLegalRegistrationRepository, useValue: {} },
     { provide: RegistrationLegalService, useValue: {} },
     {
@@ -38,6 +56,9 @@ import { RegistrationHttpModule } from '../src/modules/auth/registration-http.mo
     PublicRegistrationIdempotency,
     RegistrationUnitOfWork,
     RegistrationPlayerSessionsService,
+    RegistrationJwtSigner,
+    REGISTRATION_SETTINGS,
+    TransactionRunner,
     PostgresLegalRegistrationRepository,
     RegistrationLegalService,
     RegistrationLegalReader,
