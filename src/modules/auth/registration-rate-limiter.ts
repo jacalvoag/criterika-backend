@@ -19,6 +19,8 @@ const LIMITS: Record<Operation, number> = {
   refresh: 30,
   reauthentication: 10,
   password_change: 10,
+  recovery_request: 5,
+  recovery: 10,
 };
 
 /**

@@ -38,6 +38,10 @@ import { CredentialAttemptLimiter } from './credential-attempt-limiter.js';
 import { PostgresPasswordRepository } from './repositories/password.repository.js';
 import { PlayerPasswordChangeService } from './player-password-change.js';
 import { PlayerPasswordHttpController } from './player-password-http.controller.js';
+import { PasswordRecoveryApplication } from './password-recovery-application.js';
+import { PasswordRecoveryHttpController } from './password-recovery-http.controller.js';
+import { PasswordRecoveryService } from './password-recovery.js';
+import { SecurityMailProtection } from '../../infrastructure/registration/security-mail-protection.js';
 import { PlayerReauthenticationHttpController } from './player-reauthentication-http.controller.js';
 import { SessionReauthentication } from './session-reauthentication.js';
 import { PostgresSessionIdentityRepository } from '../security/repositories/session-identity.repository.js';
@@ -59,6 +63,7 @@ export class RegistrationHttpModule {
         PlayerLogoutHttpController,
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
+        PasswordRecoveryHttpController,
       ],
       providers: [
         limiter,
@@ -138,6 +143,41 @@ export class RegistrationHttpModule {
         PlayerAuthGuard,
         PostgresSessionIdentityRepository,
         PostgresPasswordRepository,
+        {
+          provide: PasswordRecoveryService,
+          inject: [
+            PostgresLoginAccountRepository,
+            PostgresPasswordRepository,
+            SecurityMailProtection,
+          ],
+          useFactory: (
+            accounts: PostgresLoginAccountRepository,
+            recoveries: PostgresPasswordRepository,
+            protection: SecurityMailProtection,
+          ) =>
+            new PasswordRecoveryService({ accounts, recoveries, protection }),
+        },
+        {
+          provide: PasswordRecoveryApplication,
+          inject: [
+            PasswordRecoveryService,
+            RegistrationPasswords,
+            PublicRegistrationIdempotency,
+            RegistrationUnitOfWork,
+          ],
+          useFactory: (
+            recovery: PasswordRecoveryService,
+            passwords: RegistrationPasswords,
+            idempotency: PublicRegistrationIdempotency,
+            unitOfWork: RegistrationUnitOfWork,
+          ) =>
+            new PasswordRecoveryApplication({
+              recovery,
+              passwords,
+              idempotency,
+              unitOfWork,
+            }),
+        },
         {
           provide: PlayerPasswordChangeService,
           inject: [
