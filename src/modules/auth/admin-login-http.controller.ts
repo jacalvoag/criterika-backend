@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AdminLoginApplication } from './admin-login-application.js';
-import { adminRefreshCookie } from './admin-session-cookie.js';
+import { splitAdminSession } from './admin-session-cookie.js';
 import {
   sendAuthResult,
   type AuthResponseResult,
@@ -94,21 +94,11 @@ export class AdminLoginHttpController {
       const result = await work(requestId);
       if (result.status === 200 && operation === 'admin_verify') {
         // The refresh secret never goes in JSON: it becomes the HttpOnly cookie.
-        const { refreshToken, ...session } = result.body as {
-          refreshToken: string;
-          sessionExpiresAt: string;
-        };
-        response.setHeader(
-          'Set-Cookie',
-          adminRefreshCookie(
-            refreshToken,
-            new Date(session.sessionExpiresAt),
-            new Date(),
-          ),
-        );
+        const { session, cookie } = splitAdminSession(result.body, new Date());
+        response.setHeader('Set-Cookie', cookie);
         return sendAuthResult(response, requestId, {
           ...result,
-          body: session,
+          body: session as never,
         });
       }
       return sendAuthResult(response, requestId, result);

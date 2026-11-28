@@ -11,6 +11,7 @@ import {
   PlayerSessionVerifier,
   type VerifiedPlayer,
 } from './player-session-verifier.js';
+import { setSession } from './session-principal.js';
 
 const PLAYER = Symbol('criterika.verifiedPlayer');
 type PlayerRequest = Request & { [PLAYER]?: VerifiedPlayer };
@@ -49,6 +50,7 @@ export class PlayerAuthGuard implements CanActivate {
       throw new PlayerAuthenticationRequiredError();
     }
     request[PLAYER] = result.player;
+    setSession(request, result.player);
     return true;
   }
 }
