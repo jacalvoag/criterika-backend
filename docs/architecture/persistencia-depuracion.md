@@ -123,6 +123,15 @@ El borrado de archivos aplica esta regla: `listDue` excluye todo archivo adjunto
 - No se crea esa tabla ahora: sin política aprobada sería un mecanismo sin uso y ampliaría una migración compartida y dos instaladores (`aplicar.py` y `aplicar.sql`).
 - Las aceptaciones con IP (D3) tampoco tienen plazo decidido; el mismo diseño aplica si se opta por conservarlas bajo bloqueo.
 
+## Idempotencia
+
+Decisión tomada el 2026-11-28 (José): una intención reconocida como vencida se rechaza; nunca se convierte en una operación nueva. No hay una decisión previa que justifique lo contrario.
+
+- **Corrección del almacén autenticado** (`IdempotencyStore.claim`). Antes borraba la marca vencida y registraba otra con la misma clave, de modo que un reintento tardío podía repetir una compra, una recompensa o un intento. Ahora devuelve `EXPIRED`, elimina solo `respuesta_cifrada` y conserva la fila, igual que el almacén público de registro. Un cuerpo distinto sigue siendo `MISMATCH`, y la frontera exacta de 24 horas ya cuenta como vencida.
+- **Contrato para los llamadores.** `EXPIRED` no debe ejecutar el efecto; debe traducirse a un conflicto de estado como en registro (`409 STATE_CONFLICT`). El cliente debe enviar una clave nueva. Hoy el almacén no tiene llamadores de producción, por lo que el cambio no altera ninguna ruta activa.
+- **Marcas.** Se conservan por ahora. No se aprueba su conservación permanente ni se introduce UUIDv7 en este bloque. Mientras existan, las sesiones que referencian una marca no se pueden borrar y se informan en `sessionsBlocked`. `IDEMPOTENCIA` sigue en `UNCOVERED_CATEGORIES`.
+- **Alcance de la clave.** El ámbito de la marca incluye cuenta y sesión (`ambito_hash`), de modo que una clave no cruza sesión, recurso ni jugador.
+
 ## Sesiones
 
 Decisión tomada el 2026-11-28 por José y Codex; no es un acuerdo previo con Uzzi ni una obligación legal.
