@@ -8,6 +8,7 @@ const clean: PurgeCycleResult = {
   registrations: 3,
   challenges: 2,
   sessions: 4,
+  responses: 0,
   sessionsBlocked: 0,
   skipped: 0,
   partial: false,

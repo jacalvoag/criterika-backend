@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { TransactionRunner } from './database/transaction-runner.js';
 import { PostgresTaskStatusRepository } from './modules/system/repositories/task-status.repository.js';
+import { PostgresIdempotencyRetentionRepository } from './modules/system/repositories/idempotency-retention.repository.js';
 import { PostgresSessionRetentionRepository } from './modules/system/repositories/session-retention.repository.js';
 import { PostgresTemporaryDataPurgeRepository } from './modules/system/repositories/temporary-data-purge.repository.js';
 import { TemporaryDataPurgeService } from './modules/system/temporary-data-purge.service.js';
@@ -27,6 +28,7 @@ async function main() {
       new TransactionRunner(pool),
       new PostgresTemporaryDataPurgeRepository(),
       new PostgresSessionRetentionRepository(),
+      new PostgresIdempotencyRetentionRepository(),
       new PostgresTaskStatusRepository(),
       policy,
     );
