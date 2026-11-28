@@ -1,0 +1,149 @@
+import type { Pool, PoolClient } from 'pg';
+import {
+  composeSecurityMail,
+  SecurityMailWorker,
+} from './security-mail-worker.js';
+import { SecurityMailProtection } from './security-mail-protection.js';
+
+const ID = '0b8e3c1a-5d2f-4f6a-9c3e-7a1b2c3d4e5f';
+const exp = new Date('2026-11-28T12:10:00Z');
+const protection = new SecurityMailProtection(
+  Buffer.alloc(32, 1),
+  Buffer.alloc(32, 2),
+);
+const token = protection.issueRecovery(ID).token;
+
+describe('composeSecurityMail', () => {
+  it('recuperación con URL: enlace con el token en el fragmento', () => {
+    const m = composeSecurityMail(
+      {
+        kind: 'RECOVERY',
+        challengeId: ID,
+        destinationEmail: 'a@example.invalid',
+        token,
+        expiresAt: exp,
+      },
+      'https://app.example.invalid/recuperar',
+    );
+    expect(m.text).toContain(
+      `https://app.example.invalid/recuperar#token=${token}`,
+    );
+    expect(m.text).toContain(exp.toISOString());
+  });
+  it('recuperación sin URL: solo el código', () => {
+    const m = composeSecurityMail(
+      {
+        kind: 'RECOVERY',
+        challengeId: ID,
+        destinationEmail: 'a@example.invalid',
+        token,
+        expiresAt: exp,
+      },
+      '',
+    );
+    expect(m.text).toContain(token);
+    expect(m.text).not.toContain('http');
+  });
+  it('código administrativo', () => {
+    const m = composeSecurityMail(
+      {
+        kind: 'ADMIN_CODE',
+        challengeId: ID,
+        destinationEmail: 'a@example.invalid',
+        code: '123456',
+        expiresAt: exp,
+      },
+      '',
+    );
+    expect(m.subject).toContain('administrativo');
+    expect(m.text).toContain('123456');
+  });
+});
+
+function build(row: Record<string, unknown> | null, sealed: Uint8Array | null) {
+  const query = vi.fn(async (sql: string) =>
+    /pg_try_advisory_lock/.test(sql)
+      ? { rows: [{ locked: true }] }
+      : { rows: [] },
+  );
+  const client = { query, release: vi.fn() } as unknown as PoolClient;
+  const pool = { connect: async () => client } as unknown as Pool;
+  const repository = {
+    candidates: vi.fn(async () => [{ id: ID, accountId: 'acc' }]),
+    load: vi.fn(async () =>
+      row && sealed ? { ...row, mensaje_envio_cifrado: sealed } : null,
+    ),
+    sent: vi.fn(),
+    failed: vi.fn(),
+  };
+  const send = vi.fn();
+  const worker = new SecurityMailWorker(
+    pool,
+    repository as never,
+    protection,
+    { send },
+    '',
+  );
+  return { worker, repository, send };
+}
+const goodRow = {
+  id: ID,
+  finalidad: 'RECUPERACION',
+  correo_destino: 'a@example.invalid',
+  expira_en: exp,
+};
+const sealRecovery = () =>
+  protection.protectMail({
+    kind: 'RECOVERY',
+    challengeId: ID,
+    destinationEmail: 'a@example.invalid',
+    token,
+    expiresAt: exp,
+  });
+
+describe('SecurityMailWorker', () => {
+  it('envía una vez y marca enviado', async () => {
+    const { worker, repository, send } = build(goodRow, sealRecovery());
+    expect(await worker.drain(20)).toEqual({ sent: 1, failed: 0, skipped: 0 });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0]).toMatchObject({
+      to: 'a@example.invalid',
+      idempotencyKey: ID,
+      retry: false,
+    });
+    expect(repository.sent).toHaveBeenCalledTimes(1);
+  });
+  it('un fallo de SMTP deja el mensaje para reintento', async () => {
+    const { worker, repository, send } = build(goodRow, sealRecovery());
+    send.mockRejectedValue(new Error('smtp'));
+    expect(await worker.drain(20)).toEqual({ sent: 0, failed: 1, skipped: 0 });
+    expect(repository.failed).toHaveBeenCalledTimes(1);
+    expect(repository.sent).not.toHaveBeenCalled();
+  });
+  it('un mensaje no recuperable o de otra finalidad se marca fallido sin enviar ni detener el ciclo', async () => {
+    const wrongPurpose = build(
+      { ...goodRow, finalidad: 'LOGIN_ADMIN' },
+      sealRecovery(),
+    );
+    expect(await wrongPurpose.worker.drain(20)).toMatchObject({
+      failed: 1,
+      sent: 0,
+    });
+    expect(wrongPurpose.send).not.toHaveBeenCalled();
+    const corrupt = build(goodRow, Buffer.alloc(40));
+    expect(await corrupt.worker.drain(20)).toMatchObject({
+      failed: 1,
+      sent: 0,
+    });
+    const wrongEmail = build(
+      { ...goodRow, correo_destino: 'otro@example.invalid' },
+      sealRecovery(),
+    );
+    expect(await wrongEmail.worker.drain(20)).toMatchObject({ failed: 1 });
+  });
+  it('un mensaje vencido o ya usado se omite', async () => {
+    const { worker, send } = build(null, null);
+    expect(await worker.drain(20)).toEqual({ sent: 0, failed: 0, skipped: 1 });
+    expect(send).not.toHaveBeenCalled();
+  });
+});

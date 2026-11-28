@@ -12,6 +12,8 @@ export interface RecoveryLinkInput {
   accountId: string;
   verifierHash: Uint8Array;
   encryptedMail: Uint8Array;
+  /** Skip (returns false) when a link was already issued to the account after this instant. */
+  notIssuedAfter?: Date;
 }
 function verifier(value: Uint8Array): Buffer {
   if (!(value instanceof Uint8Array) || value.byteLength !== 32)
@@ -102,6 +104,15 @@ export class PostgresPasswordRepository {
     const account = await this.lockAccount(tx, input.accountId);
     if (!account || account.situacion !== 'HABILITADA' || !account.confirmedAt)
       return false;
+    if (input.notIssuedAfter) {
+      // Checked under the account lock so concurrent requests cannot both issue.
+      const recent = await tx.query(
+        `SELECT 1 FROM criterika.desafios_verificacion
+         WHERE cuenta_id=$1 AND finalidad='RECUPERACION' AND creado_en>$2 LIMIT 1`,
+        [input.accountId, instant(input.notIssuedAfter)],
+      );
+      if (recent.rowCount) return false;
+    }
     const at = instant(clock());
     await tx.query(
       `INSERT INTO criterika.desafios_verificacion

@@ -14,6 +14,7 @@ import { RegistrationLegalService } from '../src/modules/legal/registration-lega
 import { RegistrationPlayerSessionsService } from '../src/modules/security/registration-player-sessions.service.js';
 import { generateKeyPairSync } from 'node:crypto';
 import { TransactionRunner } from '../src/database/transaction-runner.js';
+import { SecurityMailProtection } from '../src/infrastructure/registration/security-mail-protection.js';
 import { REGISTRATION_SETTINGS } from '../src/infrastructure/registration/registration-infrastructure.module.js';
 import { RegistrationCommands } from '../src/modules/auth/registration-commands.js';
 import { REGISTRATION_RATE_LIMITER } from '../src/modules/auth/registration-http.controller.js';
@@ -27,6 +28,7 @@ import { RegistrationHttpModule } from '../src/modules/auth/registration-http.mo
     { provide: RegistrationUnitOfWork, useValue: {} },
     { provide: RegistrationPlayerSessionsService, useValue: {} },
     { provide: TransactionRunner, useValue: {} },
+    { provide: SecurityMailProtection, useValue: {} },
     {
       provide: RegistrationJwtSigner,
       useValue: {
@@ -59,6 +61,7 @@ import { RegistrationHttpModule } from '../src/modules/auth/registration-http.mo
     RegistrationJwtSigner,
     REGISTRATION_SETTINGS,
     TransactionRunner,
+    SecurityMailProtection,
     PostgresLegalRegistrationRepository,
     RegistrationLegalService,
     RegistrationLegalReader,

@@ -31,6 +31,9 @@ import {
   RegistrationMailProtection,
 } from './registration-crypto.js';
 import { RegistrationMailWorker } from './registration-mail-worker.js';
+import { PostgresSecurityMailRepository } from '../../modules/auth/repositories/security-mail.repository.js';
+import { SecurityMailProtection } from './security-mail-protection.js';
+import { SecurityMailWorker } from './security-mail-worker.js';
 import { RegistrationUnitOfWork } from './registration-unit-of-work.js';
 import { RegistrationLegalReader } from './registration-legal-reader.js';
 
@@ -79,6 +82,30 @@ class RegistrationConfigurationModule {}
     PostgresAccountRegistrationRepository,
     PostgresPlayerSessionRepository,
     PostgresRegistrationMailRepository,
+    PostgresSecurityMailRepository,
+    {
+      provide: SecurityMailProtection,
+      inject: [REGISTRATION_SETTINGS],
+      useFactory: (s: RegistrationSettings) =>
+        new SecurityMailProtection(s.codeVerifier, s.mailEncryption),
+    },
+    {
+      provide: SecurityMailWorker,
+      inject: [
+        POSTGRES_POOL,
+        PostgresSecurityMailRepository,
+        SecurityMailProtection,
+        Mailer,
+        REGISTRATION_SETTINGS,
+      ],
+      useFactory: (
+        p: Pool,
+        r: PostgresSecurityMailRepository,
+        c: SecurityMailProtection,
+        m: Mailer,
+        s: RegistrationSettings,
+      ) => new SecurityMailWorker(p, r, c, m, s.recoveryUrl),
+    },
     {
       provide: RegistrationMailProtection,
       inject: [REGISTRATION_SETTINGS],
@@ -194,12 +221,14 @@ class RegistrationConfigurationModule {}
         TransactionRunner,
         PublicRegistrationIdempotency,
         RegistrationMailWorker,
+        SecurityMailWorker,
       ],
       useFactory: (
         r: TransactionRunner,
         i: PublicRegistrationIdempotency,
         w: RegistrationMailWorker,
-      ) => new RegistrationOperationsService(r, i, w),
+        sw: SecurityMailWorker,
+      ) => new RegistrationOperationsService(r, i, w, sw),
     },
     {
       provide: RegistrationMailWorker,
@@ -229,6 +258,8 @@ class RegistrationConfigurationModule {}
     RegistrationUnitOfWork,
     RegistrationLegalReader,
     RegistrationMailWorker,
+    SecurityMailWorker,
+    SecurityMailProtection,
     RegistrationConfigurationModule,
     RegistrationEnvironmentCheck,
     RegistrationOperationsService,
