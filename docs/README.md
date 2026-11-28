@@ -48,3 +48,5 @@ Los archivos terminados en `v1` conservan su nombre; la revisión puntual del co
 - [Documentos y aceptaciones posteriores](architecture/aceptaciones-legales-persistencia.md): consulta de versiones publicadas, historial propio y nueva evidencia explícita sin sobrescribir aceptaciones anteriores.
 
 - [Administración y publicación legal](architecture/publicacion-legal-persistencia.md): repositorios separados de lectura, borradores y publicación; control de versión, vigencia y auditoría atómica.
+
+- [Reglas puras de minijuegos](architecture/reglas-minijuegos.md): evaluación y resultado de cada actividad, motivos de rechazo, normalización de texto y generación de tableros para la integración de gameplay.
