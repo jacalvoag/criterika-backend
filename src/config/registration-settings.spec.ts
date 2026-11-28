@@ -58,3 +58,29 @@ it.each([
     'Configuración inválida: SMTP_URL.',
   );
 });
+describe('PASSWORD_RECOVERY_URL', () => {
+  it('es opcional y vacía por defecto', () => {
+    expect(registrationSettings(env).recoveryUrl).toBe('');
+  });
+  it.each([
+    'https://app.example.invalid/recuperar',
+    'http://localhost:4200/recuperar',
+  ])('acepta %s', (value) => {
+    expect(
+      registrationSettings({ ...env, PASSWORD_RECOVERY_URL: value })
+        .recoveryUrl,
+    ).toBe(value);
+  });
+  it.each([
+    'http://app.example.invalid/recuperar',
+    'https://app.example.invalid/recuperar?x=1',
+    'https://app.example.invalid/recuperar#frag',
+    'https://usuario:clave@app.example.invalid/',
+    'ftp://app.example.invalid/',
+    'no es una url',
+  ])('rechaza %s sin mostrar el valor', (value) => {
+    expect(() =>
+      registrationSettings({ ...env, PASSWORD_RECOVERY_URL: value }),
+    ).toThrow('Configuración inválida: PASSWORD_RECOVERY_URL.');
+  });
+});
