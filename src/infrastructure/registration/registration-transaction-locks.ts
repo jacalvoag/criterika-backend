@@ -9,6 +9,8 @@ export class RegistrationTransactionLocks {
     private readonly legal: PostgresLegalRegistrationRepository,
   ) {}
   async prepare(tx: PoolClient, route: string): Promise<void> {
+    // Player login reads the current legal selection without locking it.
+    if (route === '/api/v1/auth/sessions') return;
     const match =
       /^\/api\/v1\/auth\/registrations\/([0-9a-f-]{36})\/(resend|verify)$/.exec(
         route,

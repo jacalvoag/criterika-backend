@@ -178,7 +178,7 @@ export class PublicRegistrationIdempotency {
         body === null ||
         Array.isArray(body) ||
         typeof body !== 'object' ||
-        status !== 201 ||
+        (status !== 200 && status !== 201) ||
         body.sessionId !== binding.sessionId ||
         body.usuario === null ||
         typeof body.usuario !== 'object' ||
