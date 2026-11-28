@@ -78,7 +78,7 @@ export class PublicRegistrationIdempotency {
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         i.key,
       ) ||
-      !/^(?:\/api\/v1\/auth\/registrations(?:\/[0-9a-f-]{36}\/(?:resend|verify))?|\/api\/v1\/auth\/sessions)$/.test(
+      !/^(?:\/api\/v1\/auth\/registrations(?:\/[0-9a-f-]{36}\/(?:resend|verify))?|\/api\/v1\/auth\/sessions|\/api\/v1\/auth\/refresh)$/.test(
         i.route,
       ) ||
       fingerprint.length !== 32

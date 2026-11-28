@@ -1,13 +1,11 @@
 import type { PoolClient } from 'pg';
 import type { JsonValue } from '../../database/persistence-values.js';
-import {
-  resolveAccountStatus,
-  type AccountAccessFacts,
-  type EffectiveAccountStatus,
-} from '../accounts/player-account-access.js';
 import type { LoginAccount } from '../accounts/repositories/login-account.repository.js';
-import type { PlayerProfileSnapshot } from '../accounts/repositories/player-profile.repository.js';
-import type { PlayerAccountStateSnapshot } from '../accounts/repositories/player-account-state.repository.js';
+import {
+  PlayerSessionView,
+  type IssuedPlayerSession,
+  type PlayerSessionViewDependencies,
+} from './player-session-view.js';
 import {
   isRegistrationMailbox,
   normalizeRegistrationEmail,
@@ -48,7 +46,7 @@ export function parsePlayerLoginInput(
   return { ok: true, value: { email, password: contrasena } };
 }
 
-export interface PlayerLoginDependencies {
+export interface PlayerLoginDependencies extends PlayerSessionViewDependencies {
   accounts: {
     findByNormalizedEmail(
       tx: PoolClient,
@@ -60,41 +58,12 @@ export interface PlayerLoginDependencies {
     verify(password: string, encoded: string): Promise<boolean>;
     hash(password: string): Promise<string>;
   };
-  profiles: {
-    getOwned(
-      tx: PoolClient,
-      accountId: string,
-    ): Promise<PlayerProfileSnapshot | null>;
-  };
-  states: {
-    getOwned(
-      tx: PoolClient,
-      accountId: string,
-      at: Date,
-    ): Promise<PlayerAccountStateSnapshot | null>;
-  };
-  acceptances: {
-    pending(
-      tx: PoolClient,
-      accountId: string,
-    ): Promise<
-      | { ok: true; pending: boolean }
-      | { ok: false; reason: 'LEGAL_CONFIGURATION_MISSING' }
-    >;
-  };
   sessions: {
     issueForNewPlayer(
       tx: PoolClient,
       accountId: string,
       at: Date,
-    ): Promise<{
-      sessionId: string;
-      accessToken: string;
-      refreshToken: string;
-      tokenType: 'Bearer';
-      accessExpiresIn: number;
-      sessionExpiresAt: Date;
-    }>;
+    ): Promise<IssuedPlayerSession>;
   };
 }
 
@@ -110,19 +79,6 @@ export type PlayerLoginResult =
       code: 'INVALID_CREDENTIALS' | 'LEGAL_CONFIGURATION_MISSING';
     };
 
-function suspensionEnd(
-  status: EffectiveAccountStatus,
-  facts: AccountAccessFacts,
-): string | null {
-  if (status.estado !== 'SUSPENDIDA') return null;
-  const ends = facts.sanciones
-    .filter((s) => s.tipo === 'TEMPORAL')
-    .map((s) => (s as { venceEn?: Date | null }).venceEn)
-    .filter((d): d is Date => d instanceof Date);
-  if (!ends.length) return null;
-  return new Date(Math.max(...ends.map((d) => d.getTime()))).toISOString();
-}
-
 /**
  * Player credential check and session issue. The session is restricted by the
  * effective account status; login is not denied by sanctions, privacy
@@ -132,8 +88,11 @@ function suspensionEnd(
  */
 export class PlayerLoginService {
   private decoy: Promise<string> | undefined;
+  private readonly view: PlayerSessionView;
 
-  constructor(private readonly dependencies: PlayerLoginDependencies) {}
+  constructor(private readonly dependencies: PlayerLoginDependencies) {
+    this.view = new PlayerSessionView(dependencies);
+  }
 
   private decoyHash(): Promise<string> {
     this.decoy ??= this.dependencies.passwords.hash(
@@ -160,49 +119,21 @@ export class PlayerLoginService {
     if (!account || !passwordOk || account.correoConfirmadoEn === null)
       return { kind: 'rejected', code: 'INVALID_CREDENTIALS' };
 
-    const profile = await d.profiles.getOwned(tx, account.id);
-    const state = await d.states.getOwned(tx, account.id, at);
-    if (!profile || !state)
-      return { kind: 'rejected', code: 'INVALID_CREDENTIALS' };
-    const facts: AccountAccessFacts = {
-      situacionOperativa: profile.situacionOperativa,
-      sanciones: state.sanciones,
-      finalidadesRestringidas: state.finalidadesRestringidas,
-    };
-    const status = resolveAccountStatus(facts);
-    const acceptance = await d.acceptances.pending(tx, account.id);
-    if (!acceptance.ok)
-      return { kind: 'rejected', code: 'LEGAL_CONFIGURATION_MISSING' };
-
-    const version = Number(profile.version);
-    if (!Number.isSafeInteger(version) || version < 1)
-      throw new RangeError('Versión de cuenta inválida.');
+    const prepared = await this.view.prepare(tx, account.id, at);
+    if (!prepared.ok)
+      return {
+        kind: 'rejected',
+        code:
+          prepared.reason === 'ACCOUNT_UNAVAILABLE'
+            ? 'INVALID_CREDENTIALS'
+            : 'LEGAL_CONFIGURATION_MISSING',
+      };
     const session = await d.sessions.issueForNewPlayer(tx, account.id, at);
     return {
       kind: 'success',
       accountId: account.id,
       sessionId: session.sessionId,
-      value: {
-        accessToken: session.accessToken,
-        refreshToken: session.refreshToken,
-        tokenType: session.tokenType,
-        accessExpiresIn: session.accessExpiresIn,
-        sessionExpiresAt: session.sessionExpiresAt.toISOString(),
-        sessionId: session.sessionId,
-        usuario: {
-          id: profile.id,
-          nombre: profile.nombre,
-          apellidos: profile.apellidos,
-          fechaNacimiento: profile.fechaNacimiento,
-          correo: profile.correo,
-          avatarMediaId: profile.avatarMediaId,
-          estado: status.estado,
-          suspensionHasta: suspensionEnd(status, facts),
-          creadaEn: profile.creadaEn.toISOString(),
-          version,
-        },
-        requiereNuevaAceptacion: acceptance.pending,
-      },
+      value: this.view.compose(prepared.view, session),
     };
   }
 }

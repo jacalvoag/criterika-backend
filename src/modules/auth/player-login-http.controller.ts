@@ -10,7 +10,11 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { sendAuthResult } from './auth-http-response.js';
+import {
+  sendAuthResult,
+  type AuthResponseResult,
+} from './auth-http-response.js';
+import { PlayerRefreshApplication } from './player-refresh-application.js';
 import { PlayerLoginApplication } from './player-login-application.js';
 import {
   REGISTRATION_RATE_LIMITER,
@@ -22,6 +26,8 @@ export class PlayerLoginHttpController {
   constructor(
     @Inject(PlayerLoginApplication)
     private readonly application: PlayerLoginApplication,
+    @Inject(PlayerRefreshApplication)
+    private readonly refreshApplication: PlayerRefreshApplication,
     @Inject(REGISTRATION_RATE_LIMITER)
     private readonly limiter: RegistrationRateLimiter,
   ) {}
@@ -33,6 +39,29 @@ export class PlayerLoginHttpController {
     @Headers('idempotency-key') key: unknown,
     @Body() body: unknown,
   ) {
+    return this.handle(request, response, 'login', (requestId) =>
+      this.application.login(body, key, requestId),
+    );
+  }
+
+  @Post('auth/refresh')
+  async refresh(
+    @Req() request: Request,
+    @Res() response: Response,
+    @Headers('idempotency-key') key: unknown,
+    @Body() body: unknown,
+  ) {
+    return this.handle(request, response, 'refresh', (requestId) =>
+      this.refreshApplication.refresh(body, key, requestId),
+    );
+  }
+
+  private async handle(
+    request: Request,
+    response: Response,
+    operation: 'login' | 'refresh',
+    work: (requestId: string) => Promise<AuthResponseResult>,
+  ) {
     const requestId = randomUUID();
     response.setHeader('X-Request-Id', requestId);
     // Responses carry secret tokens: never cacheable.
@@ -41,7 +70,7 @@ export class PlayerLoginHttpController {
       const ip = request.ip;
       if (!ip || isIP(ip) === 0)
         throw new Error('Dirección de conexión no disponible.');
-      const limit = await this.limiter.check(ip, 'login');
+      const limit = await this.limiter.check(ip, operation);
       if (!limit.allowed) {
         if (
           !Number.isInteger(limit.retryAfterSeconds) ||
@@ -57,11 +86,7 @@ export class PlayerLoginHttpController {
           },
         });
       }
-      return sendAuthResult(
-        response,
-        requestId,
-        await this.application.login(body, key, requestId),
-      );
+      return sendAuthResult(response, requestId, await work(requestId));
     } catch {
       return sendAuthResult(response, requestId, {
         status: 500,

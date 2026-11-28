@@ -3,7 +3,8 @@ import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ThrottlerStorageService } from '@nestjs/throttler';
 import type { RegistrationRateLimiter } from './registration-http.controller.js';
 
-type Operation = 'documents' | 'start' | 'resend' | 'verify' | 'login';
+type Operation =
+  'documents' | 'start' | 'resend' | 'verify' | 'login' | 'refresh';
 const WINDOW_MS = 60_000;
 const GLOBAL_LIMIT = 500;
 const MAX_ACTIVE_KEYS = 10_000;
@@ -13,6 +14,7 @@ const LIMITS: Record<Operation, number> = {
   resend: 10,
   verify: 30,
   login: 10,
+  refresh: 30,
 };
 
 /**

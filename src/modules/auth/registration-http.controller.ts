@@ -19,7 +19,7 @@ import {
 } from './auth-http-response.js';
 
 export type RateLimitedOperation =
-  'documents' | 'start' | 'resend' | 'verify' | 'login';
+  'documents' | 'start' | 'resend' | 'verify' | 'login' | 'refresh';
 
 export const REGISTRATION_RATE_LIMITER = Symbol('REGISTRATION_RATE_LIMITER');
 

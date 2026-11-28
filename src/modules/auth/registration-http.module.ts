@@ -15,6 +15,10 @@ import { PostgresLegalAcceptanceRepository } from '../legal/repositories/legal-a
 import { RegistrationLegalService } from '../legal/registration-legal.service.js';
 import { PlayerAcceptanceAccessService } from '../legal/player-acceptance-access.service.js';
 import { RegistrationPlayerSessionsService } from '../security/registration-player-sessions.service.js';
+import { PostgresSessionAccessRepository } from '../security/repositories/session-access.repository.js';
+import { PlayerRefreshApplication } from './player-refresh-application.js';
+import { PlayerRefreshService } from './player-refresh.js';
+import { PlayerSessionView } from './player-session-view.js';
 import { PlayerLoginApplication } from './player-login-application.js';
 import { PlayerLoginHttpController } from './player-login-http.controller.js';
 import { PlayerLoginService } from './player-login.js';
@@ -34,6 +38,7 @@ export class RegistrationHttpModule {
       providers: [
         limiter,
         PostgresLoginAccountRepository,
+        PostgresSessionAccessRepository,
         PostgresPlayerProfileRepository,
         PostgresPlayerAccountStateRepository,
         {
@@ -77,6 +82,46 @@ export class RegistrationHttpModule {
               acceptances,
               sessions,
             }),
+        },
+        {
+          provide: PlayerSessionView,
+          inject: [
+            PostgresPlayerProfileRepository,
+            PostgresPlayerAccountStateRepository,
+            PlayerAcceptanceAccessService,
+          ],
+          useFactory: (
+            profiles: PostgresPlayerProfileRepository,
+            states: PostgresPlayerAccountStateRepository,
+            acceptances: PlayerAcceptanceAccessService,
+          ) => new PlayerSessionView({ profiles, states, acceptances }),
+        },
+        {
+          provide: PlayerRefreshService,
+          inject: [
+            PostgresSessionAccessRepository,
+            RegistrationPlayerSessionsService,
+            PlayerSessionView,
+          ],
+          useFactory: (
+            sessions: PostgresSessionAccessRepository,
+            access: RegistrationPlayerSessionsService,
+            view: PlayerSessionView,
+          ) => new PlayerRefreshService({ sessions, access, view }),
+        },
+        {
+          provide: PlayerRefreshApplication,
+          inject: [
+            PlayerRefreshService,
+            PublicRegistrationIdempotency,
+            RegistrationUnitOfWork,
+          ],
+          useFactory: (
+            refresh: PlayerRefreshService,
+            idempotency: PublicRegistrationIdempotency,
+            unitOfWork: RegistrationUnitOfWork,
+          ) =>
+            new PlayerRefreshApplication({ refresh, idempotency, unitOfWork }),
         },
         {
           provide: PlayerLoginApplication,

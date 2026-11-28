@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { Pool, type PoolClient } from 'pg';
+import { Pool } from 'pg';
 import { PublicRegistrationIdempotency } from '../../src/database/public-registration-idempotency.js';
 import { TransactionRunner } from '../../src/database/transaction-runner.js';
 import {
@@ -83,8 +83,6 @@ const ID = '00000000-0000-4000-8000-0000000000a1';
 const PASSWORD = 'Ejemplo-seguro-2026';
 const body = { correo: 'Jugador@Example.invalid', contrasena: PASSWORD };
 let hash: string;
-const sql = (work: (tx: PoolClient) => Promise<unknown>) =>
-  runner.run({ tipo: 'SISTEMA', requestId: randomUUID() }, work);
 
 beforeAll(async () => {
   hash = await passwords.hash(PASSWORD);
