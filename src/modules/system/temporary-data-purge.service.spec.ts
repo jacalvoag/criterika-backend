@@ -1,10 +1,15 @@
 import type { PoolClient } from 'pg';
 import type { TransactionRunner } from '../../database/transaction-runner.js';
 import type { PostgresTemporaryDataPurgeRepository } from './repositories/temporary-data-purge.repository.js';
+import type { PostgresSessionRetentionRepository } from './repositories/session-retention.repository.js';
 import { TemporaryDataPurgeService } from './temporary-data-purge.service.js';
 
 const now = new Date('2026-11-28T12:00:00Z');
-const policy = { registrationGraceMs: 600_000, challengeGraceMs: 3_600_000 };
+const policy = {
+  registrationGraceMs: 600_000,
+  challengeGraceMs: 3_600_000,
+  sessionRetentionMs: 30 * 86_400_000,
+};
 const tx = {} as PoolClient;
 
 function build() {
@@ -19,12 +24,17 @@ function build() {
     purgeExpiredRegistrations: vi.fn(),
     purgeInvalidatedChallenges: vi.fn(),
   };
+  const sessions = {
+    purgeInactiveSessions: vi.fn().mockResolvedValue(0),
+    countBlockedByIdempotency: vi.fn().mockResolvedValue(0),
+  };
   const service = new TemporaryDataPurgeService(
     runner,
     repository as unknown as PostgresTemporaryDataPurgeRepository,
+    sessions as unknown as PostgresSessionRetentionRepository,
     policy,
   );
-  return { service, repository, contexts };
+  return { service, repository, sessions, contexts };
 }
 
 const none = { registrations: 0, challenges: 0, skipped: 0 };
@@ -52,7 +62,7 @@ describe('TemporaryDataPurgeService', () => {
     repository.purgeExpiredRegistrations.mockResolvedValue(none);
     repository.purgeInvalidatedChallenges.mockResolvedValue(0);
     await service.cycle(10, () => now);
-    expect(contexts).toHaveLength(2);
+    expect(contexts).toHaveLength(4);
     for (const context of contexts)
       expect(context).toMatchObject({
         tipo: 'MANTENIMIENTO',
@@ -70,6 +80,8 @@ describe('TemporaryDataPurgeService', () => {
     expect(await service.cycle(5, () => now)).toEqual({
       registrations: 12,
       challenges: 17,
+      sessions: 0,
+      sessionsBlocked: 0,
       skipped: 1,
       partial: false,
       failures: [],
@@ -97,6 +109,8 @@ describe('TemporaryDataPurgeService', () => {
     expect(result).toEqual({
       registrations: 0,
       challenges: 2,
+      sessions: 0,
+      sessionsBlocked: 0,
       skipped: 0,
       partial: true,
       failures: ['PURGE_REGISTRATIONS_FAILED'],
@@ -115,5 +129,50 @@ describe('TemporaryDataPurgeService', () => {
     expect(repository.purgeExpiredRegistrations).toHaveBeenCalledTimes(1);
     expect(repository.purgeInvalidatedChallenges).not.toHaveBeenCalled();
     expect(result).toMatchObject({ registrations: 5, partial: true });
+  });
+
+  it('aplica los 30 días de conservación a las sesiones', async () => {
+    const { service, repository, sessions } = build();
+    repository.purgeExpiredRegistrations.mockResolvedValue(none);
+    repository.purgeInvalidatedChallenges.mockResolvedValue(0);
+    await service.cycle(50, () => now);
+    expect(sessions.purgeInactiveSessions).toHaveBeenCalledWith(
+      tx,
+      new Date('2026-10-29T12:00:00Z'),
+      50,
+    );
+    expect(sessions.countBlockedByIdempotency).toHaveBeenCalledWith(
+      tx,
+      new Date('2026-10-29T12:00:00Z'),
+    );
+  });
+
+  it('informa las sesiones que una marca de idempotencia impide borrar', async () => {
+    const { service, repository, sessions } = build();
+    repository.purgeExpiredRegistrations.mockResolvedValue(none);
+    repository.purgeInvalidatedChallenges.mockResolvedValue(0);
+    sessions.purgeInactiveSessions.mockResolvedValueOnce(2);
+    sessions.countBlockedByIdempotency.mockResolvedValue(7);
+    expect(await service.cycle(50, () => now)).toMatchObject({
+      sessions: 2,
+      sessionsBlocked: 7,
+      partial: false,
+    });
+  });
+
+  it('un fallo de sesiones no oculta lo ya depurado ni filtra el mensaje', async () => {
+    const { service, repository, sessions } = build();
+    repository.purgeExpiredRegistrations.mockResolvedValue(none);
+    repository.purgeInvalidatedChallenges.mockResolvedValue(3);
+    sessions.purgeInactiveSessions.mockRejectedValue(new Error('secreto'));
+    const result = await service.cycle(50, () => now);
+    expect(result).toMatchObject({
+      challenges: 3,
+      sessions: 0,
+      partial: true,
+      failures: ['PURGE_SESSIONS_FAILED'],
+    });
+    expect(sessions.countBlockedByIdempotency).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toContain('secreto');
   });
 });
