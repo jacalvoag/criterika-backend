@@ -41,7 +41,8 @@ const idempotency = new IdempotencyStore(
 );
 const management = new PostgresSessionManagementRepository();
 let skew = 0;
-const clock = () => new Date(Date.now() + skew);
+let fixed: Date | null = null;
+const clock = () => fixed ?? new Date(Date.now() + skew);
 function serviceFor(privacy = configured) {
   const documents = new PostgresLegalRegistrationRepository(privacy);
   return new PlayerAcceptancesService({
@@ -172,6 +173,7 @@ async function waitForShareLockWaiters(count: number) {
 beforeAll(() => h.prepare());
 beforeEach(async () => {
   skew = 0;
+  fixed = null;
   await h.reset();
 });
 afterAll(() => h.close());
@@ -529,6 +531,92 @@ describe('idempotencia', () => {
       kind: 'rejected',
       code: 'AUTHENTICATION_REQUIRED',
     });
+  });
+});
+
+describe('vencimiento de la marca idempotente durante la espera de su fila', () => {
+  /**
+   * Creates the acceptance with key K, shortens its confirmed mark to expire
+   * at T, locks the mark from another connection, starts a replay from the
+   * real service and, once it is waiting on the row, moves the injected clock
+   * to `replayAt(T)` before releasing the row.
+   */
+  async function replayWhileRowIsLocked(replayAt: (expiresAt: Date) => Date) {
+    const { player } = await asPlayer();
+    const key = randomUUID();
+    const first = await create(player, selection(), { key });
+    if (first.kind !== 'created')
+      throw new Error('Aceptación inicial fallida.');
+    await h.asOperator([
+      [
+        `UPDATE criterika.controles_idempotencia SET expira_en=creado_en+interval '1 hour'
+         WHERE ruta_normalizada='/api/v1/me/acceptances'`,
+      ],
+    ]);
+    const { rows } = await h.operator.query<{ expira_en: Date }>(
+      "SELECT expira_en FROM criterika.controles_idempotencia WHERE ruta_normalizada='/api/v1/me/acceptances'",
+    );
+    const expiresAt = rows[0].expira_en;
+    // The requesting session stays valid well beyond T.
+    expect(
+      (
+        await h.operator.query(
+          "SELECT expira_en > $1::timestamptz + interval '1 day' AS ok FROM criterika.sesiones WHERE id=$2",
+          [expiresAt, player.sessionId],
+        )
+      ).rows[0].ok,
+    ).toBe(true);
+    const evidenceBefore = await evidence();
+    const blocker = await h.operator.connect();
+    let pending: Promise<Awaited<ReturnType<typeof create>>> | undefined;
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query(
+        "SELECT id FROM criterika.controles_idempotencia WHERE ruta_normalizada='/api/v1/me/acceptances' FOR UPDATE",
+      );
+      const blockerPid = (await blocker.query('SELECT pg_backend_pid() AS pid'))
+        .rows[0].pid as number;
+      pending = create(player, selection(), { key });
+      const deadline = Date.now() + 5000;
+      for (;;) {
+        const { rows: waiting } = await h.operator.query(
+          `SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE wait_event_type='Lock' AND query LIKE '%controles_idempotencia%'
+             AND pid<>$1 AND pid<>pg_backend_pid()`,
+          [blockerPid],
+        );
+        if (waiting[0].n >= 1) break;
+        if (Date.now() > deadline)
+          throw new Error('El replay no llegó a esperar la fila de la marca.');
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      fixed = replayAt(expiresAt);
+      await blocker.query('COMMIT');
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+    }
+    const outcome = await pending;
+    return { first, outcome, evidenceBefore };
+  }
+
+  it('al llegar a T durante la espera: STATE_CONFLICT, sin segunda aceptación ni cambios en la evidencia', async () => {
+    const { outcome, evidenceBefore } = await replayWhileRowIsLocked((t) => t);
+    expect(outcome).toEqual({ kind: 'rejected', code: 'STATE_CONFLICT' });
+    expect(await evidence()).toEqual(evidenceBefore);
+    expect(evidenceBefore).toHaveLength(1);
+  });
+
+  it('un instante antes de T: replay de la misma aceptación, sin otra nueva', async () => {
+    const { first, outcome, evidenceBefore } = await replayWhileRowIsLocked(
+      (t) => new Date(t.getTime() - 1),
+    );
+    expect(outcome).toEqual({
+      kind: 'created',
+      acceptance: first.kind === 'created' ? first.acceptance : null,
+      replayed: true,
+    });
+    expect(await evidence()).toEqual(evidenceBefore);
   });
 });
 
