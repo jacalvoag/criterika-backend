@@ -1,5 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { InvalidRequestFilter } from '../src/modules/system/invalid-request.filter.js';
 import request from 'supertest';
 import { PlayerProfileHttpController } from '../src/modules/accounts/player-profile-http.controller.js';
 import { PlayerProfileService } from '../src/modules/accounts/player-profile.service.js';
@@ -51,6 +53,7 @@ describe('Perfil propio (HTTP)', () => {
         { provide: REGISTRATION_RATE_LIMITER, useValue: { check } },
         { provide: PlayerSessionVerifier, useValue: { verify } },
         PlayerAuthGuard,
+        { provide: APP_FILTER, useClass: InvalidRequestFilter },
       ],
     }).compile();
     app = module.createNestApplication();
@@ -64,6 +67,38 @@ describe('Perfil propio (HTTP)', () => {
     request(app.getHttpServer())
       .get(`/api/v1/me${query}`)
       .set('Authorization', 'Bearer x');
+
+  describe('JSON inválido', () => {
+    it('400 INVALID_REQUEST sin tocar guardia, limitador ni servicio y sin reflejar el contenido', async () => {
+      const r = await request(app.getHttpServer())
+        .patch('/api/v1/me')
+        .set('Authorization', 'Bearer x')
+        .set('Content-Type', 'application/json')
+        .set('If-Match', '"v4"')
+        .send('{"nombre":"FRAGMENTO-FICTICIO"');
+      expect(r.status).toBe(400);
+      expect(r.headers['content-type']).toMatch(/application\/problem\+json/);
+      expect(r.headers['cache-control']).toBe('no-store');
+      expect(r.body.code).toBe('INVALID_REQUEST');
+      expect(r.headers['x-request-id']).toBe(r.body.requestId);
+      expect(r.text).not.toContain('FRAGMENTO-FICTICIO');
+      expect(update).not.toHaveBeenCalled();
+      expect(verify).not.toHaveBeenCalled();
+      expect(check).not.toHaveBeenCalled();
+    });
+
+    it('un JSON válido sigue el flujo normal', async () => {
+      await request(app.getHttpServer())
+        .patch('/api/v1/me')
+        .set('Authorization', 'Bearer x')
+        .set('Content-Type', 'application/json')
+        .set('If-Match', '"v4"')
+        .set('Idempotency-Key', '8d3c0f2e-6a1b-4c7d-9e5f-1a2b3c4d5e6f')
+        .send('{"nombre":"Ana María"}')
+        .expect(200);
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+  });
 
   describe('GET /me', () => {
     it('200 con el perfil, ETag fuerte de su versión, sin caché y con correlación', async () => {

@@ -1,5 +1,7 @@
 import { HealthModule } from './modules/system/health.module.js';
 import { Module } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
+import { InvalidRequestFilter } from './modules/system/invalid-request.filter.js';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { PostgresModule } from './database/postgres.module.js';
@@ -19,6 +21,9 @@ import { PlayerEconomyModule } from './modules/economy/player-economy.module.js'
     PlayerEconomyModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    { provide: APP_FILTER, useClass: InvalidRequestFilter },
+  ],
 })
 export class AppModule {}

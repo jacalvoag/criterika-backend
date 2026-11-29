@@ -78,3 +78,7 @@ Comandos: `npm run build`, `npm run lint`, `npx tsc --noEmit`, `npx vitest run`,
 
 - Un JSON mal formado lo rechaza el analizador de cuerpo de Express antes de los guards y filtros; la respuesta es la de Nest por defecto, no `problem+json`. Es un comportamiento global ya existente que no se modificó aquí.
 - `IdempotencyStore.claim` no guarda errores: una clave cuyo primer intento fue rechazado (412, por ejemplo) puede reutilizarse con la versión corregida, porque esa reclamación se revirtió.
+
+## JSON inválido
+
+Un cuerpo JSON malformado en cualquier ruta de la API se rechaza antes de las guardias y del servicio con `400 INVALID_REQUEST` (`application/problem+json`, `Cache-Control: no-store`, `X-Request-Id` igual al `requestId` del cuerpo). La respuesta no incluye fragmentos del cuerpo, valores de campos ni el mensaje del analizador. Lo resuelve `InvalidRequestFilter`, registrado de forma global con `APP_FILTER` en `AppModule`; reutiliza `sendAuthResult`. No cambia el analizador, sus límites ni los demás estados (401, 403, 413, 415, 429, 500).
