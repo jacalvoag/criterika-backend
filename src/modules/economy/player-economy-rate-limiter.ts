@@ -9,7 +9,8 @@ export type PlayerEconomyRoute =
   | 'life_packages'
   | 'life_purchases'
   | 'life_purchase_receipt'
-  | 'attempt_heartbeat';
+  | 'attempt_heartbeat'
+  | 'level_preview';
 
 export type PlayerEconomyRateLimit =
   { allowed: true } | { allowed: false; retryAfterSeconds: number };
@@ -43,6 +44,7 @@ export const PLAYER_ECONOMY_LIMITS: Readonly<
   life_purchases: LIFE_PURCHASE_LIMIT_PER_IP,
   life_purchase_receipt: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
   attempt_heartbeat: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  level_preview: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
 };
 const MAX_ACTIVE_KEYS = 10_000;
 
