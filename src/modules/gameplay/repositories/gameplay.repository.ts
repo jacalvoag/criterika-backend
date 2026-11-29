@@ -212,7 +212,10 @@ export class GameplayRepository {
   }
 
   /** Public metadata only; unlike findCurrentExecution, never selects private content. */
-  async findCurrentExecutionId(client: PoolClient, intentoId: string): Promise<string | null> {
+  async findCurrentExecutionId(
+    client: PoolClient,
+    intentoId: string,
+  ): Promise<string | null> {
     const result = await client.query<{ id: string }>(
       `SELECT e.id FROM criterika.ejecuciones_actividad e
        JOIN criterika.intentos_nivel i ON i.id=e.intento_id
@@ -220,7 +223,8 @@ export class GameplayRepository {
        WHERE i.id=$1 AND i.estado='EN_CURSO' AND e.estado='EN_CURSO' AND ai.estado='EN_EJECUCION'`,
       [intentoId],
     );
-    if (result.rows.length > 1) throw new PersistenceInvariantError('Ejecuciones activas duplicadas.');
+    if (result.rows.length > 1)
+      throw new PersistenceInvariantError('Ejecuciones activas duplicadas.');
     return result.rows[0]?.id ?? null;
   }
 
