@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib,json,os,subprocess,sys
 root=Path(__file__).resolve().parent
 # Orden de aplicación; cada versión tiene su carpeta y su manifiesto con huellas SHA-256.
-versions={'0001':'migrations/0001_inicial','0002':'migrations/0002_auditoria_rectificacion_perfil','0003':'migrations/0003_propietario_auditoria_perfil','0004':'migrations/0004_marcas_idempotencia_vencida','0005':'migrations/0005_transicion_idempotencia'}
+versions={'0001': 'migrations/0001_inicial', '0002': 'migrations/0002_auditoria_rectificacion_perfil', '0003': 'migrations/0003_propietario_auditoria_perfil', '0004': 'migrations/0004_marcas_idempotencia_vencida', '0005': 'migrations/0005_transicion_idempotencia', '0006': 'migrations/0006_retencion_bloqueos'}
 fingerprints={}
 for version,folder in versions.items():
  manifest=json.loads((root/folder/'manifest.json').read_text())

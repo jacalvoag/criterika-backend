@@ -21,7 +21,7 @@ export interface Acceptance {
   id: string;
   usuarioId: string;
   aceptadaEn: string;
-  ip: string;
+  ip: string | null;
   terminosVersionId: string;
   avisoVersionId: string;
   aceptaTerminos: true;

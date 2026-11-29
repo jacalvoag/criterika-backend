@@ -91,4 +91,19 @@ SELECT checksum = :'huella_0005' AS coincide FROM control_sql.migraciones WHERE 
 DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
 \endif
 \endif
+SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='0006') AS pendiente \gset
+\if :pendiente
+BEGIN;
+\ir migrations/0006_retencion_bloqueos/00_estructura.sql
+\ir migrations/0006_retencion_bloqueos/10_coordinacion.sql
+INSERT INTO control_sql.migraciones(version,descripcion,checksum) VALUES ('0006','Bloqueos justificados y coordinacion del borrado fisico', :'huella_0006');
+COMMIT;
+\else
+SELECT checksum = :'huella_0006' AS coincide FROM control_sql.migraciones WHERE version='0006' \gset
+\if :coincide
+\echo Migracion 0006 ya aplicada; sin cambios.
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
+\endif
+\endif
 SELECT pg_advisory_unlock(763151,1000);

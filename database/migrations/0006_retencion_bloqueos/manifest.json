@@ -1,0 +1,15 @@
+{
+  "version": "0006",
+  "description": "Bloqueos justificados y coordinacion del borrado fisico",
+  "files": [
+    {
+      "path": "migrations/0006_retencion_bloqueos/00_estructura.sql",
+      "sha256": "842aeaedaf22454819f180a4b0058d2819d2a7e896743eaea8ca1c69b5ba9880"
+    },
+    {
+      "path": "migrations/0006_retencion_bloqueos/10_coordinacion.sql",
+      "sha256": "f2cc1e1b12b9882da61a49b236cb9a463444c02ec0120fac4a039fbdc68b71ab"
+    }
+  ],
+  "checksum": "20143d05779547d766b9510f4ffa8784418275ebdc005e8d95502d3177ec02bf"
+}

@@ -9,7 +9,7 @@ export interface LegalAcceptanceSnapshot {
   id: string;
   usuarioId: string;
   aceptadaEn: Date;
-  ip: string;
+  ip: string | null;
   terminosVersionId: string;
   avisoVersionId: string;
   aceptaTerminos: true;

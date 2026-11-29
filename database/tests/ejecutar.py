@@ -242,12 +242,14 @@ class DatabaseTests(unittest.TestCase):
   if upto is None:return
   py=dest/'aplicar.py';text=py.read_text()
   script=dest/'aplicar.sql';sql_text=script.read_text()
-  cuts={'0005':",'0005':'migrations/0005_transicion_idempotencia'",'0002':",'0002':'migrations/0002_auditoria_rectificacion_perfil'",'0003':",'0003':'migrations/0003_propietario_auditoria_perfil'",'0004':",'0004':'migrations/0004_marcas_idempotencia_vencida'"}
-  for version in ('0005','0004','0003','0002'):
-   if version>upto:
-    text=text.replace(cuts[version],'')
-    head=sql_text.split(f"SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='{version}')")[0]
-    sql_text=head+"SELECT pg_advisory_unlock(763151,1000);\n"
+  import ast,re
+  match=re.search(r"^versions=(.+)$",text,re.M)
+  versions=ast.literal_eval(match.group(1))
+  kept={key:value for key,value in versions.items() if key<=upto}
+  text=text[:match.start(1)]+repr(kept)+text[match.end(1):]
+  removed=sorted(key for key in versions if key>upto)
+  if removed:
+   sql_text=sql_text.split(f"SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='{removed[0]}')")[0]+"SELECT pg_advisory_unlock(763151,1000);\n"
   py.write_text(text);script.write_text(sql_text)
  @staticmethod
  def reseal(dest,folder):
@@ -278,10 +280,10 @@ class DatabaseTests(unittest.TestCase):
    self.assertNotIn('JUGADOR',self.actor_types(dbname))
    new=Path(temp)/'actual';self.package(new)
    upgrade=self.install(new,dbname);self.assertEqual(upgrade.returncode,0,upgrade.stderr)
-   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005'])
+   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006'])
    self.assertIn('JUGADOR',self.actor_types(dbname))
    again=self.install(new,dbname);self.assertEqual(again.returncode,0,again.stderr)
-   self.assertIn('Migracion 0002 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005'])
+   self.assertIn('Migracion 0002 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006'])
    with connect(dbname=dbname) as c:
     self.assertEqual(c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='criterika'").fetchone()[0],54)
     self.assertEqual(c.execute("SELECT count(*) FROM pg_trigger WHERE tgname='z_auditoria_rectificacion'").fetchone()[0],1)
@@ -290,7 +292,7 @@ class DatabaseTests(unittest.TestCase):
   with self.temporary_database() as dbname, tempfile.TemporaryDirectory() as temp:
    dest=Path(temp)/'paquete';self.package(dest)
    result=self.install(dest,dbname);self.assertEqual(result.returncode,0,result.stderr)
-   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005'])
+   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006'])
 
  def test_37_0002_alterada_se_rechaza_antes_y_despues_de_aplicarse(self):
   with tempfile.TemporaryDirectory() as temp:
@@ -367,14 +369,14 @@ class DatabaseTests(unittest.TestCase):
     c.execute("INSERT INTO criterika.eventos_auditoria(id,actor_tipo,accion,recurso_tipo,recurso_id,cambios_permitidos,request_id,resultado,expira_en) VALUES(%s,'SISTEMA','UPDATE','cuentas',%s,'[]',gen_random_uuid(),'CONFIRMADO',now()+interval '1 day')",(event,uid(901)))
    new=Path(temp)/'actual';self.package(new)
    upgrade=self.install(new,dbname);self.assertEqual(upgrade.returncode,0,upgrade.stderr)
-   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005'])
+   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006'])
    self.check_function(dbname)
    with connect(dbname=dbname) as c:
     self.assertEqual(c.execute('SELECT count(*) FROM criterika.eventos_auditoria WHERE id=%s',(event,)).fetchone()[0],1)
     self.assertEqual(c.execute('SELECT count(*) FROM criterika.cuentas').fetchone()[0],0)
     self.assertEqual(c.execute("SELECT count(*) FROM pg_trigger WHERE tgname='z_auditoria_rectificacion'").fetchone()[0],1)
    again=self.install(new,dbname);self.assertEqual(again.returncode,0,again.stderr)
-   self.assertIn('Migracion 0003 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005'])
+   self.assertIn('Migracion 0003 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006'])
    self.check_function(dbname)
 
  def test_42_0003_alterada_se_rechaza_y_un_fallo_la_revierte(self):
