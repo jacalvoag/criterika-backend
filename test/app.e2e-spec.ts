@@ -220,6 +220,37 @@ describe('AppController (e2e)', () => {
       expect(r.status).toBe(413);
     });
 
+    it('las aceptaciones propias están montadas con su límite y su autenticación', async () => {
+      const get = await request(app.getHttpServer()).get(
+        '/api/v1/me/acceptances',
+      );
+      expect(get.status).toBe(401);
+      expect(get.headers['www-authenticate']).toBe('Bearer');
+      expect(get.headers['cache-control']).toBe('no-store');
+      expect(get.body.code).toBe('AUTHENTICATION_REQUIRED');
+      const post = await request(app.getHttpServer())
+        .post('/api/v1/me/acceptances')
+        .set('Content-Type', 'application/json')
+        .send('{"aceptaTerminos":tr');
+      expect(post.status).toBe(400);
+      expect(post.body.code).toBe('INVALID_REQUEST');
+    });
+
+    it('el límite de aceptaciones se aplica antes de autenticar y no afecta a otras rutas', async () => {
+      let last = 0;
+      let retry = '';
+      for (let i = 0; i < 61; i += 1) {
+        const r = await request(app.getHttpServer()).get(
+          '/api/v1/me/acceptances',
+        );
+        last = r.status;
+        retry = String(r.headers['retry-after'] ?? '');
+      }
+      expect(last).toBe(429);
+      expect(Number(retry)).toBeGreaterThan(0);
+      await request(app.getHttpServer()).get('/api/v1/me').expect(401);
+    });
+
     it('conserva la respuesta de salud y la 401 de rutas protegidas', async () => {
       await request(app.getHttpServer()).get('/api/v1/health').expect(200);
       await request(app.getHttpServer()).get('/api/v1/me').expect(401);

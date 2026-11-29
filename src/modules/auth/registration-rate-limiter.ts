@@ -30,6 +30,8 @@ const LIMITS: Record<Operation, number> = {
   session_revoke: 20,
   profile_get: 60,
   profile_update: 20,
+  acceptance_list: 60,
+  acceptance_create: 20,
 };
 
 /**
