@@ -40,6 +40,13 @@ import { RegistrationRateLimitGuard } from './registration-rate-limit.guard.js';
 import { MaintenanceHttpController } from '../system/maintenance-http.controller.js';
 import { MaintenanceQueryService } from '../system/maintenance-query.service.js';
 import { PostgresMaintenanceReadRepository } from '../system/repositories/maintenance-read.repository.js';
+import { LearningPathHttpController } from '../content/learning-path-http.controller.js';
+import { LearningPathCursorProtection } from '../content/learning-path-cursor.js';
+import { LearningPathQueryService } from '../content/learning-path-query.service.js';
+import {
+  PlayerLearningPathModule,
+  PlayerLearningPathReader,
+} from '../content/player-learning-path.module.js';
 import { DictionaryHttpController } from '../dictionary/dictionary-http.controller.js';
 import { DictionaryCursorProtection } from '../dictionary/dictionary-cursor.js';
 import { DictionaryQueryService } from '../dictionary/dictionary-query.service.js';
@@ -48,6 +55,13 @@ import { CollectionHttpController } from '../collection/collection-http.controll
 import { CollectionCursorProtection } from '../collection/collection-cursor.js';
 import { CollectionQueryService } from '../collection/collection-query.service.js';
 import { PostgresCollectionReadRepository } from '../collection/repositories/collection-read.repository.js';
+import { AdminLegalHttpController } from '../legal/admin-legal-http.controller.js';
+import { AdminLegalCursorProtection } from '../legal/admin-legal-cursor.js';
+import { AdminLegalQueryService } from '../legal/admin-legal-query.service.js';
+import { AdminLegalDraftHttpController } from '../legal/admin-legal-draft-http.controller.js';
+import { AdminLegalDraftService } from '../legal/admin-legal-draft.service.js';
+import { PostgresLegalDraftRepository } from '../legal/repositories/legal-draft.repository.js';
+import { PostgresAdminLegalReadRepository } from '../legal/repositories/admin-legal-read.repository.js';
 import { AuditHttpController } from '../audit/audit-http.controller.js';
 import { AuditCursorProtection } from '../audit/audit-cursor.js';
 import { AuditQueryService } from '../audit/audit-query.service.js';
@@ -102,7 +116,7 @@ export class RegistrationHttpModule {
   static register(limiter: Provider): DynamicModule {
     return {
       module: RegistrationHttpModule,
-      imports: [RegistrationInfrastructureModule],
+      imports: [RegistrationInfrastructureModule, PlayerLearningPathModule],
       controllers: [
         RegistrationHttpController,
         PlayerLoginHttpController,
@@ -111,9 +125,12 @@ export class RegistrationHttpModule {
         PlayerProfileHttpController,
         PlayerAcceptancesHttpController,
         AuditHttpController,
+        AdminLegalHttpController,
+        AdminLegalDraftHttpController,
         MaintenanceHttpController,
         DictionaryHttpController,
         CollectionHttpController,
+        LearningPathHttpController,
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
@@ -183,6 +200,50 @@ export class RegistrationHttpModule {
         },
         RegistrationRateLimitGuard,
         PostgresAuditReadRepository,
+        PostgresAdminLegalReadRepository,
+        {
+          provide: AdminLegalCursorProtection,
+          inject: [REGISTRATION_SETTINGS],
+          useFactory: (settings: RegistrationSettings) =>
+            new AdminLegalCursorProtection(settings.idempotencyHmac),
+        },
+        {
+          provide: AdminLegalQueryService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            PostgresAdminLegalReadRepository,
+            AdminLegalCursorProtection,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            legal: PostgresAdminLegalReadRepository,
+            cursors: AdminLegalCursorProtection,
+          ) => new AdminLegalQueryService({ runner, sessions, legal, cursors }),
+        },
+        PostgresLegalDraftRepository,
+        {
+          provide: AdminLegalDraftService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            PostgresLegalDraftRepository,
+            IdempotencyStore,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            drafts: PostgresLegalDraftRepository,
+            idempotency: IdempotencyStore,
+          ) =>
+            new AdminLegalDraftService({
+              runner,
+              sessions,
+              drafts,
+              idempotency,
+            }),
+        },
         PostgresMaintenanceReadRepository,
         PostgresDictionaryReadRepository,
         PostgresCollectionReadRepository,
@@ -237,6 +298,33 @@ export class RegistrationHttpModule {
               runner,
               management,
               dictionary,
+              cursors,
+            }),
+        },
+        {
+          provide: LearningPathCursorProtection,
+          inject: [REGISTRATION_SETTINGS],
+          useFactory: (settings: RegistrationSettings) =>
+            new LearningPathCursorProtection(settings.idempotencyHmac),
+        },
+        {
+          provide: LearningPathQueryService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionManagementRepository,
+            PlayerLearningPathReader,
+            LearningPathCursorProtection,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            management: PostgresSessionManagementRepository,
+            path: PlayerLearningPathReader,
+            cursors: LearningPathCursorProtection,
+          ) =>
+            new LearningPathQueryService({
+              runner,
+              management,
+              path,
               cursors,
             }),
         },

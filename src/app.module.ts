@@ -10,6 +10,7 @@ import { REGISTRATION_RATE_LIMITER } from './modules/auth/registration-http.cont
 import { RegistrationRateLimiterService } from './modules/auth/registration-rate-limiter.js';
 import { PlayerEconomyModule } from './modules/economy/player-economy.module.js';
 import { LevelPreviewModule } from './modules/content/level-preview.module.js';
+import { PlayerShopModule } from './modules/economy/player-shop.module.js';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { LevelPreviewModule } from './modules/content/level-preview.module.js';
     }),
     PlayerEconomyModule,
     LevelPreviewModule,
+    PlayerShopModule,
   ],
   controllers: [AppController],
   providers: [
