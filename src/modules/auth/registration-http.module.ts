@@ -55,6 +55,10 @@ import { CollectionHttpController } from '../collection/collection-http.controll
 import { CollectionCursorProtection } from '../collection/collection-cursor.js';
 import { CollectionQueryService } from '../collection/collection-query.service.js';
 import { PostgresCollectionReadRepository } from '../collection/repositories/collection-read.repository.js';
+import { AdminLegalHttpController } from '../legal/admin-legal-http.controller.js';
+import { AdminLegalCursorProtection } from '../legal/admin-legal-cursor.js';
+import { AdminLegalQueryService } from '../legal/admin-legal-query.service.js';
+import { PostgresAdminLegalReadRepository } from '../legal/repositories/admin-legal-read.repository.js';
 import { AuditHttpController } from '../audit/audit-http.controller.js';
 import { AuditCursorProtection } from '../audit/audit-cursor.js';
 import { AuditQueryService } from '../audit/audit-query.service.js';
@@ -118,6 +122,7 @@ export class RegistrationHttpModule {
         PlayerProfileHttpController,
         PlayerAcceptancesHttpController,
         AuditHttpController,
+        AdminLegalHttpController,
         MaintenanceHttpController,
         DictionaryHttpController,
         CollectionHttpController,
@@ -191,6 +196,28 @@ export class RegistrationHttpModule {
         },
         RegistrationRateLimitGuard,
         PostgresAuditReadRepository,
+        PostgresAdminLegalReadRepository,
+        {
+          provide: AdminLegalCursorProtection,
+          inject: [REGISTRATION_SETTINGS],
+          useFactory: (settings: RegistrationSettings) =>
+            new AdminLegalCursorProtection(settings.idempotencyHmac),
+        },
+        {
+          provide: AdminLegalQueryService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            PostgresAdminLegalReadRepository,
+            AdminLegalCursorProtection,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            legal: PostgresAdminLegalReadRepository,
+            cursors: AdminLegalCursorProtection,
+          ) => new AdminLegalQueryService({ runner, sessions, legal, cursors }),
+        },
         PostgresMaintenanceReadRepository,
         PostgresDictionaryReadRepository,
         PostgresCollectionReadRepository,
