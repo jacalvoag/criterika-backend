@@ -135,6 +135,45 @@ describe('AppController (e2e)', () => {
     expect(r.headers['cache-control']).toBe('no-store');
   });
 
+  it('compone las dos rutas de auditoría administrativa con sus guardas reales', async () => {
+    for (const path of [
+      '/api/v1/admin/audit-events',
+      '/api/v1/admin/audit-events/5a3d816f-a27e-4ebf-8183-cf6071829304',
+    ]) {
+      const r = await request(app.getHttpServer()).get(path).expect(401);
+      expect(r.headers['www-authenticate']).toBe('Bearer');
+      expect(r.headers['cache-control']).toBe('no-store');
+    }
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/audit-events')
+      .expect(404);
+  });
+
+  it('compone las dos rutas del diccionario del jugador con sus guardas reales', async () => {
+    for (const path of [
+      '/api/v1/dictionary/terms',
+      '/api/v1/dictionary/terms/5a3d816f-a27e-4ebf-8183-cf6071829304',
+    ]) {
+      const r = await request(app.getHttpServer()).get(path).expect(401);
+      expect(r.headers['www-authenticate']).toBe('Bearer');
+      expect(r.headers['cache-control']).toBe('no-store');
+    }
+    await request(app.getHttpServer())
+      .post('/api/v1/dictionary/terms')
+      .expect(404);
+  });
+
+  it('compone la ruta de estado de mantenimiento con sus guardas reales', async () => {
+    const r = await request(app.getHttpServer())
+      .get('/api/v1/admin/maintenance/status')
+      .expect(401);
+    expect(r.headers['www-authenticate']).toBe('Bearer');
+    expect(r.headers['cache-control']).toBe('no-store');
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/maintenance/status')
+      .expect(404);
+  });
+
   it('activa la consulta legal con el limitador real de registro', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/legal/documents/current')
@@ -218,6 +257,37 @@ describe('AppController (e2e)', () => {
     it('conserva 413 para cuerpos demasiado grandes', async () => {
       const r = await patch(JSON.stringify({ nombre: 'x'.repeat(200_000) }));
       expect(r.status).toBe(413);
+    });
+
+    it('las aceptaciones propias están montadas con su límite y su autenticación', async () => {
+      const get = await request(app.getHttpServer()).get(
+        '/api/v1/me/acceptances',
+      );
+      expect(get.status).toBe(401);
+      expect(get.headers['www-authenticate']).toBe('Bearer');
+      expect(get.headers['cache-control']).toBe('no-store');
+      expect(get.body.code).toBe('AUTHENTICATION_REQUIRED');
+      const post = await request(app.getHttpServer())
+        .post('/api/v1/me/acceptances')
+        .set('Content-Type', 'application/json')
+        .send('{"aceptaTerminos":tr');
+      expect(post.status).toBe(400);
+      expect(post.body.code).toBe('INVALID_REQUEST');
+    });
+
+    it('el límite de aceptaciones se aplica antes de autenticar y no afecta a otras rutas', async () => {
+      let last = 0;
+      let retry = '';
+      for (let i = 0; i < 61; i += 1) {
+        const r = await request(app.getHttpServer()).get(
+          '/api/v1/me/acceptances',
+        );
+        last = r.status;
+        retry = String(r.headers['retry-after'] ?? '');
+      }
+      expect(last).toBe(429);
+      expect(Number(retry)).toBeGreaterThan(0);
+      await request(app.getHttpServer()).get('/api/v1/me').expect(401);
     });
 
     it('conserva la respuesta de salud y la 401 de rutas protegidas', async () => {

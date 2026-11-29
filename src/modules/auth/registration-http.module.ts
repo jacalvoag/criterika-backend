@@ -34,6 +34,20 @@ import { PlayerSessionManagement } from './player-session-management.js';
 import { PlayerSessionsHttpController } from './player-sessions-http.controller.js';
 import { PlayerProfileHttpController } from '../accounts/player-profile-http.controller.js';
 import { PlayerProfileService } from '../accounts/player-profile.service.js';
+import { PlayerAcceptancesHttpController } from '../legal/player-acceptances-http.controller.js';
+import { PlayerAcceptancesService } from '../legal/player-acceptances.js';
+import { RegistrationRateLimitGuard } from './registration-rate-limit.guard.js';
+import { MaintenanceHttpController } from '../system/maintenance-http.controller.js';
+import { MaintenanceQueryService } from '../system/maintenance-query.service.js';
+import { PostgresMaintenanceReadRepository } from '../system/repositories/maintenance-read.repository.js';
+import { DictionaryHttpController } from '../dictionary/dictionary-http.controller.js';
+import { DictionaryCursorProtection } from '../dictionary/dictionary-cursor.js';
+import { DictionaryQueryService } from '../dictionary/dictionary-query.service.js';
+import { PostgresDictionaryReadRepository } from '../dictionary/repositories/dictionary-read.repository.js';
+import { AuditHttpController } from '../audit/audit-http.controller.js';
+import { AuditCursorProtection } from '../audit/audit-cursor.js';
+import { AuditQueryService } from '../audit/audit-query.service.js';
+import { PostgresAuditReadRepository } from '../audit/repositories/audit-read.repository.js';
 import { PostgresSessionManagementRepository } from '../security/repositories/session-management.repository.js';
 import { IdempotencyStore } from '../../database/idempotency-store.js';
 import { PlayerLogoutService } from './player-logout.js';
@@ -91,6 +105,10 @@ export class RegistrationHttpModule {
         PlayerLogoutHttpController,
         PlayerSessionsHttpController,
         PlayerProfileHttpController,
+        PlayerAcceptancesHttpController,
+        AuditHttpController,
+        MaintenanceHttpController,
+        DictionaryHttpController,
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
@@ -154,6 +172,92 @@ export class RegistrationHttpModule {
               runner,
               profiles,
               states,
+              management,
+              idempotency,
+            }),
+        },
+        RegistrationRateLimitGuard,
+        PostgresAuditReadRepository,
+        PostgresMaintenanceReadRepository,
+        PostgresDictionaryReadRepository,
+        {
+          provide: DictionaryCursorProtection,
+          inject: [REGISTRATION_SETTINGS],
+          useFactory: (settings: RegistrationSettings) =>
+            new DictionaryCursorProtection(settings.idempotencyHmac),
+        },
+        {
+          provide: DictionaryQueryService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionManagementRepository,
+            PostgresDictionaryReadRepository,
+            DictionaryCursorProtection,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            management: PostgresSessionManagementRepository,
+            dictionary: PostgresDictionaryReadRepository,
+            cursors: DictionaryCursorProtection,
+          ) =>
+            new DictionaryQueryService({
+              runner,
+              management,
+              dictionary,
+              cursors,
+            }),
+        },
+        {
+          provide: MaintenanceQueryService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            PostgresMaintenanceReadRepository,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            maintenance: PostgresMaintenanceReadRepository,
+          ) => new MaintenanceQueryService({ runner, sessions, maintenance }),
+        },
+        {
+          provide: AuditCursorProtection,
+          inject: [REGISTRATION_SETTINGS],
+          useFactory: (settings: RegistrationSettings) =>
+            new AuditCursorProtection(settings.idempotencyHmac),
+        },
+        {
+          provide: AuditQueryService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            PostgresAuditReadRepository,
+            AuditCursorProtection,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            audit: PostgresAuditReadRepository,
+            cursors: AuditCursorProtection,
+          ) => new AuditQueryService({ runner, sessions, audit, cursors }),
+        },
+        {
+          provide: PlayerAcceptancesService,
+          inject: [
+            TransactionRunner,
+            RegistrationLegalService,
+            PostgresSessionManagementRepository,
+            IdempotencyStore,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            legal: RegistrationLegalService,
+            management: PostgresSessionManagementRepository,
+            idempotency: IdempotencyStore,
+          ) =>
+            new PlayerAcceptancesService({
+              runner,
+              acceptances: new PostgresLegalAcceptanceRepository(legal),
               management,
               idempotency,
             }),
