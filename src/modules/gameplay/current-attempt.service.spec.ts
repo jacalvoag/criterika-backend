@@ -25,7 +25,7 @@ const rows = [
     tipo: 'SOPA_LETRAS',
     posicionInicial: 1,
     estado: 'EN_EJECUCION',
-    ordenPendiente: null,
+    ordenPendiente: 1,
     historial: ['EN_CURSO'],
     criterio: { tipo: 'SOPA_LETRAS', solucion: 'secreto' },
   },
@@ -138,6 +138,26 @@ describe('consulta del intento activo', () => {
   it('rechaza un intento sin ejecución activa en lugar de inventarla', async () => {
     const { service, attempts } = setup();
     attempts.executionId.mockResolvedValue(null);
+    await expect(service.get(player)).rejects.toThrow(
+      'Intento en curso inconsistente',
+    );
+  });
+
+  it('rechaza una cola o un historial incompatible con el estado de la actividad', async () => {
+    const { service, attempts } = setup();
+    attempts.activities.mockResolvedValue([
+      rows[0],
+      { ...rows[1], ordenPendiente: 7 },
+      rows[2],
+    ]);
+    await expect(service.get(player)).rejects.toThrow(
+      'Intento en curso inconsistente',
+    );
+    attempts.activities.mockResolvedValue([
+      { ...rows[0], historial: ['SUPERADA'] },
+      rows[1],
+      rows[2],
+    ]);
     await expect(service.get(player)).rejects.toThrow(
       'Intento en curso inconsistente',
     );

@@ -158,6 +158,12 @@ describe.skipIf(!enabled)(
         ejecucionActualId: created.ejecucion.id,
         vidaReservada: true,
       });
+      const currentActivity = response.body.intento.actividades.find(
+        (activity: { estado: string }) => activity.estado === 'EN_EJECUCION',
+      );
+      expect(response.body.intento.pendientesIds).not.toContain(
+        currentActivity.actividadId,
+      );
       expect(JSON.stringify(response.body)).not.toMatch(
         /contenido|solucion|respuestaCorrecta/,
       );
