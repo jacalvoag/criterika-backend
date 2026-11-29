@@ -92,10 +92,8 @@ afterAll(async () => {
   await admin.end();
 });
 
-it('dos señales simultáneas después del vencimiento consumen una sola vida', async () => {
-  const now = new Date();
-  const started = new Date(now.getTime() - 60_000);
-  const created = await runner.run(
+async function createAttempt(started: Date) {
+  return runner.run(
     playerTransactionContext(player, randomUUID()),
     async (tx) => {
       await session.lock(tx, player.accountId, player.sessionId);
@@ -124,6 +122,12 @@ it('dos señales simultáneas después del vencimiento consumen una sola vida', 
       });
     },
   );
+}
+
+it('dos señales simultáneas después del vencimiento consumen una sola vida', async () => {
+  const now = new Date();
+  const started = new Date(now.getTime() - 60_000);
+  const created = await createAttempt(started);
   const service = new AttemptHeartbeatService({
     runner,
     sessions: session,
@@ -159,4 +163,160 @@ it('dos señales simultáneas después del vencimiento consumen una sola vida', 
     motivoFinalizacion: 'TIMEOUT',
     finalizadoEn: now,
   });
+});
+
+async function waitForStateLock() {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const { rows } = await admin.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM pg_stat_activity
+       WHERE wait_event_type='Lock' AND query LIKE '%estados_jugador%FOR UPDATE%' AND pid<>pg_backend_pid()`,
+    );
+    if (rows[0].n > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error('El heartbeat no esperó el bloqueo de estado.');
+}
+
+async function withStateBlocked<T>(
+  start: () => Promise<T>,
+  advance: () => void,
+): Promise<T> {
+  const holder = await admin.connect();
+  let pending: Promise<T> | undefined;
+  let failure: unknown;
+  try {
+    await holder.query('BEGIN');
+    await holder.query(
+      'SELECT cuenta_id FROM criterika.estados_jugador WHERE cuenta_id=$1 FOR UPDATE',
+      [player.accountId],
+    );
+    pending = start();
+    pending.catch(() => undefined);
+    await waitForStateLock();
+    advance();
+  } catch (error) {
+    failure = error;
+  } finally {
+    await holder.query('ROLLBACK').catch(() => undefined);
+    holder.release();
+  }
+  const result = await pending?.then(
+    (value) => ({ ok: true as const, value }),
+    (error: unknown) => ({ ok: false as const, error }),
+  );
+  if (failure) throw failure;
+  if (!result) throw new Error('El heartbeat no se inició.');
+  if (!result.ok) throw result.error;
+  return result.value;
+}
+
+it.each([
+  ['sesión vencida', true],
+  ['sesión vigente', false],
+])('revalida la %s después de esperar el bloqueo', async (_label, expired) => {
+  const start = new Date();
+  const created = await createAttempt(start);
+  await admin.query('UPDATE criterika.sesiones SET expira_en=$2 WHERE id=$1', [
+    player.sessionId,
+    new Date(start.getTime() + 60_000),
+  ]);
+  let current = start;
+  const service = new AttemptHeartbeatService({
+    runner,
+    sessions: session,
+    lives: new PlayerGameLives(economy),
+    attempts,
+    accounts,
+    clock: () => current,
+  });
+  const beforeLives = await runner.read((tx) =>
+    economy.findPlayerState(tx, player.accountId),
+  );
+  const outcome = await withStateBlocked(
+    () => service.execute(player, created.attempt.id, randomUUID()),
+    () => {
+      current = new Date(start.getTime() + (expired ? 120_000 : 10_000));
+    },
+  );
+  if (expired) {
+    expect(outcome).toEqual({
+      kind: 'rejected',
+      code: 'AUTHENTICATION_REQUIRED',
+    });
+    const stored = await runner.read((tx) =>
+      attempts.findOwnAttempt(tx, player.accountId, created.attempt.id),
+    );
+    expect(stored).toMatchObject({
+      estado: 'EN_CURSO',
+      ultimaComunicacionEn: start,
+      finalizadoEn: null,
+    });
+    const execution = await runner.read((tx) =>
+      attempts.findCurrentExecution(tx, created.attempt.id),
+    );
+    expect(execution?.ejecucion.estado).toBe('EN_CURSO');
+  } else {
+    expect(outcome).toMatchObject({
+      kind: 'heartbeat',
+      heartbeat: { estado: 'EN_CURSO', servidorEn: current.toISOString() },
+    });
+    const stored = await runner.read((tx) =>
+      attempts.findOwnAttempt(tx, player.accountId, created.attempt.id),
+    );
+    expect(stored?.ultimaComunicacionEn).toEqual(current);
+  }
+  expect(
+    await runner.read((tx) => economy.findPlayerState(tx, player.accountId)),
+  ).toEqual(beforeLives);
+});
+
+it('aplica una sanción que comienza mientras espera el bloqueo', async () => {
+  const start = new Date();
+  const created = await createAttempt(start);
+  await runner.run(
+    { tipo: 'ADMINISTRADOR', actorId: uid(1), requestId: randomUUID() },
+    (tx) =>
+      tx.query(
+        `INSERT INTO criterika.sanciones(id,jugador_id,tipo,motivo,administrador_id,inicio,vence_en)
+     VALUES($1,$2,'TEMPORAL','Motivo ficticio',$3,$4,$4::timestamptz+interval '1 day')`,
+        [
+          randomUUID(),
+          player.accountId,
+          uid(1),
+          new Date(start.getTime() + 60_000),
+        ],
+      ),
+  );
+  let current = start;
+  const service = new AttemptHeartbeatService({
+    runner,
+    sessions: session,
+    lives: new PlayerGameLives(economy),
+    attempts,
+    accounts,
+    clock: () => current,
+  });
+  const beforeLives = await runner.read((tx) =>
+    economy.findPlayerState(tx, player.accountId),
+  );
+  const outcome = await withStateBlocked(
+    () => service.execute(player, created.attempt.id, randomUUID()),
+    () => {
+      current = new Date(start.getTime() + 120_000);
+    },
+  );
+  expect(outcome).toEqual({ kind: 'rejected', code: 'ACCOUNT_RESTRICTED' });
+  expect(
+    await runner.read((tx) =>
+      attempts.findOwnAttempt(tx, player.accountId, created.attempt.id),
+    ),
+  ).toMatchObject({
+    estado: 'EN_CURSO',
+    ultimaComunicacionEn: start,
+    finalizadoEn: null,
+  });
+  expect(
+    await runner.read((tx) => economy.findPlayerState(tx, player.accountId)),
+  ).toEqual(beforeLives);
 });
