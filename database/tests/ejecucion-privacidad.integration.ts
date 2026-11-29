@@ -123,6 +123,16 @@ it('rectifica solo los campos aprobados, audita y repite sin otro efecto', async
 });
 it('cancela por fases, espera al proveedor y conserva el control externo tras el borrado físico', async () => {
   const id = await approved('CANCELACION');
+  const fileId = randomUUID();
+  await operator.query(
+    `INSERT INTO criterika.archivos(id,clave_objeto,uso,tipo_contenido,bytes,sha256,estado) VALUES($1,$2,'EVIDENCIA_PRIVACIDAD','application/pdf',1,$3,'ACTIVO')`,
+    [fileId, 'privacy/' + fileId, Buffer.alloc(32, 3)],
+  );
+  await operator.query(
+    'INSERT INTO criterika.adjuntos_privacidad(solicitud_id,archivo_id) VALUES($1,$2)',
+    [id, fileId],
+  );
+
   const result = await cases.execute(
     admin,
     id,
@@ -168,6 +178,14 @@ it('cancela por fases, espera al proveedor y conserva el control externo tras el
       )
     ).rows[0].purga_confirmada_en,
   ).toBeInstanceOf(Date);
+  expect(storage.delete).toHaveBeenCalledWith('privacy/' + fileId);
+  expect(
+    (
+      await operator.query('SELECT 1 FROM criterika.archivos WHERE id=$1', [
+        fileId,
+      ])
+    ).rowCount,
+  ).toBe(0);
   expect(ledger.record).toHaveBeenCalled();
   expect(await worker.cycle()).toMatchObject({ completed: 0, pending: 0 });
 });

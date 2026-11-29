@@ -40,6 +40,11 @@ export async function collectAccountScope(
     `INSERT INTO pg_temp.privacy_scope SELECT '${seedTable}',ctid FROM criterika.${seedTable} WHERE id=$1`,
     [accountId],
   );
+  if (seedTable === 'cuentas')
+    await tx.query(
+      `INSERT INTO pg_temp.privacy_scope SELECT DISTINCT 'archivos',a.ctid FROM criterika.archivos a JOIN criterika.adjuntos_privacidad ap ON ap.archivo_id=a.id JOIN criterika.solicitudes_privacidad s ON s.id=ap.solicitud_id WHERE s.titular_cuenta_id=$1 AND a.estado='BORRADO' ON CONFLICT DO NOTHING`,
+      [accountId],
+    );
   const { rows: fks } =
     await tx.query<ForeignKey>(`SELECT child.relname AS child,parent.relname AS parent,
  ARRAY(SELECT a.attname::text FROM unnest(f.conkey) WITH ORDINALITY k(n,i) JOIN pg_attribute a ON a.attrelid=f.conrelid AND a.attnum=k.n ORDER BY i) AS "childColumns",
@@ -106,6 +111,7 @@ export async function eraseAccount(
       await tx.query(
         `SELECT 1 WHERE control_sql.retencion_bloqueada('CUENTA',$1,$1,$2)
  OR EXISTS(SELECT 1 FROM criterika.archivos a WHERE a.propietario_cuenta_id=$1 AND (a.estado<>'BORRADO' OR control_sql.retencion_bloqueada('ADJUNTOS',a.id,$1,$2)))
+ OR EXISTS(SELECT 1 FROM criterika.adjuntos_privacidad ap JOIN criterika.solicitudes_privacidad s ON s.id=ap.solicitud_id JOIN criterika.archivos a ON a.id=ap.archivo_id WHERE s.titular_cuenta_id=$1 AND a.estado<>'BORRADO')
  OR EXISTS(SELECT 1 FROM criterika.solicitudes_privacidad s WHERE s.titular_cuenta_id=$1 AND (control_sql.retencion_bloqueada('SOLICITUD',s.id,$1,$2) OR EXISTS(SELECT 1 FROM criterika.resoluciones_privacidad r WHERE r.solicitud_id=s.id AND r.bloqueo_hasta>$2)))`,
         [accountId, at],
       )
