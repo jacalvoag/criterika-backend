@@ -6,6 +6,15 @@ import {
   safeInteger,
 } from '../../../database/persistence-values.js';
 import { GameEconomyRepository } from './game-economy.repository.js';
+
+/** The cursor anchor does not exist or belongs to another player. */
+export class MovementPositionNotFoundError extends PersistenceInvariantError {
+  constructor() {
+    super('Posición de movimientos inválida.');
+    this.name = 'MovementPositionNotFoundError';
+  }
+}
+
 @Injectable()
 export class PostgresEconomyReadRepository {
   /** Persisted facts only: Rafael computes current lives/streak and next eligible level. Use one read snapshot. */
@@ -62,10 +71,7 @@ export class PostgresEconomyReadRepository {
         'SELECT orden_contable::text AS ordinal FROM criterika.movimientos_gemas WHERE id=$1 AND jugador_id=$2',
         [after.movementId, playerId],
       );
-      if (!anchor.rows[0])
-        throw new PersistenceInvariantError(
-          'Posición de movimientos inválida.',
-        );
+      if (!anchor.rows[0]) throw new MovementPositionNotFoundError();
       ordinal = anchor.rows[0].ordinal;
     }
     const { rows } = await tx.query<{

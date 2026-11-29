@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { playerPersistenceFixture } from './helpers/player-persistence.fixture.js';
-import { PostgresEconomyReadRepository } from '../../src/modules/economy/repositories/economy-read.repository.js';
+import {
+  MovementPositionNotFoundError,
+  PostgresEconomyReadRepository,
+} from '../../src/modules/economy/repositories/economy-read.repository.js';
 import { PersistenceInvariantError } from '../../src/database/persistence-values.js';
 const { operator, runner, player, other } = playerPersistenceFixture(),
   repo = new PostgresEconomyReadRepository();
@@ -46,7 +49,12 @@ it('pagina movimientos y no acepta ancla ajena', async () => {
     runner.read((tx) =>
       repo.movementsOwned(tx, other, 1, { movementId: first.items[0].id }),
     ),
-  ).rejects.toBeInstanceOf(PersistenceInvariantError);
+  ).rejects.toBeInstanceOf(MovementPositionNotFoundError);
+  await expect(
+    runner.read((tx) =>
+      repo.movementsOwned(tx, player, 1, { movementId: randomUUID() }),
+    ),
+  ).rejects.toBeInstanceOf(MovementPositionNotFoundError);
 });
 it.each([0, 101])('rechaza límite %s', async (limit) => {
   await expect(
