@@ -9,6 +9,12 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 }
 
 release_id=${1:?Falta el identificador de release}
+verify_gameplay=false
+case ${2:-} in
+  '') ;;
+  --verify-gameplay) verify_gameplay=true ;;
+  *) echo "Opción de activación inválida." >&2; exit 1 ;;
+esac
 [[ "$release_id" =~ ^[a-f0-9]{40}-(local|[0-9]+)-[0-9]+$ ]] || {
   echo "Identificador de release inválido." >&2
   exit 1
@@ -89,6 +95,7 @@ valid_health_body() {
 }
 
 healthy() {
+  local require_gameplay=${1:-false}
   local service
   for service in caddy.service "${services[@]}"; do
     systemctl is-active --quiet "$service" || return 1
@@ -104,12 +111,25 @@ healthy() {
     https://criterika.duckdns.org/api/v1/health \
     -o "$backup/health.json" || return 1
   valid_health_body || return 1
+
+  if [[ "$require_gameplay" == true ]]; then
+    local status
+    status=$(curl --silent --show-error --max-time 5 \
+      --resolve criterika.duckdns.org:443:127.0.0.1 \
+      https://criterika.duckdns.org/api/v1/me/attempts/current \
+      -o "$backup/current-attempt.json" -w '%{http_code}') || return 1
+    [[ "$status" == 401 ]] || return 1
+    /usr/local/bin/node -e '
+      const body = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+      process.exit(body.code === "AUTHENTICATION_REQUIRED" ? 0 : 1);
+    ' "$backup/current-attempt.json" || return 1
+  fi
 }
 
 wait_healthy() {
   local _
   for _ in {1..30}; do
-    if healthy; then
+    if healthy "$@"; then
       return 0
     fi
     sleep 2
@@ -170,7 +190,7 @@ systemctl daemon-reload
 systemctl restart "${services[@]}"
 systemctl reload caddy
 
-wait_healthy
+wait_healthy "$verify_gameplay"
 set_link previous "$old"
 
 trap - ERR INT TERM

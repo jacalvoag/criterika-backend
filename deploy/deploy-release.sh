@@ -120,5 +120,5 @@ if [[ -e "$stage" ]]; then
   exit 1
 fi
 
-bash "$target/deploy/activate-release.sh" "$release_id"
+bash "$target/deploy/activate-release.sh" "$release_id" --verify-gameplay
 python3 "$target/deploy/prune-releases.py" --apply
