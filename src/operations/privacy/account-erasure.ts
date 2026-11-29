@@ -1,6 +1,7 @@
+import { assertErasureAllowed } from './erasure-policy.js';
 import type { PoolClient } from 'pg';
 import { PrivacyOperationError } from './admin-authorization.js';
-import { retentionGate } from '../../modules/system/repositories/integral-retention.repository.js';
+import { retentionGate } from '../../database/retention-gate.js';
 import { PostgresIdempotencyRetentionRepository } from '../../modules/system/repositories/idempotency-retention.repository.js';
 
 const PROTECTED = new Set([
@@ -26,13 +27,17 @@ interface ForeignKey {
   parentColumns: string[];
 }
 /** An incoming-FK closure, never an outgoing join that could collect somebody else's data. */
-export async function collectAccountScope(tx: PoolClient, accountId: string) {
+export async function collectAccountScope(
+  tx: PoolClient,
+  accountId: string,
+  seedTable: 'cuentas' | 'solicitudes_privacidad' = 'cuentas',
+) {
   await tx.query(
     'CREATE TEMP TABLE IF NOT EXISTS privacy_scope(tab text NOT NULL,tid tid NOT NULL,PRIMARY KEY(tab,tid)) ON COMMIT DROP',
   );
   await tx.query('TRUNCATE pg_temp.privacy_scope');
   await tx.query(
-    "INSERT INTO pg_temp.privacy_scope SELECT 'cuentas',ctid FROM criterika.cuentas WHERE id=$1",
+    `INSERT INTO pg_temp.privacy_scope SELECT '${seedTable}',ctid FROM criterika.${seedTable} WHERE id=$1`,
     [accountId],
   );
   const { rows: fks } =
@@ -68,13 +73,14 @@ export async function collectAccountScope(tx: PoolClient, accountId: string) {
           ).rowCount ?? 0;
     }
     // Audit subject is the evidence relation; the actor is never exported or removed on that basis.
-    added +=
-      (
-        await tx.query(
-          `INSERT INTO pg_temp.privacy_scope SELECT 'eventos_auditoria',e.ctid FROM criterika.eventos_auditoria e JOIN criterika.auditoria_sujetos a ON a.evento_id=e.id WHERE a.cuenta_id=$1 ON CONFLICT DO NOTHING`,
-          [accountId],
-        )
-      ).rowCount ?? 0;
+    if (seedTable === 'cuentas')
+      added +=
+        (
+          await tx.query(
+            `INSERT INTO pg_temp.privacy_scope SELECT 'eventos_auditoria',e.ctid FROM criterika.eventos_auditoria e JOIN criterika.auditoria_sujetos a ON a.evento_id=e.id WHERE a.cuenta_id=$1 AND NOT EXISTS(SELECT 1 FROM criterika.auditoria_sujetos other WHERE other.evento_id=e.id AND other.cuenta_id<>$1) ON CONFLICT DO NOTHING`,
+            [accountId],
+          )
+        ).rowCount ?? 0;
     if (!added) return fks;
   }
   throw new PrivacyOperationError('ACCOUNT_SCOPE_LIMIT');
@@ -92,6 +98,7 @@ export async function eraseAccount(
     ])
   ).rows[0];
   if (!row) return;
+  await assertErasureAllowed(tx, accountId, at);
   if (row.rol !== 'JUGADOR')
     throw new PrivacyOperationError('ADMIN_ACCOUNT_NOT_ERASABLE');
   if (
@@ -109,7 +116,18 @@ export async function eraseAccount(
     'UPDATE criterika.cuentas SET avatar_archivo_id=NULL WHERE id=$1',
     [accountId],
   );
+  await tx.query(
+    `UPDATE criterika.eventos_auditoria e SET recurso_id=NULL WHERE EXISTS(SELECT 1 FROM criterika.auditoria_sujetos s WHERE s.evento_id=e.id AND s.cuenta_id=$1) AND EXISTS(SELECT 1 FROM criterika.auditoria_sujetos s WHERE s.evento_id=e.id AND s.cuenta_id<>$1)`,
+    [accountId],
+  );
   const fks = await collectAccountScope(tx, accountId);
+  await deleteSelectedScope(tx, fks);
+  await new PostgresIdempotencyRetentionRepository().deleteMarksOfAccount(
+    tx,
+    accountId,
+  );
+}
+export async function deleteSelectedScope(tx: PoolClient, fks: ForeignKey[]) {
   const { rows } = await tx.query<{ tab: string }>(
     'SELECT DISTINCT tab FROM pg_temp.privacy_scope',
   );
@@ -136,8 +154,4 @@ export async function eraseAccount(
       remaining.delete(table);
     }
   }
-  await new PostgresIdempotencyRetentionRepository().deleteMarksOfAccount(
-    tx,
-    accountId,
-  );
 }

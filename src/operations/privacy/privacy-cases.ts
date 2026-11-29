@@ -1,3 +1,4 @@
+import { beginCaseExecution } from './privacy-execution.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { TransactionRunner } from '../../database/transaction-runner.js';
@@ -289,6 +290,34 @@ export class PrivacyCases {
       clock,
     );
   }
+  async confirmAccessDelivery(
+    admin: VerifiedAdmin,
+    id: string,
+    reason: string,
+    clock = () => new Date(),
+  ) {
+    requireUuid(id);
+    requireReason(reason);
+    return this.admin(
+      admin,
+      async (tx, at) => {
+        const request = await lockCase(tx, id);
+        if (
+          request.tipo !== 'ACCESO' ||
+          request.estado !== 'RESUELTA' ||
+          !request.identidad_verificada_en
+        )
+          throw new PrivacyOperationError('CASE_STATE_CONFLICT');
+        await tx.query(
+          "INSERT INTO criterika.comunicaciones_privacidad(solicitud_id,autor_tipo,mensaje_privado,notificada_en) VALUES($1,'ADMINISTRADOR',$2,$3)",
+          [id, reason, at],
+        );
+        await completeCase(tx, id, at);
+        return { status: 'COMPLETADA' };
+      },
+      clock,
+    );
+  }
   async providerReceipt(
     admin: VerifiedAdmin,
     jobId: string,
@@ -328,6 +357,18 @@ async function lockCase(tx: PoolClient, id: string): Promise<PrivacyCase> {
   return row;
 }
 export async function completeCase(tx: PoolClient, id: string, at: Date) {
+  const execution = await beginCaseExecution(tx, id, at);
+  if (execution) {
+    await tx.query(
+      "UPDATE criterika.pasos_ejecucion_privacidad SET estado='COMPLETADO',completado_en=$2,evidencia_minima=jsonb_build_object('aplica',tipo='DATOS_OPERATIVOS') WHERE ejecucion_id=$1",
+      [execution, at],
+    );
+    await tx.query(
+      "UPDATE criterika.ejecuciones_privacidad SET estado='COMPLETADA',completada_en=$2 WHERE id=$1",
+      [execution, at],
+    );
+  }
+
   await tx.query(
     "UPDATE criterika.solicitudes_privacidad SET estado='COMPLETADA',expira_informacion_personal_en=$2::timestamptz+interval '30 days',version=version+1 WHERE id=$1",
     [id, at],
@@ -373,6 +414,7 @@ export async function enqueueCancellation(
     `INSERT INTO control_sql.trabajos_eliminacion(cuenta_id,solicitud_id,control_id,creada_en) SELECT $1,$2,id,$3 FROM criterika.controles_eliminacion WHERE sujeto_tecnico_id=$1 ON CONFLICT(cuenta_id) DO UPDATE SET cuenta_id=EXCLUDED.cuenta_id RETURNING id`,
     [accountId, requestId, at],
   );
+  if (requestId) await beginCaseExecution(tx, requestId, at);
   if (requestId)
     await tx.query(
       "UPDATE criterika.solicitudes_privacidad SET estado='EN_EJECUCION',version=version+1 WHERE id=$1",

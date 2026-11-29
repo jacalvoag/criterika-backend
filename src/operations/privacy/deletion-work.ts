@@ -1,5 +1,7 @@
+import { assertErasureAllowed } from './erasure-policy.js';
+export { assertErasureAllowed } from './erasure-policy.js';
+import { recordCaseStep } from './privacy-execution.js';
 import { randomUUID } from 'node:crypto';
-import type { PoolClient } from 'pg';
 import type { TransactionRunner } from '../../database/transaction-runner.js';
 import type { ObjectStorage } from '../../modules/system/object-storage.port.js';
 import { retentionGate } from '../../modules/system/repositories/integral-retention.repository.js';
@@ -16,6 +18,7 @@ export interface DeletionLedger {
   record(record: DeletionRecord): Promise<void>;
 }
 interface Job {
+  solicitud_id: string | null;
   id: string;
   cuenta_id: string;
   control_id: string;
@@ -35,7 +38,7 @@ export class DeletionWork {
     private readonly storage: ObjectStorage,
     private readonly ledger: DeletionLedger,
   ) {}
-  async cycle(limit = 100, clock = () => new Date()) {
+  async cycle(limit = 100, clock = () => new Date(), signal?: AbortSignal) {
     const jobs = await this.runner.read(
       async (tx) =>
         (
@@ -48,6 +51,7 @@ export class DeletionWork {
     const failures: string[] = [];
     let completed = 0;
     for (const job of jobs) {
+      if (signal?.aborted) break;
       try {
         if (await this.execute(job, clock)) completed++;
       } catch (error) {
@@ -107,56 +111,21 @@ export class DeletionWork {
         [job.id],
       );
     });
-    const files = await this.runner.run(maintenanceContext(), async (tx) => {
-      await retentionGate(tx);
-      await assertErasureAllowed(tx, job.cuenta_id, clock());
-      return (
-        await tx.query<{ id: string; clave_objeto: string }>(
-          `SELECT DISTINCT a.id,a.clave_objeto FROM criterika.archivos a
-    WHERE a.estado<>'BORRADO' AND (a.propietario_cuenta_id=$1 OR EXISTS(SELECT 1 FROM criterika.adjuntos_privacidad ap JOIN criterika.solicitudes_privacidad s ON s.id=ap.solicitud_id WHERE ap.archivo_id=a.id AND s.titular_cuenta_id=$1))`,
-          [job.cuenta_id],
-        )
-      ).rows;
-    });
-    for (const file of files) {
-      const nonce = randomUUID();
-      const claimed = await this.runner.run(
-        maintenanceContext(),
-        async (tx) => {
-          await retentionGate(tx);
-          await assertErasureAllowed(tx, job.cuenta_id, clock());
-          return (
-            (
-              await tx.query(
-                `UPDATE criterika.archivos SET estado='PENDIENTE_BORRADO',eliminar_despues_de=$3,reserva_borrado=$2,reservada_en=$3 WHERE id=$1 AND estado<>'BORRADO' AND (reservada_en IS NULL OR reservada_en<=$3::timestamptz-interval '5 minutes')`,
-                [file.id, nonce, clock()],
-              )
-            ).rowCount === 1
-          );
-        },
-      );
-      if (!claimed) throw new PrivacyOperationError('FILE_RESERVATION_BUSY');
-      try {
-        await this.storage.delete(file.clave_objeto);
-      } catch {
-        await this.runner.run(maintenanceContext(), (tx) =>
-          tx.query(
-            'UPDATE criterika.archivos SET reservada_en=NULL WHERE id=$1 AND reserva_borrado=$2',
-            [file.id, nonce],
-          ),
-        );
-        throw new PrivacyOperationError('FILE_DELETION_FAILED');
-      }
-      await this.runner.run(maintenanceContext(), async (tx) => {
-        await retentionGate(tx);
-        const changed = await tx.query(
-          `UPDATE criterika.archivos SET estado='BORRADO',clave_objeto=NULL,sha256=NULL,bytes=0,reserva_borrado=NULL,reservada_en=NULL,borrado_en=$3 WHERE id=$1 AND reserva_borrado=$2`,
-          [file.id, nonce, clock()],
-        );
-        if (changed.rowCount !== 1)
-          throw new PrivacyOperationError('FILE_ACKNOWLEDGEMENT_LOST');
-      });
-    }
+    await this.runner.run(maintenanceContext(), (tx) =>
+      recordCaseStep(tx, job.solicitud_id, 'RESPALDOS', clock()),
+    );
+    if (
+      !(await eraseAccountObjects(
+        this.runner,
+        this.storage,
+        job.cuenta_id,
+        clock,
+      ))
+    )
+      return false;
+    await this.runner.run(maintenanceContext(), (tx) =>
+      recordCaseStep(tx, job.solicitud_id, 'ARCHIVOS', clock()),
+    );
     // Provider/Gmail erasure has an explicit authenticated, hashed receipt, never a simulated success.
     const ready = await this.runner.run(maintenanceContext(), async (tx) => {
       await tx.query(
@@ -173,6 +142,9 @@ export class DeletionWork {
       );
     });
     if (!ready) return false;
+    await this.runner.run(maintenanceContext(), (tx) =>
+      recordCaseStep(tx, job.solicitud_id, 'TERCEROS', clock()),
+    );
     const purged = await this.runner.run(maintenanceContext(), async (tx) => {
       await retentionGate(tx);
       await assertErasureAllowed(tx, job.cuenta_id, clock());
@@ -208,16 +180,66 @@ export class DeletionWork {
     return true;
   }
 }
-export async function assertErasureAllowed(
-  tx: PoolClient,
-  id: string,
-  at: Date,
+export async function eraseAccountObjects(
+  runner: TransactionRunner,
+  storage: ObjectStorage,
+  accountId: string,
+  clock = () => new Date(),
 ) {
-  const { rowCount } = await tx.query(
-    `SELECT 1 WHERE control_sql.retencion_bloqueada('CUENTA',$1,$1,$2)
- OR EXISTS(SELECT 1 FROM criterika.archivos a WHERE a.propietario_cuenta_id=$1 AND control_sql.retencion_bloqueada('ADJUNTOS',a.id,$1,$2))
- OR EXISTS(SELECT 1 FROM criterika.solicitudes_privacidad s WHERE s.titular_cuenta_id=$1 AND (control_sql.retencion_bloqueada('SOLICITUD',s.id,$1,$2) OR EXISTS(SELECT 1 FROM criterika.resoluciones_privacidad r WHERE r.solicitud_id=s.id AND r.bloqueo_hasta>$2)))`,
-    [id, at],
+  const files = await runner.run(maintenanceContext(), async (tx) => {
+    await retentionGate(tx);
+    await assertErasureAllowed(tx, accountId, clock());
+    return (
+      await tx.query<{ id: string; clave_objeto: string }>(
+        `SELECT DISTINCT a.id,a.clave_objeto FROM criterika.archivos a
+    WHERE a.estado<>'BORRADO' AND (a.propietario_cuenta_id=$1 OR EXISTS(SELECT 1 FROM criterika.adjuntos_privacidad ap JOIN criterika.solicitudes_privacidad s ON s.id=ap.solicitud_id WHERE ap.archivo_id=a.id AND s.titular_cuenta_id=$1)) ORDER BY a.id LIMIT 100`,
+        [accountId],
+      )
+    ).rows;
+  });
+  for (const file of files) {
+    const nonce = randomUUID();
+    const claimed = await runner.run(maintenanceContext(), async (tx) => {
+      await retentionGate(tx);
+      await assertErasureAllowed(tx, accountId, clock());
+      return (
+        (
+          await tx.query(
+            `UPDATE criterika.archivos SET estado='PENDIENTE_BORRADO',eliminar_despues_de=$3,reserva_borrado=$2,reservada_en=$3 WHERE id=$1 AND estado<>'BORRADO' AND (reservada_en IS NULL OR reservada_en<=$3::timestamptz-interval '5 minutes')`,
+            [file.id, nonce, clock()],
+          )
+        ).rowCount === 1
+      );
+    });
+    if (!claimed) throw new PrivacyOperationError('FILE_RESERVATION_BUSY');
+    try {
+      await storage.delete(file.clave_objeto);
+    } catch {
+      await runner.run(maintenanceContext(), (tx) =>
+        tx.query(
+          'UPDATE criterika.archivos SET reservada_en=NULL WHERE id=$1 AND reserva_borrado=$2',
+          [file.id, nonce],
+        ),
+      );
+      throw new PrivacyOperationError('FILE_DELETION_FAILED');
+    }
+    await runner.run(maintenanceContext(), async (tx) => {
+      await retentionGate(tx);
+      const changed = await tx.query(
+        `UPDATE criterika.archivos SET estado='BORRADO',clave_objeto=NULL,sha256=NULL,reserva_borrado=NULL,reservada_en=NULL,borrado_en=$3 WHERE id=$1 AND reserva_borrado=$2`,
+        [file.id, nonce, clock()],
+      );
+      if (changed.rowCount !== 1)
+        throw new PrivacyOperationError('FILE_ACKNOWLEDGEMENT_LOST');
+    });
+  }
+  return runner.read(
+    async (tx) =>
+      !(
+        await tx.query(
+          `SELECT 1 FROM criterika.archivos a WHERE a.estado<>'BORRADO' AND (a.propietario_cuenta_id=$1 OR EXISTS(SELECT 1 FROM criterika.adjuntos_privacidad ap JOIN criterika.solicitudes_privacidad s ON s.id=ap.solicitud_id WHERE ap.archivo_id=a.id AND s.titular_cuenta_id=$1)) LIMIT 1`,
+          [accountId],
+        )
+      ).rowCount,
   );
-  if (rowCount) throw new PrivacyOperationError('ERASURE_HELD');
 }
