@@ -315,6 +315,75 @@ describe('consulta administrativa de auditoría con PostgreSQL', () => {
     }
   });
 
+  describe.each([
+    ['listado', 'list'],
+    ['detalle', 'get'],
+  ] as const)('vencimiento durante la espera del bloqueo: %s', (_n, kind) => {
+    it('el reloj se lee después del bloqueo y no se consultan eventos', async () => {
+      const { admin: a, issued } = await admin();
+      let current = new Date();
+      const real = new PostgresAuditReadRepository();
+      const reads: string[] = [];
+      const s = new AuditQueryService({
+        runner: h.runner,
+        sessions: h.access,
+        audit: {
+          list: (...args) => {
+            reads.push('list');
+            return real.list(...args);
+          },
+          get: (...args) => {
+            reads.push('get');
+            return real.get(...args);
+          },
+        },
+        cursors,
+        clock: () => current,
+      });
+      const blocker = await h.operator.connect();
+      try {
+        await blocker.query('BEGIN');
+        await blocker.query(
+          "SELECT criterika.establecer_contexto('SISTEMA',NULL,gen_random_uuid(),NULL)",
+        );
+        await blocker.query(
+          'SELECT id FROM criterika.cuentas WHERE id=$1 FOR NO KEY UPDATE',
+          [ADMIN_ID],
+        );
+        const pending =
+          kind === 'list'
+            ? s.list(a, {}, randomUUID())
+            : s.get(a, randomUUID(), randomUUID());
+        // Espera observable: otra conexión queda sin conceder el bloqueo.
+        const deadline = Date.now() + 5000;
+        for (;;) {
+          const { rows } = await h.operator.query(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type='Lock' AND datname=current_database()",
+          );
+          if (rows[0].n > 0) break;
+          if (Date.now() > deadline) throw new Error('sin espera de bloqueo');
+          await new Promise((r) => setTimeout(r, 25));
+        }
+        // La sesión no se revoca ni se modifica: solo avanza el reloj.
+        current = new Date(issued.sessionExpiresAt.getTime() + 1000);
+        await blocker.query('COMMIT');
+        expect(await pending).toEqual({
+          kind: 'rejected',
+          code: 'AUTHENTICATION_REQUIRED',
+        });
+        expect(reads).toEqual([]);
+        const row = await h.operator.query(
+          'SELECT revocada_en FROM criterika.sesiones WHERE id=$1',
+          [issued.sessionId],
+        );
+        expect(row.rows[0].revocada_en).toBeNull();
+      } finally {
+        await blocker.query('ROLLBACK').catch(() => undefined);
+        blocker.release();
+      }
+    });
+  });
+
   it('leer no escribe ni genera eventos de auditoría', async () => {
     const { admin: a } = await admin();
     const s = service();
