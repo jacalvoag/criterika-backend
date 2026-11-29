@@ -42,7 +42,9 @@ export type RateLimitedOperation =
   | 'acceptance_create'
   | 'audit_list'
   | 'audit_detail'
-  | 'maintenance_status';
+  | 'maintenance_status'
+  | 'dictionary_list'
+  | 'dictionary_detail';
 
 export const REGISTRATION_RATE_LIMITER = Symbol('REGISTRATION_RATE_LIMITER');
 
