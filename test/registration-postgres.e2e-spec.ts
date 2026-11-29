@@ -1,3 +1,4 @@
+import { resetRegistrationFixture } from './helpers/registration-fixture.js';
 import { randomUUID } from 'node:crypto';
 import { Mailer } from '@nestjs/mail';
 import type { INestApplication } from '@nestjs/common';
@@ -26,6 +27,7 @@ describe.skipIf(!integrationEnabled)(
       ) {
         throw new Error('La prueba HTTP requiere una base local desechable.');
       }
+      await resetRegistrationFixture();
       const module = await Test.createTestingModule({
         imports: [AppModule],
       })
