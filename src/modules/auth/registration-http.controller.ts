@@ -40,6 +40,7 @@ export type RateLimitedOperation =
   | 'profile_update'
   | 'acceptance_list'
   | 'acceptance_create'
+  | 'learning_path'
   | 'audit_list'
   | 'audit_detail'
   | 'maintenance_status'
