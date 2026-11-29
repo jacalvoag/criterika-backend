@@ -161,5 +161,190 @@ describe.skipIf(!integrationEnabled)(
       expect(r.headers['content-type']).toMatch(/application\/problem\+json/);
       expect(r.body.code).toBe('INVALID_REQUEST');
     });
+
+    describe('PATCH /me', () => {
+      const patch = (
+        token: string,
+        body: unknown,
+        version: number | string,
+        key = randomUUID(),
+      ) =>
+        request(app.getHttpServer())
+          .patch('/api/v1/me')
+          .set('Authorization', `Bearer ${token}`)
+          .set('Idempotency-Key', key)
+          .set(
+            'If-Match',
+            typeof version === 'number' ? `"v${version}"` : version,
+          )
+          .send(body as object);
+      const stored = async (id: string) =>
+        (
+          await operator.query(
+            'SELECT nombre,apellidos,version::int AS version,correo_presentacion FROM criterika.cuentas WHERE id=$1',
+            [id],
+          )
+        ).rows[0];
+
+      it('GET, PATCH con el ETag recibido, replay y versión antigua desde la aplicación real', async () => {
+        const current = await profile(tokens.player).expect(200);
+        const etag = current.headers.etag as string;
+        const version = current.body.version as number;
+        const key = randomUUID();
+        const first = await patch(
+          tokens.player,
+          { nombre: ' Nombre Ñ ' },
+          version,
+          key,
+        ).expect(200);
+        expect(first.body).toMatchObject({
+          nombre: 'Nombre Ñ',
+          version: version + 1,
+        });
+        expect(first.headers.etag).toBe(`"v${version + 1}"`);
+        expect(first.headers['idempotency-replayed']).toBe('false');
+        expect(first.headers['cache-control']).toBe('no-store');
+        expect(etag).toBe(`"v${version}"`);
+        const replay = await patch(
+          tokens.player,
+          { nombre: ' Nombre Ñ ' },
+          version,
+          key,
+        ).expect(200);
+        expect(replay.headers['idempotency-replayed']).toBe('true');
+        expect(replay.headers.etag).toBe(first.headers.etag);
+        expect(replay.body).toEqual(first.body);
+        expect((await stored(PLAYER)).version).toBe(version + 1);
+        const stale = await patch(
+          tokens.player,
+          { nombre: 'Otra' },
+          version,
+        ).expect(412);
+        expect(stale.body.code).toBe('VERSION_CONFLICT');
+        expect(stale.headers['content-type']).toMatch(
+          /application\/problem\+json/,
+        );
+        expect((await stored(PLAYER)).nombre).toBe('Nombre Ñ');
+      });
+
+      it('misma clave con otro cuerpo: 409 sin segundo efecto; precondición ausente 428; formato inválido 400', async () => {
+        const version = (await stored(PLAYER)).version as number;
+        const key = randomUUID();
+        await patch(tokens.player, { apellidos: 'Uno' }, version, key).expect(
+          200,
+        );
+        const reused = await patch(
+          tokens.player,
+          { apellidos: 'Dos' },
+          version,
+          key,
+        ).expect(409);
+        expect(reused.body.code).toBe('IDEMPOTENCY_KEY_REUSED');
+        expect((await stored(PLAYER)).apellidos).toBe('Uno');
+        const missing = await request(app.getHttpServer())
+          .patch('/api/v1/me')
+          .set('Authorization', `Bearer ${tokens.player}`)
+          .set('Idempotency-Key', randomUUID())
+          .send({ nombre: 'X' })
+          .expect(428);
+        expect(missing.body.code).toBe('IF_MATCH_REQUIRED');
+        for (const bad of ['*', 'W/"v1"', '"v1", "v2"', 'v1'])
+          await patch(tokens.player, { nombre: 'X' }, bad).expect(400);
+        expect((await stored(PLAYER)).version).toBe(version + 1);
+      });
+
+      it('campos prohibidos y valores inválidos no modifican nada', async () => {
+        const before = await stored(PLAYER);
+        for (const body of [
+          {},
+          { correo: 'x@y.z' },
+          { nombre: null },
+          { rol: 'ADMINISTRADOR' },
+        ])
+          await patch(tokens.player, body, before.version).expect(400);
+        for (const body of [{ nombre: '' }, { apellidos: 'a'.repeat(121) }])
+          await patch(tokens.player, body, before.version).expect(422);
+        expect(await stored(PLAYER)).toEqual(before);
+      });
+
+      it('editar no toca a otra cuenta ni se hace con el token ajeno', async () => {
+        const mine = await stored(PLAYER);
+        const theirs = await stored(OTHER);
+        const r = await patch(
+          tokens.other,
+          { nombre: 'Ajena' },
+          theirs.version,
+        ).expect(200);
+        expect(r.body.id).toBe(OTHER);
+        expect(await stored(PLAYER)).toEqual(mine);
+        expect((await stored(OTHER)).nombre).toBe('Ajena');
+      });
+
+      it('una sesión revocada recibe 401 con desafío, también al repetir una edición ya hecha', async () => {
+        const extra = await issue(OTHER);
+        const version = (await stored(OTHER)).version as number;
+        const key = randomUUID();
+        await patch(
+          extra.accessToken,
+          { nombre: 'Antes' },
+          version,
+          key,
+        ).expect(200);
+        const client = await operator.connect();
+        try {
+          await client.query('BEGIN');
+          await client.query(
+            "SELECT criterika.establecer_contexto('SISTEMA',NULL,gen_random_uuid(),NULL)",
+          );
+          await client.query(
+            'UPDATE criterika.sesiones SET revocada_en=now() WHERE id=$1',
+            [extra.sessionId],
+          );
+          await client.query('COMMIT');
+        } finally {
+          client.release();
+        }
+        const retry = await patch(
+          extra.accessToken,
+          { nombre: 'Antes' },
+          version,
+          key,
+        ).expect(401);
+        expect(retry.headers['www-authenticate']).toBe('Bearer');
+        expect((await stored(OTHER)).nombre).toBe('Antes');
+      });
+
+      it('sin credenciales: 401 y sin cambios', async () => {
+        const before = await stored(PLAYER);
+        const r = await request(app.getHttpServer())
+          .patch('/api/v1/me')
+          .set('Idempotency-Key', randomUUID())
+          .set('If-Match', `"v${before.version}"`)
+          .send({ nombre: 'Sin sesión' })
+          .expect(401);
+        expect(r.headers['www-authenticate']).toBe('Bearer');
+        expect(await stored(PLAYER)).toEqual(before);
+      });
+
+      it('el límite por IP responde 429 con Retry-After y no ejecuta la edición', async () => {
+        const before = await stored(PLAYER);
+        let limited: request.Response | undefined;
+        for (let i = 0; i < 40 && !limited; i++) {
+          const r = await patch(
+            tokens.player,
+            { nombre: 'Límite' },
+            before.version + 1000,
+          );
+          if (r.status === 429) limited = r;
+          else expect(r.status).toBe(412);
+        }
+        expect(limited).toBeDefined();
+        expect(Number(limited!.headers['retry-after'])).toBeGreaterThanOrEqual(
+          1,
+        );
+        expect(limited!.body.code).toBe('RATE_LIMITED');
+        expect(await stored(PLAYER)).toEqual(before);
+      });
+    });
   },
 );
