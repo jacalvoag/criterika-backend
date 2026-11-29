@@ -28,6 +28,8 @@ const LIMITS: Record<Operation, number> = {
   admin_logout: 30,
   session_list: 60,
   session_revoke: 20,
+  profile_get: 60,
+  profile_update: 20,
 };
 
 /**

@@ -19,7 +19,10 @@ import {
 } from '../security/player-auth.guard.js';
 import type { VerifiedPlayer } from '../security/player-session-verifier.js';
 import { AuthenticatedProblemFilter } from './authenticated-problem.filter.js';
-import { sendAuthResult } from './auth-http-response.js';
+import {
+  requestHasUndeclaredInput,
+  sendAuthResult,
+} from './auth-http-response.js';
 import {
   isSessionId,
   PlayerSessionManagement,
@@ -44,19 +47,6 @@ const STATUS = {
 } as const;
 const LIST_QUERY: readonly string[] = ['cursor', 'limit'];
 
-/** No declared body and no query fields beyond the allowed ones, each exactly once. */
-function malformed(request: Request, allowed: readonly string[]): boolean {
-  const length = request.headers['content-length'];
-  if (
-    (length !== undefined && length !== '0') ||
-    request.headers['transfer-encoding'] !== undefined
-  )
-    return true;
-  return Object.entries(request.query).some(
-    ([name, value]) => !allowed.includes(name) || typeof value !== 'string',
-  );
-}
-
 @Controller('api/v1/me')
 @UseGuards(PlayerAuthGuard)
 @UseFilters(AuthenticatedProblemFilter)
@@ -76,7 +66,7 @@ export class PlayerSessionsHttpController {
     @Res() response: Response,
   ) {
     const requestId = this.begin(response);
-    if (malformed(request, LIST_QUERY))
+    if (requestHasUndeclaredInput(request, LIST_QUERY))
       return this.problem(response, requestId, 'INVALID_REQUEST');
     const limited = await this.limited(
       request,
@@ -106,7 +96,7 @@ export class PlayerSessionsHttpController {
     const parsedKey = parseRegistrationIdempotencyKey(key);
     if (!parsedKey.ok)
       return this.problem(response, requestId, parsedKey.reason);
-    if (!isSessionId(sessionId) || malformed(request, []))
+    if (!isSessionId(sessionId) || requestHasUndeclaredInput(request, []))
       return this.problem(response, requestId, 'INVALID_REQUEST');
     const limited = await this.limited(
       request,

@@ -1,4 +1,4 @@
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 
 export type AuthResponseResult = {
   status: number;
@@ -34,4 +34,25 @@ export function sendAuthResult(
     code: problem.code,
     requestId,
   });
+}
+
+/**
+ * No query fields beyond the allowed ones, each exactly once, and, unless the
+ * route declares a body, no body either.
+ */
+export function requestHasUndeclaredInput(
+  request: Request,
+  allowed: readonly string[],
+  allowBody = false,
+): boolean {
+  const length = request.headers['content-length'];
+  if (
+    !allowBody &&
+    ((length !== undefined && length !== '0') ||
+      request.headers['transfer-encoding'] !== undefined)
+  )
+    return true;
+  return Object.entries(request.query).some(
+    ([name, value]) => !allowed.includes(name) || typeof value !== 'string',
+  );
 }
