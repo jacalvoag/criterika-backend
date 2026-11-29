@@ -1,5 +1,9 @@
 import { Module } from '@nestjs/common';
-import { registrationSettings } from '../../config/registration-settings.js';
+import type { RegistrationSettings } from '../../config/registration-settings.js';
+import {
+  REGISTRATION_SETTINGS,
+  RegistrationInfrastructureModule,
+} from '../../infrastructure/registration/registration-infrastructure.module.js';
 import { PlayerAcceptanceAccessService } from './player-acceptance-access.service.js';
 import { RegistrationLegalService } from './registration-legal.service.js';
 import { PostgresLegalAcceptanceRepository } from './repositories/legal-acceptance.repository.js';
@@ -12,10 +16,12 @@ const LEGAL_PRIVACY_CONFIGURATION = Symbol('LEGAL_PRIVACY_CONFIGURATION');
 
 /** Repositories stay internal; consumers import this module for the service only. */
 @Module({
+  imports: [RegistrationInfrastructureModule],
   providers: [
     {
       provide: LEGAL_PRIVACY_CONFIGURATION,
-      useFactory: () => registrationSettings(process.env).privacy,
+      inject: [REGISTRATION_SETTINGS],
+      useFactory: (settings: RegistrationSettings) => settings.privacy,
     },
     {
       provide: PostgresLegalRegistrationRepository,
