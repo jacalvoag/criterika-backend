@@ -8,7 +8,8 @@ export type PlayerEconomyRoute =
   | 'gem_movements'
   | 'life_packages'
   | 'life_purchases'
-  | 'life_purchase_receipt';
+  | 'life_purchase_receipt'
+  | 'level_preview';
 
 export type PlayerEconomyRateLimit =
   { allowed: true } | { allowed: false; retryAfterSeconds: number };
@@ -41,6 +42,7 @@ export const PLAYER_ECONOMY_LIMITS: Readonly<
   life_packages: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
   life_purchases: LIFE_PURCHASE_LIMIT_PER_IP,
   life_purchase_receipt: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  level_preview: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
 };
 const MAX_ACTIVE_KEYS = 10_000;
 

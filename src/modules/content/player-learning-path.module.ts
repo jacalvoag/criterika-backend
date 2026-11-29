@@ -20,6 +20,15 @@ export class PlayerLearningPathReader {
   }
 }
 
+/** Published level data remains owned by content and is read in the caller's snapshot. */
+export class PlayerLevelPreviewReader {
+  constructor(private readonly rows: GameContentRepository) {}
+
+  find(tx: PoolClient, levelId: string) {
+    return this.rows.findPublishedLevelPreview(tx, levelId);
+  }
+}
+
 @Module({
   providers: [
     GameContentRepository,
@@ -29,7 +38,13 @@ export class PlayerLearningPathReader {
       useFactory: (rows: GameContentRepository) =>
         new PlayerLearningPathReader(rows),
     },
+    {
+      provide: PlayerLevelPreviewReader,
+      inject: [GameContentRepository],
+      useFactory: (rows: GameContentRepository) =>
+        new PlayerLevelPreviewReader(rows),
+    },
   ],
-  exports: [PlayerLearningPathReader],
+  exports: [PlayerLearningPathReader, PlayerLevelPreviewReader],
 })
 export class PlayerLearningPathModule {}
