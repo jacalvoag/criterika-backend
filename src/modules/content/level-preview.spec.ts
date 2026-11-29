@@ -225,6 +225,9 @@ describe('lectura de vista previa', () => {
     const sessions = { isOwnedActive: vi.fn().mockResolvedValue(true) };
     const levels = { find: vi.fn().mockResolvedValue(row) };
     const paths = { findForPlayer: vi.fn().mockResolvedValue(path) };
+    const legal = {
+      pending: vi.fn().mockResolvedValue({ ok: true, pending: false }),
+    };
     const service = new LevelPreviewService({
       runner: { read: async (work) => work(tx) },
       sessions,
@@ -237,12 +240,10 @@ describe('lectura de vista previa', () => {
           .fn()
           .mockResolvedValue({ estado: 'ACTIVA', restricciones: [] }),
       },
-      legal: {
-        pending: vi.fn().mockResolvedValue({ ok: true, pending: false }),
-      },
+      legal,
       clock: () => now,
     });
-    return { service, sessions, levels, paths };
+    return { service, sessions, levels, paths, legal };
   }
   it('revalida al titular y calcula toda la respuesta dentro de la misma instantánea', async () => {
     const { service, sessions, levels, paths } = setup();
@@ -277,5 +278,24 @@ describe('lectura de vista previa', () => {
       code: 'RESOURCE_NOT_FOUND',
     });
     expect(paths.findForPlayer).not.toHaveBeenCalled();
+  });
+  it('distingue la configuración legal ausente de una aceptación pendiente', async () => {
+    const { service, legal } = setup();
+    legal.pending.mockResolvedValueOnce({
+      ok: false,
+      reason: 'LEGAL_CONFIGURATION_MISSING',
+    });
+    await expect(service.get(player, 'level')).resolves.toEqual({
+      kind: 'rejected',
+      code: 'LEGAL_CONFIGURATION_MISSING',
+    });
+    legal.pending.mockResolvedValueOnce({ ok: true, pending: true });
+    await expect(service.get(player, 'level')).resolves.toMatchObject({
+      kind: 'preview',
+      preview: {
+        puedeIniciar: false,
+        motivosBloqueo: ['ACEPTACION_REQUERIDA'],
+      },
+    });
   });
 });

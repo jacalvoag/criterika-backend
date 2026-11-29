@@ -73,6 +73,17 @@ describe('vista previa del nivel HTTP', () => {
     const r = await read().expect(401);
     expect(r.headers['www-authenticate']).toBe('Bearer');
   });
+  it('devuelve 503 sanitizado cuando falta la configuración legal', async () => {
+    get.mockResolvedValueOnce({
+      kind: 'rejected',
+      code: 'LEGAL_CONFIGURATION_MISSING',
+    });
+    const r = await read().expect(503);
+    expect(r.body.code).toBe('LEGAL_CONFIGURATION_MISSING');
+    expect(r.headers['cache-control']).toBe('no-store');
+    expect(r.headers['x-request-id']).toBe(r.body.requestId);
+    expect(r.headers['content-type']).toMatch(/application\/problem\+json/);
+  });
   it('limita antes de autenticar y oculta fallos internos', async () => {
     check.mockResolvedValueOnce({ allowed: false, retryAfterSeconds: 2 });
     const limited = await read().expect(429);

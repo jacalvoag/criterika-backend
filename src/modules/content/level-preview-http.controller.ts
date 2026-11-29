@@ -54,7 +54,11 @@ export class LevelPreviewHttpController {
       });
     const result = await this.service.get(player, id.toLowerCase());
     if (result.kind === 'rejected') {
-      const status = result.code === 'AUTHENTICATION_REQUIRED' ? 401 : 404;
+      const status = {
+        AUTHENTICATION_REQUIRED: 401,
+        RESOURCE_NOT_FOUND: 404,
+        LEGAL_CONFIGURATION_MISSING: 503,
+      }[result.code];
       if (status === 401) response.setHeader('WWW-Authenticate', 'Bearer');
       return sendAuthResult(response, requestId, {
         status,

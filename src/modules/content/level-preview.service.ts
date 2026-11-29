@@ -59,8 +59,9 @@ export class LevelPreviewService {
       const active = await this.d.attempts.find(tx, player.accountId);
       const status = await this.d.accounts.status(tx, player.accountId, now);
       const legal = await this.d.legal.pending(tx, player.accountId);
-      if (!state || !status || !legal.ok)
+      if (!state || !status)
         throw new PersistenceInvariantError('Estado del jugador incompleto.');
+      if (!legal.ok) return { kind: 'rejected', code: legal.reason } as const;
       return {
         kind: 'preview',
         preview: projectLevelPreview({
