@@ -11,7 +11,13 @@ export type PlayerEconomyRoute =
   | 'life_purchase_receipt'
   | 'attempt_heartbeat'
   | 'level_preview'
-  | 'attempt_current';
+  | 'attempt_current'
+  | 'attempt_start'
+  | 'attempt_abandon'
+  | 'attempt_execution'
+  | 'attempt_answer'
+  | 'attempt_detail'
+  | 'attempt_history';
 
 export type PlayerEconomyRateLimit =
   { allowed: true } | { allowed: false; retryAfterSeconds: number };
@@ -47,6 +53,12 @@ export const PLAYER_ECONOMY_LIMITS: Readonly<
   attempt_heartbeat: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
   level_preview: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
   attempt_current: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  attempt_start: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  attempt_abandon: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  attempt_execution: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  attempt_answer: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  attempt_detail: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  attempt_history: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
 };
 const MAX_ACTIVE_KEYS = 10_000;
 
