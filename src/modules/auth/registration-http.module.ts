@@ -40,6 +40,10 @@ import { RegistrationRateLimitGuard } from './registration-rate-limit.guard.js';
 import { MaintenanceHttpController } from '../system/maintenance-http.controller.js';
 import { MaintenanceQueryService } from '../system/maintenance-query.service.js';
 import { PostgresMaintenanceReadRepository } from '../system/repositories/maintenance-read.repository.js';
+import { DictionaryHttpController } from '../dictionary/dictionary-http.controller.js';
+import { DictionaryCursorProtection } from '../dictionary/dictionary-cursor.js';
+import { DictionaryQueryService } from '../dictionary/dictionary-query.service.js';
+import { PostgresDictionaryReadRepository } from '../dictionary/repositories/dictionary-read.repository.js';
 import { AuditHttpController } from '../audit/audit-http.controller.js';
 import { AuditCursorProtection } from '../audit/audit-cursor.js';
 import { AuditQueryService } from '../audit/audit-query.service.js';
@@ -104,6 +108,7 @@ export class RegistrationHttpModule {
         PlayerAcceptancesHttpController,
         AuditHttpController,
         MaintenanceHttpController,
+        DictionaryHttpController,
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
@@ -174,6 +179,34 @@ export class RegistrationHttpModule {
         RegistrationRateLimitGuard,
         PostgresAuditReadRepository,
         PostgresMaintenanceReadRepository,
+        PostgresDictionaryReadRepository,
+        {
+          provide: DictionaryCursorProtection,
+          inject: [REGISTRATION_SETTINGS],
+          useFactory: (settings: RegistrationSettings) =>
+            new DictionaryCursorProtection(settings.idempotencyHmac),
+        },
+        {
+          provide: DictionaryQueryService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionManagementRepository,
+            PostgresDictionaryReadRepository,
+            DictionaryCursorProtection,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            management: PostgresSessionManagementRepository,
+            dictionary: PostgresDictionaryReadRepository,
+            cursors: DictionaryCursorProtection,
+          ) =>
+            new DictionaryQueryService({
+              runner,
+              management,
+              dictionary,
+              cursors,
+            }),
+        },
         {
           provide: MaintenanceQueryService,
           inject: [
