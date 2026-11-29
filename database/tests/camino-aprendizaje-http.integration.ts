@@ -410,6 +410,17 @@ describe('camino de aprendizaje del jugador con PostgreSQL', () => {
     expect((await page(build(), p)).items).toHaveLength(4);
   });
 
+  it('textos válidos de 120 y 2000 puntos de código suplementarios se leen completos', async () => {
+    const emoji = (count: number) => '😀'.repeat(count);
+    await maintenance(`
+      UPDATE criterika.unidades SET nombre='${emoji(120)}',descripcion='${emoji(2000)}' WHERE id='${U.a}';
+      UPDATE criterika.revisiones_nivel SET nombre_publicado='${emoji(120)}' WHERE id='${n(0x200)}'`);
+    const [unit] = (await page(build(), await player())).items;
+    expect(unit.nombre).toBe(emoji(120));
+    expect(unit.descripcion).toBe(emoji(2000));
+    expect(unit.niveles[0].nombre).toBe(emoji(120));
+  });
+
   it('consultar no crea intentos ni reservas ni modifica vidas, economía, sesiones ni auditoría', async () => {
     const s = build();
     const p = await player();

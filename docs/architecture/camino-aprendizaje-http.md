@@ -44,7 +44,7 @@ Cursor `<carga>.<firma>` en base64url, máximo 512 caracteres. La carga es solo 
 
 ## Invariantes
 
-Órdenes de unidad o de nivel duplicados (resultado inconsistente de la regla), niveles o unidades que no pueden representarse en el contrato (nombre o descripción vacíos, un nivel publicado sin nombre publicado, más de 100 niveles) son `PersistenceInvariantError`: 500 sanitizado, nunca `INVALID_CURSOR`. No se reparan, reordenan ni truncan.
+Órdenes de unidad o de nivel duplicados (resultado inconsistente de la regla), niveles o unidades que no pueden representarse en el contrato (nombre o descripción vacíos o por encima del límite, un nivel publicado sin nombre publicado, más de 100 niveles) son `PersistenceInvariantError`: 500 sanitizado, nunca `INVALID_CURSOR`. No se reparan, reordenan ni truncan. Los límites de texto del contrato (120 y 2000) se miden en puntos de código, no en unidades UTF-16: un nombre válido de 120 caracteres suplementarios se conserva completo. No se usan bytes, normalización ni grafemas.
 
 ## HTTP
 
@@ -54,7 +54,7 @@ Cursor `<carga>.<firma>` en base64url, máximo 512 caracteres. La carga es solo 
 
 ## Archivos compartidos tocados
 
-`registration-http.controller.ts` (operación `learning_path`), `registration-rate-limiter.ts` (60 por minuto), `registration-http.module.ts` (controlador, cursor, servicio y `PlayerLearningPathModule`) y `test/app.e2e-spec.ts`. No se tocaron economía, el servicio de progreso, la PR #81 ni `game-content.repository.ts`.
+`registration-http.controller.ts` (operación `learning_path`), `registration-rate-limiter.ts` (60 por minuto), `registration-http.module.ts` (controlador, cursor, servicio y `PlayerLearningPathModule`, junto a lo de colección ya integrado) y `test/app.e2e-spec.ts` (prueba de composición del camino junto a la de colección). No se tocaron economía, el servicio de progreso, la PR #81 ni `game-content.repository.ts`.
 
 ## Validación local
 

@@ -288,6 +288,32 @@ describe('LearningPathQueryService', () => {
     expect(t.findForPlayer).not.toHaveBeenCalled();
   });
 
+  describe('textos Unicode: el límite cuenta puntos de código', () => {
+    const emoji = (count: number) => '😀'.repeat(count);
+    it('nombres de 120 y descripción de 2000 puntos suplementarios se conservan completos', async () => {
+      const t = setup([
+        unit(1, 1, [level(11, 1, { nombre: emoji(120) })], {
+          nombre: emoji(120),
+          descripcion: emoji(2000),
+        }),
+      ]);
+      const [u] = (await page(t.service)).items;
+      expect(u.nombre).toBe(emoji(120));
+      expect(u.descripcion).toBe(emoji(2000));
+      expect(u.niveles[0].nombre).toBe(emoji(120));
+    });
+    it.each([
+      ['nombre de unidad de 121', { nombre: emoji(121) }, {}],
+      ['descripción de 2001', { descripcion: emoji(2001) }, {}],
+      ['nombre de nivel de 121', {}, { nombre: emoji(121) }],
+    ])('%s: invariante, sin truncar', async (_n, unitExtra, levelExtra) => {
+      const t = setup([unit(1, 1, [level(11, 1, levelExtra)], unitExtra)]);
+      await expect(t.service.list(player, {})).rejects.toBeInstanceOf(
+        PersistenceInvariantError,
+      );
+    });
+  });
+
   describe('invariantes: error interno, sin reparar ni truncar', () => {
     it.each([
       [

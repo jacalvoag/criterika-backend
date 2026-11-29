@@ -23,8 +23,12 @@ export type GetLearningPathResult =
       code: 'INVALID_CURSOR' | 'VALIDATION_FAILED' | 'AUTHENTICATION_REQUIRED';
     };
 
-const filled = (value: unknown, max: number): value is string =>
-  typeof value === 'string' && value.length >= 1 && value.length <= max;
+/** The contract limits characters (code points), not UTF-16 units. */
+const filled = (value: unknown, max: number): value is string => {
+  if (typeof value !== 'string' || value.length === 0) return false;
+  // A string cannot have more code points than UTF-16 units: skip the copy when it cannot matter.
+  return value.length <= max || Array.from(value).length <= max;
+};
 
 function projectLevel(level: LevelSummary): LevelSummary {
   if (!filled(level.nombre, 120))

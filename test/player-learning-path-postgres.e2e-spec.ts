@@ -203,6 +203,24 @@ describe.skipIf(!integrationEnabled)(
       expect(text).not.toContain(PLAYER);
     });
 
+    it('un texto válido con caracteres suplementarios no produce 500', async () => {
+      const emoji = '😀'.repeat(120);
+      await operator.query(`BEGIN;
+        SELECT criterika.establecer_contexto('MANTENIMIENTO',NULL,gen_random_uuid(),'Datos ficticios del camino de aprendizaje.');
+        UPDATE criterika.unidades SET nombre='${emoji}',descripcion='${'😀'.repeat(2000)}' WHERE id='${UNIT.a}';
+        COMMIT;`);
+      try {
+        const r = await get('?limit=1').expect(200);
+        expect(r.body.items[0].nombre).toBe(emoji);
+        expect(r.body.items[0].descripcion).toBe('😀'.repeat(2000));
+      } finally {
+        await operator.query(`BEGIN;
+          SELECT criterika.establecer_contexto('MANTENIMIENTO',NULL,gen_random_uuid(),'Datos ficticios del camino de aprendizaje.');
+          UPDATE criterika.unidades SET nombre='Unidad ficticia 1',descripcion='Fixture educativo de persistencia' WHERE id='${UNIT.a}';
+          COMMIT;`);
+      }
+    });
+
     it('cursor de otra cuenta, alterado o inválido: INVALID_CURSOR', async () => {
       const first = await get('?limit=1').expect(200);
       const cursor: string = first.body.nextCursor;
