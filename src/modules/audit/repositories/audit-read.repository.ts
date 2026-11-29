@@ -17,7 +17,7 @@ export interface AuditFilters {
 export interface AuditEventRecord {
   id: string;
   administradorId: string | null;
-  actorTipo: 'ADMINISTRADOR' | 'SISTEMA' | 'MANTENIMIENTO';
+  actorTipo: 'JUGADOR' | 'ADMINISTRADOR' | 'SISTEMA' | 'MANTENIMIENTO';
   accion: string;
   recursoTipo: string;
   recursoId: string | null;
