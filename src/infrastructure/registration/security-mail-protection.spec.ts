@@ -29,13 +29,30 @@ describe('SecurityMailProtection', () => {
       const p = protection();
       expect(p.issueRecovery(ID).token).not.toBe(p.issueRecovery(ID).token);
     });
-    it('un secreto alterado produce otro verificador', () => {
+    it('un secreto distinto con codificación válida produce otro verificador', () => {
       const p = protection();
       const { token, verifier } = p.issueRecovery(ID);
-      const altered = token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A');
-      expect(p.parseRecoveryToken(altered)?.verifier.equals(verifier)).toBe(
-        false,
+      const handle = token.slice(0, 22);
+      const secret = Buffer.from(token.slice(22), 'base64url');
+      expect(secret).toHaveLength(32);
+      secret[0] ^= 1;
+      const altered = p.parseRecoveryToken(
+        handle + secret.toString('base64url'),
       );
+      expect(altered).not.toBeNull();
+      expect(altered?.challengeId).toBe(ID);
+      expect(altered?.verifier.equals(verifier)).toBe(false);
+    });
+    it('rechaza una codificación no canónica del secreto', () => {
+      const p = protection();
+      const handle = Buffer.from(ID.replaceAll('-', ''), 'hex').toString(
+        'base64url',
+      );
+      const canonical = handle + Buffer.alloc(32, 0).toString('base64url');
+      expect(canonical.endsWith('A')).toBe(true);
+      expect(p.parseRecoveryToken(canonical)?.challengeId).toBe(ID);
+      // Same 32 bytes plus non-zero padding bits: not the canonical encoding.
+      expect(p.parseRecoveryToken(canonical.slice(0, -1) + 'B')).toBeNull();
     });
     it('otra clave de verificación no reproduce el verificador', () => {
       const { token, verifier } = protection().issueRecovery(ID);
