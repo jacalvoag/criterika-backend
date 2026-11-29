@@ -93,8 +93,8 @@ export class PublicRegistrationIdempotency {
     const created = clock();
     const ins = await tx.query<{ id: string }>(
       `INSERT INTO criterika.controles_idempotencia
-    (ambito_hash,metodo,ruta_normalizada,clave,huella_solicitud,estado,creado_en,expira_en)
-    VALUES ($1,'POST',$2,$3,$4,'EN_PROCESO',$5,$6)
+    (ambito_hash,metodo,ruta_normalizada,clave,huella_solicitud,estado,creado_en,expira_en,ambito_publico)
+    VALUES ($1,'POST',$2,$3,$4,'EN_PROCESO',$5,$6,true)
     ON CONFLICT (ambito_hash,metodo,ruta_normalizada,clave) DO NOTHING RETURNING id`,
       [
         scope,

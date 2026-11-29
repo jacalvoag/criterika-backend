@@ -1,9 +1,16 @@
 import type { PoolClient } from 'pg';
 import { MARK_HASH_OF_COLUMNS } from '../../../database/idempotency-marks.js';
+import { MAX_SESSION_LIFETIME_MS } from '../../security/session-lifetimes.js';
 import { PersistenceInvariantError } from '../../../database/persistence-values.js';
 
 const MAX_BATCH = 500;
-const MAX_MARK_RETENTION_MS = 30 * 24 * 3_600_000;
+/** Matches the CHECK of the mark table. */
+export const MAX_MARK_RETENTION_MS = 30 * 24 * 3_600_000;
+/**
+ * An authenticated mark can only be forgotten once its session can no longer
+ * present the key: never before the longest session lifetime.
+ */
+export const MIN_MARK_RETENTION_MS = MAX_SESSION_LIFETIME_MS;
 
 function assertBatch(at: Date, limit: number): void {
   if (
@@ -38,7 +45,7 @@ export class PostgresIdempotencyRetentionRepository {
     assertBatch(now, limit);
     if (
       !Number.isInteger(markRetentionMs) ||
-      markRetentionMs < 3_600_000 ||
+      markRetentionMs < MIN_MARK_RETENTION_MS ||
       markRetentionMs > MAX_MARK_RETENTION_MS
     )
       throw new PersistenceInvariantError();
@@ -52,11 +59,12 @@ export class PostgresIdempotencyRetentionRepository {
          FOR UPDATE SKIP LOCKED
        ), marked AS (
          INSERT INTO criterika.marcas_idempotencia_vencida
-           (marca_hash, huella_solicitud, sujeto_hash, creada_en, conservar_hasta)
+           (marca_hash, huella_solicitud, sujeto_hash, publica, creada_en, conservar_hasta)
          SELECT ${MARK_HASH_OF_COLUMNS}, c.huella_solicitud,
                 CASE WHEN c.cuenta_id IS NULL THEN NULL
                      ELSE sha256(convert_to(c.cuenta_id::text, 'UTF8')) END,
-                $1, $3
+                c.ambito_publico,
+                $1, CASE WHEN c.ambito_publico THEN NULL ELSE $3::timestamptz END
          FROM due c
          ON CONFLICT (marca_hash) DO NOTHING
        )
@@ -66,7 +74,11 @@ export class PostgresIdempotencyRetentionRepository {
     return rowCount ?? 0;
   }
 
-  /** Deletes marks past their own retention. */
+  /**
+   * Deletes authenticated marks past their own retention. Public marks are
+   * never selected: nothing yet proves that forgetting one cannot let a retired
+   * intention be accepted as new.
+   */
   async purgeExpiredMarks(
     tx: PoolClient,
     now: Date,
@@ -76,7 +88,7 @@ export class PostgresIdempotencyRetentionRepository {
     const { rowCount } = await tx.query(
       `WITH due AS (
          SELECT marca_hash FROM criterika.marcas_idempotencia_vencida
-         WHERE conservar_hasta <= $1
+         WHERE NOT publica AND conservar_hasta <= $1
          ORDER BY conservar_hasta, marca_hash
          LIMIT $2
          FOR UPDATE SKIP LOCKED

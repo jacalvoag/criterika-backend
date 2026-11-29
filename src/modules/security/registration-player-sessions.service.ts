@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 
 const ACCESS_TTL_SECONDS = 900;
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+import { PLAYER_SESSION_TTL_MS as SESSION_TTL_MS } from './session-lifetimes.js';
 
 interface NewPlayerSession {
   readonly sessionId: string;

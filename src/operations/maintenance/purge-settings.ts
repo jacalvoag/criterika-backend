@@ -1,4 +1,8 @@
 import {
+  MAX_MARK_RETENTION_MS,
+  MIN_MARK_RETENTION_MS,
+} from '../../modules/system/repositories/idempotency-retention.repository.js';
+import {
   validateEnvironment,
   type DatabaseSettings,
 } from '../../config/environment.js';
@@ -83,8 +87,8 @@ export function purgeSettings(env: Record<string, unknown>): PurgeSettings {
       idempotencyMarkRetentionMs: number(
         'PURGE_IDEMPOTENCY_MARK_RETENTION_MS',
         30 * day,
-        60 * minute,
-        30 * day,
+        MIN_MARK_RETENTION_MS,
+        MAX_MARK_RETENTION_MS,
       ),
     },
   };
