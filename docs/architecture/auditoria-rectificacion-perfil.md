@@ -27,6 +27,10 @@ Un evento en `eventos_auditoria` y su vínculo en `auditoria_sujetos` cuando el 
 | 412, 409, sesión inactiva, rollback | ninguno confirmado |
 | Dos ediciones concurrentes con el mismo ETag | solo el de la ganadora |
 
+## Propietario de la función
+
+`0002` creó la función sin fijar propietario, que quedó como el login de la migración. `0003_propietario_auditoria_perfil` ejecuta `ALTER FUNCTION criterika.auditar_rectificacion_perfil() OWNER TO criterika_owner`, igual que `auditar_cambio`; conserva `SECURITY DEFINER`, el `search_path` fijo y la revocación a `PUBLIC`, y no concede permisos nuevos. Verificado con un operador distinto del propietario: instalación nueva, actualización desde una base en `0002` sin pérdida de eventos, reaplicación y rechazo de huellas alteradas.
+
 ## Aplicación
 
-El instalador (`aplicar.py` y `aplicar.sql`) verifica manifiesto y huellas de ambas versiones, ejecuta `0002` en una transacción bajo el mismo bloqueo asesor y la registra con su huella. No se ha aplicado a la RDS compartida.
+El instalador (`aplicar.py` y `aplicar.sql`) verifica manifiesto y huellas de las versiones, ejecuta `0002` y `0003` en una transacción bajo el mismo bloqueo asesor y la registra con su huella. No se ha aplicado a la RDS compartida.
