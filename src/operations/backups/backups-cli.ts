@@ -98,7 +98,12 @@ export async function backupsCli(args: string[]) {
             throw new PrivacyOperationError('RESTORE_EXCLUSION_INCOMPLETE');
         await tx.query(
           "UPDATE control_sql.puerta_restauracion SET estado='ABIERTA',registro_revision=$1,registro_sha256=$2,verificada_en=$3,destino_recurso_id=$4",
-          [document.document.revision, document.sha256, new Date()],
+          [
+            document.document.revision,
+            document.sha256,
+            new Date(),
+            runtime.resourceId,
+          ],
         );
       });
       await assertPrivacyReady(runner, runtime.ledger, runtime.resourceId);
