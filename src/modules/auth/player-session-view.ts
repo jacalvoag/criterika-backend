@@ -50,7 +50,7 @@ export interface PreparedPlayerSessionView {
   readonly version: number;
 }
 
-function suspensionEnd(
+export function suspensionEnd(
   status: EffectiveAccountStatus,
   facts: AccountAccessFacts,
 ): string | null {

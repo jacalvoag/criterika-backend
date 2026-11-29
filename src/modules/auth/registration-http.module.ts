@@ -32,6 +32,8 @@ import type { PlayerAccessTokenKey } from '../security/player-access-token.js';
 import { PlayerLogoutHttpController } from './player-logout-http.controller.js';
 import { PlayerSessionManagement } from './player-session-management.js';
 import { PlayerSessionsHttpController } from './player-sessions-http.controller.js';
+import { PlayerProfileHttpController } from '../accounts/player-profile-http.controller.js';
+import { PlayerProfileService } from '../accounts/player-profile.service.js';
 import { PostgresSessionManagementRepository } from '../security/repositories/session-management.repository.js';
 import { IdempotencyStore } from '../../database/idempotency-store.js';
 import { PlayerLogoutService } from './player-logout.js';
@@ -88,6 +90,7 @@ export class RegistrationHttpModule {
         PlayerLoginHttpController,
         PlayerLogoutHttpController,
         PlayerSessionsHttpController,
+        PlayerProfileHttpController,
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
@@ -131,6 +134,22 @@ export class RegistrationHttpModule {
         },
         PostgresPlayerProfileRepository,
         PostgresPlayerAccountStateRepository,
+        {
+          provide: PlayerProfileService,
+          inject: [
+            TransactionRunner,
+            PostgresPlayerProfileRepository,
+            PostgresPlayerAccountStateRepository,
+            PostgresSessionManagementRepository,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            profiles: PostgresPlayerProfileRepository,
+            states: PostgresPlayerAccountStateRepository,
+            management: PostgresSessionManagementRepository,
+          ) =>
+            new PlayerProfileService({ runner, profiles, states, management }),
+        },
         {
           provide: PlayerAcceptanceAccessService,
           inject: [
