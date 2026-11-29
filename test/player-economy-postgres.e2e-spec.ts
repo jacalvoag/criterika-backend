@@ -302,5 +302,25 @@ describe.skipIf(!integrationEnabled)(
       });
       await get('economy', tokens.player).expect(200);
     });
+
+    it('muchas solicitudes con token inválido terminan en 429', async () => {
+      let limited: request.Response | undefined;
+      for (let n = 0; n < 70 && !limited; n++) {
+        const r = await get('gem-movements', 'no-es-un-token');
+        if (r.status === 429) limited = r;
+        else expect(r.status).toBe(401);
+      }
+      expect(limited).toBeDefined();
+      expect(limited!.headers['content-type']).toMatch(
+        /application\/problem\+json/,
+      );
+      expect(Number(limited!.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+      expect(limited!.headers['cache-control']).toBe('no-store');
+      expect(limited!.body).toMatchObject({
+        status: 429,
+        code: 'RATE_LIMITED',
+        requestId: limited!.headers['x-request-id'],
+      });
+    });
   },
 );
