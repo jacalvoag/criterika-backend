@@ -73,3 +73,87 @@ describe('Configuración y huellas de idempotencia', () => {
     }
   });
 });
+
+describe('Momento de evaluación del vencimiento', () => {
+  const store = idempotencyFromEnvironment(keys);
+  const delete_ = { ...identity, metodo: 'DELETE' as const };
+  const body = { sessionId: 'objetivo' };
+  const expiry = new Date('2026-11-28T12:00:00.000Z');
+
+  async function markedClient(): Promise<{ query: ReturnType<typeof vi.fn> }> {
+    let envelope: Buffer | undefined;
+    const id = '3f2b8c1a-5d2f-4f6a-9c3e-7a1b2c3d4e5f';
+    await store.confirm(
+      {
+        query: async (_sql: string, params: unknown[]) => {
+          envelope = params[2] as Buffer;
+          return { rowCount: 1, rows: [] };
+        },
+      } as never,
+      id,
+      204,
+      null,
+    );
+    const row = {
+      id,
+      huella_solicitud: store.fingerprint(delete_, body),
+      estado: 'CONFIRMADO',
+      respuesta_cifrada: envelope,
+      codigo_http: 204,
+      expira_en: expiry,
+    };
+    return {
+      query: vi.fn(async (sql: string) =>
+        sql.includes('SELECT')
+          ? { rows: [row], rowCount: 1 }
+          : { rows: [], rowCount: 1 },
+      ),
+    };
+  }
+  const claim = (client: unknown, now: Date, clock?: () => Date) =>
+    store.claim(client as never, { ...delete_, clave: 'k' }, body, now, clock);
+  const before = new Date(expiry.getTime() - 1000);
+
+  it('sin reloj usa la hora recibida, como antes', async () => {
+    expect(await claim(await markedClient(), before)).toMatchObject({
+      kind: 'REPLAY',
+    });
+    expect(await claim(await markedClient(), expiry)).toEqual({
+      kind: 'EXPIRED',
+    });
+  });
+  it('con reloj, juzga el vencimiento con la hora posterior a la espera', async () => {
+    expect(
+      await claim(
+        await markedClient(),
+        before,
+        () => new Date(expiry.getTime() + 5),
+      ),
+    ).toEqual({ kind: 'EXPIRED' });
+  });
+  it('igualdad con el vencimiento ya es vencida y un milisegundo antes sigue vigente', async () => {
+    expect(await claim(await markedClient(), before, () => expiry)).toEqual({
+      kind: 'EXPIRED',
+    });
+    expect(
+      await claim(
+        await markedClient(),
+        before,
+        () => new Date(expiry.getTime() - 1),
+      ),
+    ).toMatchObject({ kind: 'REPLAY', codigoHttp: 204 });
+  });
+  it('lee el reloj después de consultar la marca, no antes', async () => {
+    const client = await markedClient();
+    const clock = vi.fn(() => before);
+    await claim(client, before, clock);
+    expect(clock.mock.invocationCallOrder[0]).toBeGreaterThan(
+      client.query.mock.invocationCallOrder[0],
+    );
+  });
+  it('un reloj que devuelve un instante inválido se rechaza', async () => {
+    await expect(
+      claim(await markedClient(), before, () => new Date(Number.NaN)),
+    ).rejects.toThrow('Instante');
+  });
+});

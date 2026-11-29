@@ -259,6 +259,7 @@ describe('PlayerSessionManagement.revoke de otra sesión', () => {
       },
       { sessionId: OTH },
       expect.any(Date),
+      expect.any(Function),
     );
     expect(t.lockOwned).toHaveBeenCalledWith(tx, ACC, [CUR, OTH]);
     // Locks first (account, then sessions), then the claim, then the clock that counts.
@@ -281,6 +282,53 @@ describe('PlayerSessionManagement.revoke de otra sesión', () => {
     });
     expect(t.revokeOwned).not.toHaveBeenCalled();
     expect(t.confirm).not.toHaveBeenCalled();
+  });
+  it('una repetición no exige confirmación reciente ni que el objetivo siga activo', async () => {
+    const t = build({
+      claim: { kind: 'REPLAY', codigoHttp: 204, respuesta: null },
+      recent: false,
+      active: (id) => id === CUR,
+    });
+    expect(await t.service.revoke(player, OTH, KEY, 'req')).toEqual({
+      kind: 'revoked',
+      replayed: true,
+    });
+    expect(t.hasRecentConfirmation).not.toHaveBeenCalled();
+    expect(t.isOwnedActive).toHaveBeenCalledTimes(1);
+    expect(t.isOwnedActive).toHaveBeenCalledWith(
+      tx,
+      ACC,
+      CUR,
+      expect.any(Date),
+    );
+  });
+  it.each(['REPLAY', 'MISMATCH', 'IN_PROGRESS', 'EXPIRED'])(
+    'con la sesión solicitante inactiva, un resultado %s recuperado se convierte en 401',
+    async (kind) => {
+      const t = build({
+        claim: { kind, codigoHttp: 204, respuesta: null },
+        active: () => false,
+      });
+      expect(await t.service.revoke(player, OTH, KEY, 'req')).toEqual({
+        kind: 'rejected',
+        code: 'AUTHENTICATION_REQUIRED',
+      });
+      expect(t.revokeOwned).not.toHaveBeenCalled();
+    },
+  );
+  it('la comprobación usa una hora posterior a la espera del almacén', async () => {
+    const t = build();
+    let waited = false;
+    t.claim.mockImplementation(async () => {
+      waited = true;
+      return { kind: 'NEW', id: 'claim-1' };
+    });
+    t.isOwnedActive.mockImplementation(async () => {
+      expect(waited).toBe(true);
+      return true;
+    });
+    await t.service.revoke(player, OTH, KEY, 'req');
+    expect(t.calls).toEqual(['lock', 'clock', 'clock']);
   });
   it.each([
     ['MISMATCH', 'IDEMPOTENCY_KEY_REUSED'],

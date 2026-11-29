@@ -121,11 +121,8 @@ export class PlayerSessionsHttpController {
       parsedKey.value,
       requestId,
     );
-    if (result.kind === 'rejected') {
-      if (result.code === 'AUTHENTICATION_REQUIRED')
-        response.setHeader('WWW-Authenticate', 'Bearer');
+    if (result.kind === 'rejected')
       return this.problem(response, requestId, result.code);
-    }
     response.setHeader('Idempotency-Replayed', String(result.replayed));
     return response.status(204).send();
   }
@@ -143,6 +140,8 @@ export class PlayerSessionsHttpController {
     code: keyof typeof STATUS | 'IDEMPOTENCY_KEY_REQUIRED',
   ) {
     const status = code === 'IDEMPOTENCY_KEY_REQUIRED' ? 400 : STATUS[code];
+    // Every 401 of an authenticated resource carries the Bearer challenge.
+    if (status === 401) response.setHeader('WWW-Authenticate', 'Bearer');
     return sendAuthResult(response, requestId, { status, body: { code } });
   }
 

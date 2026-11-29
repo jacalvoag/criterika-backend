@@ -94,7 +94,16 @@ export class IdempotencyStore {
     identity: IdempotencyIdentity,
     body: unknown,
     now: Date,
+    clock?: () => Date,
   ): Promise<IdempotencyClaim> {
+    // Reading a marked row can wait for a row lock. When the caller supplies a
+    // clock, expiry is judged with the time after that wait, not before it.
+    const evaluatedAt = (): Date => {
+      const value = clock ? clock() : now;
+      if (!(value instanceof Date) || !Number.isFinite(value.getTime()))
+        throw new PersistenceInvariantError('Instante de servidor inválido.');
+      return value;
+    };
     const scope = this.hash('scope', {
       cuentaId: identity.cuentaId,
       sesionId: identity.sesionId,
@@ -110,7 +119,12 @@ export class IdempotencyStore {
       values,
     );
     if (previous.rows[0])
-      return this.recognized(client, previous.rows[0], fingerprint, now);
+      return this.recognized(
+        client,
+        previous.rows[0],
+        fingerprint,
+        evaluatedAt(),
+      );
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO criterika.controles_idempotencia
        (ambito_hash, metodo, ruta_normalizada, clave, cuenta_id, sesion_id,
@@ -135,7 +149,12 @@ export class IdempotencyStore {
       values,
     );
     if (!concurrent.rows[0]) throw new PersistenceInvariantError();
-    return this.recognized(client, concurrent.rows[0], fingerprint, now);
+    return this.recognized(
+      client,
+      concurrent.rows[0],
+      fingerprint,
+      evaluatedAt(),
+    );
   }
 
   async confirm(

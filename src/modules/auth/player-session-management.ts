@@ -109,6 +109,7 @@ export interface PlayerSessionManagementDependencies {
       },
       body: unknown,
       now: Date,
+      clock?: () => Date,
     ): Promise<IdempotencyClaim>;
     confirm(
       client: PoolClient,
@@ -267,9 +268,9 @@ export class PlayerSessionManagement {
             player.accountId,
             isCurrent ? [current] : [current, target],
           );
-          let claimId: string | null = null;
-          if (!isCurrent) {
-            const claim = await this.d.idempotency.claim(
+          let claim: IdempotencyClaim | null = null;
+          if (!isCurrent)
+            claim = await this.d.idempotency.claim(
               tx,
               {
                 cuentaId: player.accountId,
@@ -280,18 +281,11 @@ export class PlayerSessionManagement {
               },
               { sessionId: target },
               clock(),
+              clock,
             );
-            if (claim.kind === 'REPLAY')
-              return { kind: 'revoked', replayed: true };
-            if (claim.kind === 'MISMATCH')
-              return { kind: 'rejected', code: 'IDEMPOTENCY_KEY_REUSED' };
-            if (claim.kind === 'IN_PROGRESS')
-              return { kind: 'rejected', code: 'REQUEST_IN_PROGRESS' };
-            if (claim.kind === 'EXPIRED')
-              return { kind: 'rejected', code: 'STATE_CONFLICT' };
-            claimId = claim.id;
-          }
-          // After the waits: a confirmation that expired in the queue does not count.
+          // After every wait (locks and the key store): authentication is checked
+          // again before anything is returned, recovered results included. A new
+          // claim that fails here is rolled back by the rejection.
           const at = clock();
           if (
             !(await this.d.management.isOwnedActive(
@@ -302,6 +296,16 @@ export class PlayerSessionManagement {
             ))
           )
             throw new Rejection('AUTHENTICATION_REQUIRED');
+          if (claim?.kind === 'REPLAY')
+            return { kind: 'revoked', replayed: true };
+          if (claim?.kind === 'MISMATCH')
+            return { kind: 'rejected', code: 'IDEMPOTENCY_KEY_REUSED' };
+          if (claim?.kind === 'IN_PROGRESS')
+            return { kind: 'rejected', code: 'REQUEST_IN_PROGRESS' };
+          if (claim?.kind === 'EXPIRED')
+            return { kind: 'rejected', code: 'STATE_CONFLICT' };
+          const claimId = claim?.kind === 'NEW' ? claim.id : null;
+          // A new effect, unlike a recovered one, needs the recent confirmation.
           if (
             !(await this.d.management.hasRecentConfirmation(
               tx,
