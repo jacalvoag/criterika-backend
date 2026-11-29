@@ -107,8 +107,8 @@ healthy() {
 }
 
 wait_healthy() {
-  local attempt
-  for attempt in {1..30}; do
+  local _
+  for _ in {1..30}; do
     if healthy; then
       return 0
     fi
