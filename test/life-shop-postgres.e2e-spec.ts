@@ -449,7 +449,9 @@ describe.skipIf(!integrationEnabled)(
         buy(tokens.player, randomUUID(), { paqueteId: 'VIDAS_3' }),
       ]);
 
-      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([
+        201, 409,
+      ]);
       expect(['INSUFFICIENT_GEMS', 'LIFE_CAP_EXCEEDED']).toContain(
         results.find((r) => r.status === 409)!.body.code,
       );
