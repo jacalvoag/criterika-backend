@@ -54,7 +54,12 @@ Cualquier rechazo lanza dentro de la transacción y la revierte: una edición re
 
 ## Auditoría
 
-La edición corre con el contexto `JUGADOR` de la cuenta verificada, que el repositorio comprueba antes de escribir. La política SQL vigente solo registra eventos de auditoría de actores administrativos, de sistema o de mantenimiento (`ck_eventos_auditoria_actor_tipo`); las ediciones propias no crean eventos, como ya documenta `perfil-persistencia.md`. No se añadió otro sistema de auditoría ni se guarda el cuerpo en registros; la prueba comprueba que no aparecen eventos. Si se quiere auditar la rectificación propia, es un cambio de política SQL aparte.
+La edición corre con el contexto `JUGADOR` de la cuenta verificada, que el repositorio comprueba antes de escribir. La migración `0002_auditoria_rectificacion_perfil` registra en el sistema de auditoría existente una única rectificación efectiva de `nombre` o `apellidos` por su titular. Ver `auditoria-rectificacion-perfil.md`.
+
+- Una edición que cambia algún valor deja un solo evento (`actorTipo` `JUGADOR`, `administradorId` nulo, `UPDATE` sobre `cuentas`), vinculado al titular y con el `request_id` de la solicitud.
+- Reenviar los mismos valores solo sube la versión: no es una rectificación y no deja evento.
+- Un replay, un 412, una sesión inactiva o una transacción revertida no dejan evento confirmado.
+- El evento no contiene nombres anteriores ni nuevos, correo, fecha de nacimiento, IP, cuerpo ni credenciales.
 
 ## Límites de solicitudes
 

@@ -24,12 +24,27 @@ BEGIN;
 \ir migrations/0001_inicial/40_triggers.sql
 \ir migrations/0001_inicial/50_permisos.sql
 \ir migrations/0001_inicial/60_datos_base.sql
-INSERT INTO control_sql.migraciones(version,descripcion,checksum) VALUES ('0001','Base inicial modular', :'huella');
+INSERT INTO control_sql.migraciones(version,descripcion,checksum) VALUES ('0001','Base inicial modular', :'huella_0001');
 COMMIT;
 \else
-SELECT checksum = :'huella' AS coincide FROM control_sql.migraciones WHERE version='0001' \gset
+SELECT checksum = :'huella_0001' AS coincide FROM control_sql.migraciones WHERE version='0001' \gset
 \if :coincide
 \echo Migracion 0001 ya aplicada; sin cambios.
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
+\endif
+\endif
+SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='0002') AS pendiente \gset
+\if :pendiente
+BEGIN;
+\ir migrations/0002_auditoria_rectificacion_perfil/00_actor_jugador.sql
+\ir migrations/0002_auditoria_rectificacion_perfil/10_rectificacion_perfil.sql
+INSERT INTO control_sql.migraciones(version,descripcion,checksum) VALUES ('0002','Auditoria de la rectificacion propia del perfil', :'huella_0002');
+COMMIT;
+\else
+SELECT checksum = :'huella_0002' AS coincide FROM control_sql.migraciones WHERE version='0002' \gset
+\if :coincide
+\echo Migracion 0002 ya aplicada; sin cambios.
 \else
 DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
 \endif

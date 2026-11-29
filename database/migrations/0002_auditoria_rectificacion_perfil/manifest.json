@@ -1,0 +1,15 @@
+{
+  "version": "0002",
+  "description": "Auditoría de la rectificación propia del perfil",
+  "files": [
+    {
+      "path": "migrations/0002_auditoria_rectificacion_perfil/00_actor_jugador.sql",
+      "sha256": "8c8915e52450e181a6768ac7477d991c774fed3d6e67723587499f1111caf500"
+    },
+    {
+      "path": "migrations/0002_auditoria_rectificacion_perfil/10_rectificacion_perfil.sql",
+      "sha256": "3e983a1fef3b16c5b2694d19c17bc359d8fcdfcf7f0442e907282182fd2c25b9"
+    }
+  ],
+  "checksum": "d839f15ddfa9af1a96c5dc51a54518981ce6395bfd0a7e50bdfab8fdee6a2b31"
+}

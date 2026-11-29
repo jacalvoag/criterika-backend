@@ -12697,6 +12697,7 @@ components:
         actorTipo:
           type: string
           enum:
+          - JUGADOR
           - ADMINISTRADOR
           - SISTEMA
           - MANTENIMIENTO
@@ -12755,6 +12756,9 @@ components:
       - expiraEn
       description: No editable desde API. Correcciones y anonimización solo por servicio de mantenimiento restringido
         y auditado. Al borrar jugador, suprimir vínculos/PII salvo bloqueo justificado.
+        El actor JUGADOR solo aparece en la rectificación propia de nombre o apellidos (accion UPDATE, recursoTipo
+        cuentas, recursoId igual a la cuenta del titular) y su administradorId es null. Los cambios no incluyen
+        nombres anteriores ni nuevos.
     AuditEvents:
       type: object
       additionalProperties: false

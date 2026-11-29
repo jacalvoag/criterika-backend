@@ -61,7 +61,7 @@ class DatabaseTests(unittest.TestCase):
  def test_04_reaplicar(self):
   result=subprocess.run([sys.executable,ROOT/'aplicar.py'],text=True,capture_output=True)
   self.assertEqual(result.returncode,0,result.stderr)
-  with sandbox() as c:self.assertEqual(c.execute('SELECT count(*) FROM control_sql.migraciones').fetchone()[0],1)
+  with sandbox() as c:self.assertEqual(c.execute('SELECT count(*) FROM control_sql.migraciones').fetchone()[0],2)
  def test_05_integridad_archivos(self):
   with tempfile.TemporaryDirectory() as temp:
    dest=Path(temp)/'paquete';shutil.copytree(ROOT,dest,ignore=shutil.ignore_patterns('resultados.json','informe_pruebas.md'))
@@ -232,6 +232,99 @@ class DatabaseTests(unittest.TestCase):
    attempt=new_attempt(c)
    resource=c.execute("INSERT INTO criterika.actividades_intento(intento_id,revision_id,actividad_id,posicion_inicial,estado,orden_pendiente) VALUES(%s,%s,%s,1,'PENDIENTE',1) RETURNING id",(attempt,REV,uid(201))).fetchone()[0]
    self.assertEqual(c.execute('SELECT count(*) FROM criterika.eventos_auditoria e JOIN criterika.auditoria_sujetos s ON s.evento_id=e.id WHERE e.recurso_id=%s AND s.cuenta_id=%s',(resource,PLAYER)).fetchone()[0],1)
+
+ # --- Migración 0002: auditoría de la rectificación propia del perfil ---
+ @staticmethod
+ def package(dest,only_first=False):
+  shutil.copytree(ROOT,dest,ignore=shutil.ignore_patterns('resultados.json','informe_pruebas.md'))
+  if only_first:
+   # Paquete equivalente al anterior a 0002: solo instala y registra 0001.
+   py=dest/'aplicar.py';py.write_text(py.read_text().replace(",'0002':'migrations/0002_auditoria_rectificacion_perfil'",''))
+   script=dest/'aplicar.sql';text=script.read_text()
+   head,tail=text.split("SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='0002')")
+   script.write_text(head+"SELECT pg_advisory_unlock(763151,1000);\n")
+ @staticmethod
+ def reseal(dest,folder):
+  mpath=dest/folder/'manifest.json';m=json.loads(mpath.read_text())
+  for item in m['files']:item['sha256']=hashlib.sha256((dest/item['path']).read_bytes()).hexdigest()
+  m['checksum']=hashlib.sha256(json.dumps(m['files'],sort_keys=True,separators=(',',':')).encode()).hexdigest();mpath.write_text(json.dumps(m))
+ @staticmethod
+ def install(dest,dbname):
+  return subprocess.run([sys.executable,dest/'aplicar.py'],env={**os.environ,'PGDATABASE':dbname},text=True,capture_output=True)
+ @contextmanager
+ def temporary_database(self):
+  dbname='criterika_prueba_mig_'+uuid.uuid4().hex[:12]
+  with connect(autocommit=True) as c:c.execute(sql.SQL('CREATE DATABASE {}').format(sql.Identifier(dbname)))
+  try:yield dbname
+  finally:
+   with connect(autocommit=True) as c:c.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(dbname)))
+ def actor_types(self,dbname):
+  with connect(dbname=dbname) as c:
+   return c.execute("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='ck_eventos_auditoria_actor_tipo'").fetchone()[0]
+ def versions(self,dbname):
+  with connect(dbname=dbname) as c:return [r[0] for r in c.execute('SELECT version FROM control_sql.migraciones ORDER BY version').fetchall()]
+
+ def test_35_actualizacion_desde_0001_y_reaplicacion(self):
+  with self.temporary_database() as dbname, tempfile.TemporaryDirectory() as temp:
+   old=Path(temp)/'anterior';self.package(old,only_first=True)
+   first=self.install(old,dbname);self.assertEqual(first.returncode,0,first.stderr)
+   self.assertEqual(self.versions(dbname),['0001'])
+   self.assertNotIn('JUGADOR',self.actor_types(dbname))
+   new=Path(temp)/'actual';self.package(new)
+   upgrade=self.install(new,dbname);self.assertEqual(upgrade.returncode,0,upgrade.stderr)
+   self.assertEqual(self.versions(dbname),['0001','0002'])
+   self.assertIn('JUGADOR',self.actor_types(dbname))
+   again=self.install(new,dbname);self.assertEqual(again.returncode,0,again.stderr)
+   self.assertIn('Migracion 0002 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname),['0001','0002'])
+   with connect(dbname=dbname) as c:
+    self.assertEqual(c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='criterika'").fetchone()[0],53)
+    self.assertEqual(c.execute("SELECT count(*) FROM pg_trigger WHERE tgname='z_auditoria_rectificacion'").fetchone()[0],1)
+
+ def test_36_instalacion_nueva_registra_ambas_versiones(self):
+  with self.temporary_database() as dbname, tempfile.TemporaryDirectory() as temp:
+   dest=Path(temp)/'paquete';self.package(dest)
+   result=self.install(dest,dbname);self.assertEqual(result.returncode,0,result.stderr)
+   self.assertEqual(self.versions(dbname),['0001','0002'])
+
+ def test_37_0002_alterada_se_rechaza_antes_y_despues_de_aplicarse(self):
+  with tempfile.TemporaryDirectory() as temp:
+   dest=Path(temp)/'paquete';self.package(dest)
+   p=dest/'migrations/0002_auditoria_rectificacion_perfil/10_rectificacion_perfil.sql';p.write_text(p.read_text()+'\n-- cambio indebido\n')
+   result=subprocess.run([sys.executable,dest/'aplicar.py'],text=True,capture_output=True)
+   self.assertNotEqual(result.returncode,0);self.assertIn('Integridad inválida',result.stderr)
+   # Con el manifiesto recalculado el archivo es coherente, pero la versión ya registrada tiene otra huella.
+   self.reseal(dest,'migrations/0002_auditoria_rectificacion_perfil')
+   result=subprocess.run([sys.executable,dest/'aplicar.py'],text=True,capture_output=True)
+   self.assertNotEqual(result.returncode,0);self.assertIn('Migracion aplicada modificada',result.stderr)
+
+ def test_38_fallo_en_0002_revierte_y_conserva_0001(self):
+  with self.temporary_database() as dbname, tempfile.TemporaryDirectory() as temp:
+   old=Path(temp)/'anterior';self.package(old,only_first=True)
+   self.assertEqual(self.install(old,dbname).returncode,0)
+   bad=Path(temp)/'defectuoso';self.package(bad)
+   p=bad/'migrations/0002_auditoria_rectificacion_perfil/10_rectificacion_perfil.sql';p.write_text(p.read_text()+'\nSELECT 1/0; -- fallo de prueba al final de 0002\n')
+   self.reseal(bad,'migrations/0002_auditoria_rectificacion_perfil')
+   result=self.install(bad,dbname);self.assertNotEqual(result.returncode,0)
+   self.assertEqual(self.versions(dbname),['0001'])
+   self.assertNotIn('JUGADOR',self.actor_types(dbname))
+   with connect(dbname=dbname) as c:
+    self.assertEqual(c.execute("SELECT count(*) FROM pg_trigger WHERE tgname='z_auditoria_rectificacion'").fetchone()[0],0)
+    self.assertEqual(c.execute("SELECT count(*) FROM pg_proc WHERE proname='auditar_rectificacion_perfil'").fetchone()[0],0)
+
+ def test_39_rectificacion_propia_en_sql(self):
+  with sandbox('JUGADOR',PLAYER,True) as c:
+   c.execute("UPDATE criterika.cuentas SET nombre='Nombre nuevo',version=version+1 WHERE id=%s",(PLAYER,))
+   rows=c.execute("SELECT e.actor_tipo,e.administrador_id,e.accion,e.recurso_id,s.cuenta_id FROM criterika.eventos_auditoria e JOIN criterika.auditoria_sujetos s ON s.evento_id=e.id WHERE e.recurso_id=%s AND e.actor_tipo='JUGADOR'",(PLAYER,)).fetchall()
+   self.assertEqual(rows,[('JUGADOR',None,'UPDATE',PLAYER,PLAYER)])
+  with sandbox('JUGADOR',PLAYER,True) as c:
+   with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+    c.execute("UPDATE criterika.cuentas SET nombre='Ajeno',version=version+1 WHERE id=%s",(OTHER,))
+  with sandbox('JUGADOR',PLAYER,True) as c:
+   with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+    c.execute("INSERT INTO criterika.eventos_auditoria(actor_tipo,accion,recurso_tipo,recurso_id,cambios_permitidos,request_id,resultado,expira_en) VALUES('JUGADOR','UPDATE','cuentas',%s,'[]',gen_random_uuid(),'CONFIRMADO',now()+interval '1 day')",(PLAYER,))
+  with sandbox() as c:
+   with self.assertRaises(psycopg.errors.CheckViolation):
+    c.execute("INSERT INTO criterika.eventos_auditoria(actor_tipo,accion,recurso_tipo,recurso_id,cambios_permitidos,request_id,resultado,expira_en) VALUES('JUGADOR','DELETE','otra',%s,'[]',gen_random_uuid(),'CONFIRMADO',now()+interval '1 day')",(PLAYER,))
 
 if __name__=='__main__':
  suite=unittest.defaultTestLoader.loadTestsFromTestCase(DatabaseTests)

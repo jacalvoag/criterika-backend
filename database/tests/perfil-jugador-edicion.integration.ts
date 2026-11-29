@@ -176,11 +176,13 @@ describe('edición del perfil propio con PostgreSQL', () => {
       expect(await row(OTHER_PLAYER_ID)).toEqual(before.other);
     });
 
-    it('la política de auditoría vigente no crea eventos por la edición propia', async () => {
+    it('una rectificación efectiva deja exactamente un evento del titular y la edición sin cambios no deja ninguno', async () => {
       const s = await h.login();
       const events = await auditEvents();
-      await patch(s, { nombre: 'Sin evento' }, BigInt((await row()).version));
-      expect(await auditEvents()).toBe(events);
+      await patch(s, { nombre: 'Con evento' }, BigInt((await row()).version));
+      expect(await auditEvents()).toBe(events + 1);
+      await patch(s, { nombre: 'Con evento' }, BigInt((await row()).version));
+      expect(await auditEvents()).toBe(events + 1);
     });
 
     it('una sanción o un bloqueo no impiden rectificar nombre y apellidos', async () => {
