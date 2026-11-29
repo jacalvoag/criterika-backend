@@ -1,9 +1,10 @@
+import { maintenanceFixturePool } from './helpers/maintenance-pool.js';
 import { randomUUID } from 'node:crypto';
 import { legalPublicationFixture } from './helpers/legal-publication.fixture.js';
 import { TransactionRunner } from '../../src/database/transaction-runner.js';
 import { InactivityWork } from '../../src/operations/inactivity/inactivity-work.js';
 const { operator, player } = legalPublicationFixture(),
-  runner = new TransactionRunner(operator);
+  runner = new TransactionRunner(maintenanceFixturePool());
 const at = new Date('2028-11-29T12:00:00Z'),
   day = 86400000;
 beforeEach(async () => {
@@ -128,4 +129,41 @@ it('la rotación de refresh no cuenta como uso personal; un login nuevo sí', as
       )
     ).rows[0].ultimo_uso_personal_en,
   ).toEqual(activity);
+});
+it('una vuelta del titular confirmada durante la espera de bloqueo impide encolar la eliminación', async () => {
+  const { waitForBlockedBy } = await import('./helpers/observed-blocker.js');
+  const work = new InactivityWork(runner, {
+    send: vi.fn().mockResolvedValue(undefined),
+  });
+  await work.cycle(100, () => at);
+  const blocker = await operator.connect();
+  let pending: Promise<unknown> | undefined;
+  try {
+    await blocker.query('BEGIN');
+    await blocker.query(
+      'UPDATE criterika.cuentas SET ultimo_uso_personal_en=$2 WHERE id=$1',
+      [player, new Date(+at + 20 * day)],
+    );
+    pending = work.cycle(100, () => new Date(+at + 31 * day));
+    void pending.catch(() => {});
+    await waitForBlockedBy(
+      operator,
+      Number(
+        (await blocker.query('SELECT pg_backend_pid() AS pid')).rows[0].pid,
+      ),
+    );
+    await blocker.query('COMMIT');
+    expect(await pending).toMatchObject({ enqueued: 0 });
+    expect(
+      (
+        await operator.query(
+          'SELECT count(*) FROM control_sql.trabajos_eliminacion',
+        )
+      ).rows[0].count,
+    ).toBe('0');
+  } finally {
+    await blocker.query('ROLLBACK');
+    blocker.release();
+    await pending?.catch(() => {});
+  }
 });

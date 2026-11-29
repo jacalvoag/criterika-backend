@@ -1,5 +1,6 @@
 import {
   UNCOVERED_CATEGORIES,
+  CORE_UNCOVERED_CATEGORIES,
   evaluateDepuracion,
 } from './depuracion-status.js';
 import type { PurgeCycleResult } from './temporary-data-purge.service.js';
@@ -18,8 +19,8 @@ const clean: PurgeCycleResult = {
 
 describe('evaluateDepuracion', () => {
   it('nunca es OK mientras queden categorías sin cubrir', () => {
-    expect(UNCOVERED_CATEGORIES.length).toBeGreaterThan(0);
-    expect(evaluateDepuracion(clean)).toEqual({
+    expect(UNCOVERED_CATEGORIES).toEqual([]);
+    expect(evaluateDepuracion(clean, CORE_UNCOVERED_CATEGORIES)).toEqual({
       estado: 'PENDIENTE',
       pendientes: 0,
       codigoError: null,

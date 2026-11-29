@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { TransactionRunner } from '../../database/transaction-runner.js';
-import { evaluateDepuracion } from './depuracion-status.js';
+import {
+  evaluateDepuracion,
+  CORE_UNCOVERED_CATEGORIES,
+} from './depuracion-status.js';
 import type { PostgresIdempotencyRetentionRepository } from './repositories/idempotency-retention.repository.js';
 import type { PostgresTaskStatusRepository } from './repositories/task-status.repository.js';
 import type { PostgresSessionRetentionRepository } from './repositories/session-retention.repository.js';
@@ -184,7 +187,7 @@ export class TemporaryDataPurgeService {
   /** The recorded state never replaces the cycle result, even if it fails. */
   private async recordStatus(result: PurgeCycleResult, at: Date) {
     try {
-      const outcome = evaluateDepuracion(result);
+      const outcome = evaluateDepuracion(result, CORE_UNCOVERED_CATEGORIES);
       await this.inTransaction((tx) =>
         this.statusRepository.record(tx, 'DEPURACION', outcome, at),
       );

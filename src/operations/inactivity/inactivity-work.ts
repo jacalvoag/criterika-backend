@@ -14,7 +14,7 @@ export class InactivityWork {
     private readonly runner: TransactionRunner,
     private readonly mail: InactivityMail,
   ) {}
-  async cycle(limit = 100, clock = () => new Date()) {
+  async cycle(limit = 100, clock = () => new Date(), signal?: AbortSignal) {
     const result = {
       sent: 0,
       enqueued: 0,
@@ -43,6 +43,7 @@ export class InactivityWork {
         ).rows,
     );
     for (const row of candidates) {
+      if (signal?.aborted) break;
       const nonce = randomUUID();
       const to = await this.runner.run(maintenanceContext(), async (tx) => {
         await retentionGate(tx);
@@ -107,6 +108,7 @@ export class InactivityWork {
     );
     for (const row of due)
       try {
+        if (signal?.aborted) break;
         const enqueued = await this.runner.run(
           maintenanceContext(),
           async (tx) => {
@@ -133,7 +135,7 @@ export class InactivityWork {
       Number(
         (
           await tx.query(
-            `SELECT count(*) FROM control_sql.avisos_inactividad a JOIN criterika.cuentas c ON c.id=a.cuenta_id WHERE ${OLD} AND a.actividad_referencia=c.ultimo_uso_personal_en AND (a.aceptado_smtp_en IS NULL OR a.vence_en<=$1)`,
+            `SELECT count(*) FROM criterika.cuentas c LEFT JOIN control_sql.avisos_inactividad a ON c.id=a.cuenta_id AND a.actividad_referencia=c.ultimo_uso_personal_en WHERE ${OLD} AND (a.id IS NULL OR a.aceptado_smtp_en IS NULL OR a.vence_en<=$1)`,
             [clock()],
           )
         ).rows[0].count,
