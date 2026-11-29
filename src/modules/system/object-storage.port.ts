@@ -1,8 +1,4 @@
-/**
- * Contract the file-deletion process needs from private object storage. The
- * concrete storage is not chosen yet; nothing in the application wires an
- * implementation, so file deletion cannot run by accident.
- */
+/** Private object deletion, including historical versions and delete markers. */
 export interface ObjectStorage {
   /**
    * Deletes the binary behind an opaque object key. It must be idempotent:
