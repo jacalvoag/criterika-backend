@@ -53,7 +53,7 @@ class DatabaseTests(unittest.TestCase):
    c.execute((ROOT/'fixtures/00_datos_prueba.sql').read_text())
 
  def test_01_tablas(self):
-  with sandbox() as c:self.assertEqual(c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='criterika'").fetchone()[0],53)
+  with sandbox() as c:self.assertEqual(c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='criterika'").fetchone()[0],54)
  def test_02_relaciones(self):
   with sandbox() as c:self.assertEqual(c.execute("SELECT count(*) FROM pg_constraint c JOIN pg_namespace n ON c.connamespace=n.oid WHERE n.nspname='criterika' AND contype='f'").fetchone()[0],88)
  def test_03_datos_tecnicos(self):
@@ -61,7 +61,7 @@ class DatabaseTests(unittest.TestCase):
  def test_04_reaplicar(self):
   result=subprocess.run([sys.executable,ROOT/'aplicar.py'],text=True,capture_output=True)
   self.assertEqual(result.returncode,0,result.stderr)
-  with sandbox() as c:self.assertEqual(c.execute('SELECT count(*) FROM control_sql.migraciones').fetchone()[0],3)
+  with sandbox() as c:self.assertEqual(c.execute('SELECT count(*) FROM control_sql.migraciones').fetchone()[0],4)
  def test_05_integridad_archivos(self):
   with tempfile.TemporaryDirectory() as temp:
    dest=Path(temp)/'paquete';shutil.copytree(ROOT,dest,ignore=shutil.ignore_patterns('resultados.json','informe_pruebas.md'))
@@ -242,8 +242,8 @@ class DatabaseTests(unittest.TestCase):
   if upto is None:return
   py=dest/'aplicar.py';text=py.read_text()
   script=dest/'aplicar.sql';sql_text=script.read_text()
-  cuts={'0002':",'0002':'migrations/0002_auditoria_rectificacion_perfil'",'0003':",'0003':'migrations/0003_propietario_auditoria_perfil'"}
-  for version in ('0003','0002'):
+  cuts={'0002':",'0002':'migrations/0002_auditoria_rectificacion_perfil'",'0003':",'0003':'migrations/0003_propietario_auditoria_perfil'",'0004':",'0004':'migrations/0004_marcas_idempotencia_vencida'"}
+  for version in ('0004','0003','0002'):
    if version>upto:
     text=text.replace(cuts[version],'')
     head=sql_text.split(f"SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='{version}')")[0]
@@ -278,19 +278,19 @@ class DatabaseTests(unittest.TestCase):
    self.assertNotIn('JUGADOR',self.actor_types(dbname))
    new=Path(temp)/'actual';self.package(new)
    upgrade=self.install(new,dbname);self.assertEqual(upgrade.returncode,0,upgrade.stderr)
-   self.assertEqual(self.versions(dbname),['0001','0002','0003'])
+   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004'])
    self.assertIn('JUGADOR',self.actor_types(dbname))
    again=self.install(new,dbname);self.assertEqual(again.returncode,0,again.stderr)
-   self.assertIn('Migracion 0002 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname),['0001','0002','0003'])
+   self.assertIn('Migracion 0002 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname),['0001','0002','0003','0004'])
    with connect(dbname=dbname) as c:
-    self.assertEqual(c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='criterika'").fetchone()[0],53)
+    self.assertEqual(c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='criterika'").fetchone()[0],54)
     self.assertEqual(c.execute("SELECT count(*) FROM pg_trigger WHERE tgname='z_auditoria_rectificacion'").fetchone()[0],1)
 
  def test_36_instalacion_nueva_registra_todas_las_versiones(self):
   with self.temporary_database() as dbname, tempfile.TemporaryDirectory() as temp:
    dest=Path(temp)/'paquete';self.package(dest)
    result=self.install(dest,dbname);self.assertEqual(result.returncode,0,result.stderr)
-   self.assertEqual(self.versions(dbname),['0001','0002','0003'])
+   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004'])
 
  def test_37_0002_alterada_se_rechaza_antes_y_despues_de_aplicarse(self):
   with tempfile.TemporaryDirectory() as temp:
@@ -352,7 +352,7 @@ class DatabaseTests(unittest.TestCase):
    self.check_function(dbname)
    with connect(dbname=dbname) as c:
     self.assertEqual(c.execute("SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE proname='auditar_cambio'").fetchone()[0],'criterika_owner')
-    self.assertEqual(c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='criterika'").fetchone()[0],53)
+    self.assertEqual(c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='criterika'").fetchone()[0],54)
 
  def test_41_actualizacion_desde_0002_corrige_el_propietario_sin_perder_eventos(self):
   with self.temporary_database() as dbname, tempfile.TemporaryDirectory() as temp:
@@ -367,14 +367,14 @@ class DatabaseTests(unittest.TestCase):
     c.execute("INSERT INTO criterika.eventos_auditoria(id,actor_tipo,accion,recurso_tipo,recurso_id,cambios_permitidos,request_id,resultado,expira_en) VALUES(%s,'SISTEMA','UPDATE','cuentas',%s,'[]',gen_random_uuid(),'CONFIRMADO',now()+interval '1 day')",(event,uid(901)))
    new=Path(temp)/'actual';self.package(new)
    upgrade=self.install(new,dbname);self.assertEqual(upgrade.returncode,0,upgrade.stderr)
-   self.assertEqual(self.versions(dbname),['0001','0002','0003'])
+   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004'])
    self.check_function(dbname)
    with connect(dbname=dbname) as c:
     self.assertEqual(c.execute('SELECT count(*) FROM criterika.eventos_auditoria WHERE id=%s',(event,)).fetchone()[0],1)
     self.assertEqual(c.execute('SELECT count(*) FROM criterika.cuentas').fetchone()[0],0)
     self.assertEqual(c.execute("SELECT count(*) FROM pg_trigger WHERE tgname='z_auditoria_rectificacion'").fetchone()[0],1)
    again=self.install(new,dbname);self.assertEqual(again.returncode,0,again.stderr)
-   self.assertIn('Migracion 0003 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname),['0001','0002','0003'])
+   self.assertIn('Migracion 0003 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname),['0001','0002','0003','0004'])
    self.check_function(dbname)
 
  def test_42_0003_alterada_se_rechaza_y_un_fallo_la_revierte(self):
@@ -394,6 +394,19 @@ class DatabaseTests(unittest.TestCase):
    self.assertNotEqual(self.install(bad,dbname).returncode,0)
    self.assertEqual(self.versions(dbname),['0001','0002'])
    self.assertNotEqual(self.function_state(dbname)[0],'criterika_owner')
+
+ def test_43_marcas_de_idempotencia_vencida_sin_referencias_y_con_plazo_maximo(self):
+  insert="INSERT INTO criterika.marcas_idempotencia_vencida(marca_hash,huella_solicitud,sujeto_hash,creada_en,conservar_hasta) VALUES (sha256('a'::bytea),sha256('b'::bytea),NULL,now(),now()+%s::interval)"
+  with sandbox() as c:
+   self.assertEqual(c.execute("SELECT count(*) FROM pg_constraint WHERE conrelid='criterika.marcas_idempotencia_vencida'::regclass AND contype='f'").fetchone()[0],0)
+   c.execute(insert,('30 days',))
+   self.assertEqual(c.execute('SELECT count(*) FROM criterika.marcas_idempotencia_vencida').fetchone()[0],1)
+  for bad in ('31 days','0 seconds'):
+   with self.assertRaises(psycopg.errors.CheckViolation):
+    with sandbox() as c:c.execute(insert,(bad,))
+  with sandbox() as c:
+   self.assertFalse(c.execute("SELECT has_table_privilege('public','criterika.marcas_idempotencia_vencida','SELECT')").fetchone()[0])
+   self.assertTrue(c.execute("SELECT has_table_privilege('criterika_maintenance','criterika.marcas_idempotencia_vencida','DELETE')").fetchone()[0])
 
 if __name__=='__main__':
  suite=unittest.defaultTestLoader.loadTestsFromTestCase(DatabaseTests)
