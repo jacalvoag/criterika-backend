@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "migrations/0004_marcas_idempotencia_vencida/00_marcas_idempotencia_vencida.sql",
-      "sha256": "8bd5101abe9c2f342edfeb9dd1f4b33ee91099d28cfebd27962962f94b86de2a"
+      "sha256": "de2346b98e30865355c4020ecaf7fc70a38cd60c9b71accb1d09611dd72f5429"
     }
   ],
-  "checksum": "b175a417cb152905b703e397ce8687f6bf2b607ddbd9f013ce0b24ff24b9ace2"
+  "checksum": "0a49f7e58239b56e532a3e38acc38e1bde08fcd9d56a5aff755dc868015d84fd"
 }

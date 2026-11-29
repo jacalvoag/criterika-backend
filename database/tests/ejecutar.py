@@ -396,15 +396,18 @@ class DatabaseTests(unittest.TestCase):
    self.assertNotEqual(self.function_state(dbname)[0],'criterika_owner')
 
  def test_43_marcas_de_idempotencia_vencida_sin_referencias_y_con_plazo_maximo(self):
-  insert="INSERT INTO criterika.marcas_idempotencia_vencida(marca_hash,huella_solicitud,sujeto_hash,creada_en,conservar_hasta) VALUES (sha256('a'::bytea),sha256('b'::bytea),NULL,now(),now()+%s::interval)"
+  insert="INSERT INTO criterika.marcas_idempotencia_vencida(marca_hash,huella_solicitud,sujeto_hash,publica,creada_en,conservar_hasta) VALUES (sha256('a'::bytea),sha256('b'::bytea),NULL,%s,now(),%s)"
+  late=__import__('datetime').datetime.now(__import__('datetime').timezone.utc)
   with sandbox() as c:
    self.assertEqual(c.execute("SELECT count(*) FROM pg_constraint WHERE conrelid='criterika.marcas_idempotencia_vencida'::regclass AND contype='f'").fetchone()[0],0)
-   c.execute(insert,('30 days',))
+   c.execute(insert,(False,late+__import__('datetime').timedelta(days=30)))
    self.assertEqual(c.execute('SELECT count(*) FROM criterika.marcas_idempotencia_vencida').fetchone()[0],1)
-  for bad in ('31 days','0 seconds'):
+  for publica,until in ((False,late+__import__('datetime').timedelta(days=31)),(False,late),(False,None),(True,late+__import__('datetime').timedelta(days=1))):
    with self.assertRaises(psycopg.errors.CheckViolation):
-    with sandbox() as c:c.execute(insert,(bad,))
+    with sandbox() as c:c.execute(insert,(publica,until))
   with sandbox() as c:
+   c.execute(insert,(True,None))
+   self.assertEqual(c.execute("SELECT count(*) FROM criterika.marcas_idempotencia_vencida WHERE publica AND conservar_hasta IS NULL").fetchone()[0],1)
    self.assertFalse(c.execute("SELECT has_table_privilege('public','criterika.marcas_idempotencia_vencida','SELECT')").fetchone()[0])
    self.assertTrue(c.execute("SELECT has_table_privilege('criterika_maintenance','criterika.marcas_idempotencia_vencida','DELETE')").fetchone()[0])
 
