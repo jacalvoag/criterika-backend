@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Criterika data backups every hour
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=5min
+Unit=criterika-backup-retention.service
+
+[Install]
+WantedBy=timers.target

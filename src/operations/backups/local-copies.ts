@@ -1,3 +1,4 @@
+import { COPY_REMOVAL_AGE_MS } from './backup-retention-policy.js';
 import { createReadStream } from 'node:fs';
 import {
   createHmac,
@@ -115,7 +116,7 @@ export class LocalCopies {
         )
           throw new PrivacyOperationError('BACKUP_COPY_CHANGED');
         const time = new Date(record.createdAt);
-        if (+time + 30 * 86400000 <= +at) {
+        if (+time + COPY_REMOVAL_AGE_MS <= +at) {
           if (apply) {
             await unlink(binary);
             await unlink(path);

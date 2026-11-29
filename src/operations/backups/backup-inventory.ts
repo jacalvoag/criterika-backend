@@ -1,3 +1,7 @@
+import {
+  COPY_REMOVAL_AGE_MS,
+  MAX_COPY_AGE_MS,
+} from './backup-retention-policy.js';
 import type { AwsJsonClient } from '../../infrastructure/storage/aws-cli.js';
 import { S3ObjectStorage } from '../../infrastructure/storage/s3-object-storage.js';
 import { PrivacyOperationError } from '../privacy/admin-authorization.js';
@@ -163,12 +167,12 @@ export class BackupInventory {
         note(origin);
         continue;
       }
-      if (+time + 30 * 86400000 <= +at && s.SnapshotType === 'manual') {
+      if (+time + COPY_REMOVAL_AGE_MS <= +at && s.SnapshotType === 'manual') {
         if (apply && s.Status === 'available') {
           deleteSnapshots.push(s.DBSnapshotIdentifier);
         }
         report.pending++; // deletion is asynchronous; only a subsequent inventory confirms absence
-      } else if (+time + 30 * 86400000 <= +at)
+      } else if (+time + MAX_COPY_AGE_MS <= +at)
         report.failures.push('EXPIRED_AUTOMATIC_BACKUP');
       note(origin);
     }
@@ -212,7 +216,7 @@ export class BackupInventory {
       const time = new Date(task.SnapshotTime ?? '');
       if (!Number.isFinite(+time))
         throw new PrivacyOperationError('BACKUP_TIME_INVALID');
-      if (+time + 30 * 86400000 > +at) continue;
+      if (+time + COPY_REMOVAL_AGE_MS > +at) continue;
       if (
         task.Status !== 'COMPLETE' &&
         task.Status !== 'CANCELED' &&
