@@ -139,6 +139,11 @@ export class LifeShopController {
     return this.send(request, response, 200, result.receipt);
   }
 
+  /**
+   * end(), not json(): Express would add an ETag and turn a GET with a
+   * matching If-None-Match into a 304 without body. The shop views and
+   * receipts are no-store and the contract defines no conditional caching.
+   */
   private send(
     request: CorrelatedRequest,
     response: Response,
@@ -147,7 +152,10 @@ export class LifeShopController {
   ) {
     response.setHeader('X-Request-Id', requestIdOf(request));
     response.setHeader('Cache-Control', 'no-store');
-    return response.status(status).json(body);
+    return response
+      .status(status)
+      .type('application/json')
+      .end(JSON.stringify(body));
   }
 
   private reject(

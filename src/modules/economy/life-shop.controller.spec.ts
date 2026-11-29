@@ -94,6 +94,23 @@ describe('LifeShopController', () => {
     expect(service.packages).toHaveBeenCalledWith(player);
   });
 
+  it('GET /shop/life-packages con If-None-Match: * responde 200 con la vista completa y sin ETag', async () => {
+    const view = { paquetes: [], economia: { gemas: 1 } };
+    service.packages.mockResolvedValue({ kind: 'packages', view });
+
+    const result = await request(app.getHttpServer())
+      .get('/api/v1/shop/life-packages')
+      .set('Authorization', 'Bearer valido')
+      .set('If-None-Match', '*')
+      .expect(200);
+
+    expect(result.headers['content-type']).toMatch(/^application\/json/);
+    expect(result.body).toEqual(view);
+    expect(result.headers['cache-control']).toBe('no-store');
+    expect(result.headers['x-request-id']).toMatch(UUID);
+    expect(result.headers.etag).toBeUndefined();
+  });
+
   it('GET /shop/life-packages rechaza parámetros no declarados', async () => {
     const result = await request(app.getHttpServer())
       .get('/api/v1/shop/life-packages?x=1')
@@ -204,6 +221,22 @@ describe('LifeShopController', () => {
     expect(result.body).toEqual(receipt);
     expect(result.headers['cache-control']).toBe('no-store');
     expect(service.receipt).toHaveBeenCalledWith(player, purchaseId);
+  });
+
+  it('GET /me/life-purchases/{id} con If-None-Match: * responde 200 con el recibo y sin ETag', async () => {
+    service.receipt.mockResolvedValue({ kind: 'receipt', receipt });
+
+    const result = await request(app.getHttpServer())
+      .get(`/api/v1/me/life-purchases/${purchaseId}`)
+      .set('Authorization', 'Bearer valido')
+      .set('If-None-Match', '*')
+      .expect(200);
+
+    expect(result.headers['content-type']).toMatch(/^application\/json/);
+    expect(result.body).toEqual(receipt);
+    expect(result.headers['cache-control']).toBe('no-store');
+    expect(result.headers['x-request-id']).toMatch(UUID);
+    expect(result.headers.etag).toBeUndefined();
   });
 
   it('un recibo ajeno o inexistente responde 404 RESOURCE_NOT_FOUND', async () => {

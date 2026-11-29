@@ -138,10 +138,18 @@ describe.skipIf(!integrationEnabled)(
       return rows[0];
     }
 
-    const packages = (token: string) =>
-      request(app.getHttpServer())
+    /**
+     * Each GET route has its own one-minute counter of 60 per address. The
+     * suite counts them so the limit cases can check they still have room.
+     */
+    let packageGets = 0;
+    let receiptGets = 0;
+    const packages = (token: string) => {
+      packageGets++;
+      return request(app.getHttpServer())
         .get('/api/v1/shop/life-packages')
         .set('Authorization', `Bearer ${token}`);
+    };
     /**
      * Every POST of the suite shares the address and the one-minute counter of
      * the purchase limit, so the 429 case knows how many came before it.
@@ -156,10 +164,12 @@ describe.skipIf(!integrationEnabled)(
         body as object,
       );
     };
-    const receipt = (token: string, id: string) =>
-      request(app.getHttpServer())
+    const receipt = (token: string, id: string) => {
+      receiptGets++;
+      return request(app.getHttpServer())
         .get(`/api/v1/me/life-purchases/${id}`)
         .set('Authorization', `Bearer ${token}`);
+    };
 
     beforeAll(async () => {
       if (
@@ -278,6 +288,22 @@ describe.skipIf(!integrationEnabled)(
       });
     });
 
+    it('GET /shop/life-packages con If-None-Match: * responde 200 con la vista completa', async () => {
+      await prepare(PLAYER, { gems: 450, lives: 1 });
+      const plain = await packages(tokens.player).expect(200);
+
+      const r = await packages(tokens.player)
+        .set('If-None-Match', '*')
+        .expect(200);
+
+      expect(r.headers['content-type']).toMatch(/^application\/json/);
+      expect(r.headers['cache-control']).toBe('no-store');
+      expect(r.headers['x-request-id']).toMatch(UUID);
+      expect(r.headers.etag).toBeUndefined();
+      expect(r.body.paquetes).toEqual(plain.body.paquetes);
+      expect(r.body.economia).toMatchObject({ gemas: 450 });
+    });
+
     it('compra, cobra una vez y deja un recibo histórico del titular', async () => {
       await prepare(PLAYER, { gems: 450, lives: 1 });
       const before = await effects(PLAYER);
@@ -319,6 +345,16 @@ describe.skipIf(!integrationEnabled)(
       const stored = await receipt(tokens.player, r.body.id).expect(200);
       expect(stored.headers['cache-control']).toBe('no-store');
       expect(stored.body).toEqual(r.body);
+
+      // A conditional request still gets the whole confirmed receipt.
+      const conditional = await receipt(tokens.player, r.body.id)
+        .set('If-None-Match', '*')
+        .expect(200);
+      expect(conditional.headers['content-type']).toMatch(/^application\/json/);
+      expect(conditional.headers['cache-control']).toBe('no-store');
+      expect(conditional.headers['x-request-id']).toMatch(UUID);
+      expect(conditional.headers.etag).toBeUndefined();
+      expect(conditional.body).toEqual(r.body);
 
       // Replay with the same key: the same answer and no new charge.
       const replay = await buy(tokens.player, key, {
@@ -580,12 +616,16 @@ describe.skipIf(!integrationEnabled)(
       expect(posts).toBe(21);
       expect(Number(limited.headers['retry-after'])).toBeGreaterThanOrEqual(1);
       expect(limited.body).toMatchObject({ code: 'RATE_LIMITED' });
-      // GET routes keep their own counters.
+      // GET routes keep their own counters, still below their 60.
+      expect(packageGets).toBeLessThan(60);
+      expect(receiptGets).toBeLessThan(60);
       await packages('no-es-un-token').expect(401);
       await receipt('no-es-un-token', randomUUID()).expect(401);
     });
 
     it('el límite por dirección responde 429 antes de verificar el token', async () => {
+      // The earlier GETs used part of the 60, so 70 more always reach the 61st.
+      expect(packageGets).toBeLessThan(60);
       let limited: request.Response | undefined;
       for (let n = 0; n < 70 && !limited; n++) {
         const r = await packages('no-es-un-token');
