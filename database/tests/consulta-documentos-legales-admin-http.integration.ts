@@ -349,7 +349,9 @@ describe('consulta administrativa de documentos legales con PostgreSQL', () => {
   });
 
   describe('esperas reales por el bloqueo de la cuenta', () => {
-    async function holdAccountLock<T>(
+    async function holdLock<T>(
+      lockSql: string,
+      lockParams: unknown[],
       during: (
         blocker: PoolClient,
         pending: () => Promise<unknown>,
@@ -362,15 +364,15 @@ describe('consulta administrativa de documentos legales con PostgreSQL', () => {
         await blocker.query(
           "SELECT criterika.establecer_contexto('SISTEMA',NULL,gen_random_uuid(),NULL)",
         );
-        await blocker.query(
-          'SELECT id FROM criterika.cuentas WHERE id=$1 FOR NO KEY UPDATE',
-          [ADMIN_ID],
-        );
+        await blocker.query(lockSql, lockParams);
+        const pid = (await blocker.query('SELECT pg_backend_pid() AS pid'))
+          .rows[0].pid as number;
         const promise = start();
         const deadline = Date.now() + 5000;
         for (;;) {
           const { rows } = await h.operator.query(
-            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type='Lock' AND datname=current_database()",
+            'SELECT count(*)::int AS n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))',
+            [pid],
           );
           if (rows[0].n > 0) break;
           if (Date.now() > deadline) throw new Error('sin espera de bloqueo');
@@ -382,6 +384,89 @@ describe('consulta administrativa de documentos legales con PostgreSQL', () => {
         blocker.release();
       }
     }
+    const holdAccountLock = <T>(
+      during: (
+        blocker: PoolClient,
+        pending: () => Promise<unknown>,
+      ) => Promise<T>,
+      start: () => Promise<unknown>,
+    ) =>
+      holdLock(
+        'SELECT id FROM criterika.cuentas WHERE id=$1 FOR NO KEY UPDATE',
+        [ADMIN_ID],
+        during,
+        start,
+      );
+    const holdSessionLock = <T>(
+      sessionId: string,
+      during: (
+        blocker: PoolClient,
+        pending: () => Promise<unknown>,
+      ) => Promise<T>,
+      start: () => Promise<unknown>,
+    ) =>
+      holdLock(
+        'SELECT id FROM criterika.sesiones WHERE id=$1 FOR UPDATE',
+        [sessionId],
+        during,
+        start,
+      );
+
+    it.each([
+      ['listado', 'list'],
+      ['detalle', 'get'],
+    ] as const)(
+      'vencimiento durante la espera de la sesión: %s no devuelve documentos ni deja efectos',
+      async (_n, kind) => {
+        const { admin: a, issued } = await admin();
+        let current = new Date();
+        const reads: string[] = [];
+        const s = build({ reads, clock: () => current });
+        const before = await snapshot();
+        await holdSessionLock(
+          issued.sessionId,
+          async (blocker, pending) => {
+            current = new Date(issued.sessionExpiresAt.getTime() + 1000);
+            await blocker.query('COMMIT');
+            expect(await pending()).toEqual(
+              rejected('AUTHENTICATION_REQUIRED'),
+            );
+          },
+          () =>
+            kind === 'list'
+              ? s.list(a, {}, randomUUID())
+              : s.get(a, doc(1), randomUUID()),
+        );
+        expect(reads).toEqual([]);
+        expect(await snapshot()).toEqual(before);
+      },
+    );
+
+    it.each([
+      ['listado', 'list'],
+      ['detalle', 'get'],
+    ] as const)(
+      'control positivo: misma espera de sesión con reloj vigente y sin cambios permite %s',
+      async (_n, kind) => {
+        const { admin: a, issued } = await admin();
+        const reads: string[] = [];
+        const s = build({ reads });
+        await holdSessionLock(
+          issued.sessionId,
+          async (blocker, pending) => {
+            await blocker.query('COMMIT');
+            expect((await pending()) as { kind: string }).toMatchObject({
+              kind: kind === 'list' ? 'page' : 'document',
+            });
+          },
+          () =>
+            kind === 'list'
+              ? s.list(a, {}, randomUUID())
+              : s.get(a, doc(1), randomUUID()),
+        );
+        expect(reads).toEqual([kind]);
+      },
+    );
 
     it.each([
       ['listado', 'list'],

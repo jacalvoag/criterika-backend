@@ -102,7 +102,8 @@ export class AdminLegalQueryService {
 
   /**
    * Account lock and fresh-instant session check (existing utility), then the
-   * session row lock (account -> session, the established order). A snapshot
+   * session row lock (account -> session, the established order) and a final
+   * session check with a new instant, since that lock may wait too. A snapshot
    * does not see what committed while the account lock was awaited; locking
    * the session row turns such a change into a serialization failure that is
    * retried, instead of answering from a stale read.
@@ -114,9 +115,19 @@ export class AdminLegalQueryService {
       this.d.sessions,
       this.d.clock,
     );
-    if (active)
-      await this.d.sessions.lockForRead(tx, admin.accountId, admin.sessionId);
-    return active;
+    if (!active) return false;
+    await this.d.sessions.lockForRead(tx, admin.accountId, admin.sessionId);
+    // The session lock can also wait: the definitive check reads the clock
+    // again once both locks are held.
+    return (
+      (await this.d.sessions.findActive(
+        tx,
+        admin.accountId,
+        admin.sessionId,
+        'ADMINISTRADOR',
+        (this.d.clock ?? (() => new Date()))(),
+      )) !== null
+    );
   }
 
   async list(

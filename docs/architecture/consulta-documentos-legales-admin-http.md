@@ -14,7 +14,13 @@ Requiere sesión de administrador y `ADMIN_MANAGE`. Una sesión de jugador, una 
 
 ## Aislamiento
 
-Cada solicitud usa una transacción `REPEATABLE READ` de lectura y escritura (`runSnapshot`), no de solo lectura, para poder tomar `FOR SHARE`. El ancla del cursor y la página se leen en la misma instantánea. Dentro de la transacción se revalida cuenta, permiso y sesión con reloj nuevo, después de cualquier espera de bloqueo. Como la instantánea se fija en la primera sentencia, se toma además la fila de sesión con `FOR SHARE`; si una revocación se confirmó durante la espera, PostgreSQL responde 40001 y el servicio reintenta una vez en una instantánea nueva. Las lecturas no escriben ni generan eventos de auditoría.
+Cada solicitud usa una transacción `REPEATABLE READ` de lectura y escritura (`runSnapshot`), no de solo lectura, para poder tomar `FOR SHARE`. El ancla del cursor y la página se leen en la misma instantánea. El orden de autorización es:
+
+1. Bloqueo `FOR SHARE` de la cuenta y comprobación de sesión con un instante nuevo.
+2. Bloqueo `FOR SHARE` de la fila de sesión (cuenta, luego sesión). Este bloqueo también puede esperar.
+3. Comprobación definitiva de la sesión con un instante leído de nuevo una vez que se tienen ambos bloqueos. Solo entonces se accede al repositorio legal.
+
+Como la instantánea se fija en la primera sentencia, un cambio confirmado durante una espera no sería visible; el bloqueo de la sesión lo convierte en 40001 y el servicio reintenta una vez en una instantánea nueva. Una sesión que vence durante cualquiera de las dos esperas, sin ser modificada, se rechaza por la comprobación definitiva. Las lecturas no escriben ni generan eventos de auditoría.
 
 ## Cursor
 
@@ -28,7 +34,7 @@ Formato `<payload>.<firma>` en base64url, máximo 512 caracteres. Firma HMAC-SHA
 
 - Unitarias: cursor, consulta, proyección, servicio, runner.
 - HTTP con mocks: `test/admin-legal-documents.e2e-spec.ts`.
-- Persistencia: `database/tests/consulta-documentos-legales-admin-http.integration.ts` (mezcla, finalidades, orden, paginación, ancla inexistente, cursores firmados con campos extra, de otra cuenta y de otro dominio, instantánea con gancho determinista, esperas reales de bloqueo con reloj inyectado, revocación durante la espera, sin escrituras).
+- Persistencia: `database/tests/consulta-documentos-legales-admin-http.integration.ts` (mezcla, finalidades, orden, paginación, ancla inexistente, cursores firmados con campos extra, de otra cuenta y de otro dominio, instantánea con gancho determinista, esperas reales de bloqueo de cuenta y de sesión con reloj inyectado y observación por `pg_blocking_pids`, control positivo, revocación durante la espera, sin escrituras).
 - Aplicación real con PostgreSQL: `test/admin-legal-documents-postgres.e2e-spec.ts` (variable `ADMIN_LEGAL_DOCUMENTS_HTTP_TEST=1`) y composición en `test/app.e2e-spec.ts`.
 - Comprobaciones de mutación ejecutadas y restauradas: reloj previo a la espera, sin bloqueo de sesión, `READ COMMITTED`, campos extra en el cursor, reserialización con `json()`.
 

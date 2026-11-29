@@ -98,6 +98,8 @@ describe('AdminLegalQueryService', () => {
       'clock',
       'session',
       'session-lock',
+      'clock',
+      'session',
       'list',
     ]);
     expect(t.contexts).toEqual([
@@ -127,6 +129,32 @@ describe('AdminLegalQueryService', () => {
       expect(t.get).not.toHaveBeenCalled();
       expect(t.lockForRead).not.toHaveBeenCalled();
     }
+  });
+
+  it('vencimiento durante el bloqueo de sesión: la comprobación definitiva rechaza sin leer', async () => {
+    const t = setup();
+    t.findActive.mockImplementationOnce(async () => {
+      t.calls.push('session');
+      return {} as never;
+    });
+    t.findActive.mockImplementationOnce(async () => {
+      t.calls.push('session');
+      return null;
+    });
+    expect(await t.service.list(admin, {}, 'r')).toEqual({
+      kind: 'rejected',
+      code: 'AUTHENTICATION_REQUIRED',
+    });
+    expect(t.calls).toEqual([
+      'begin',
+      'lock',
+      'clock',
+      'session',
+      'session-lock',
+      'clock',
+      'session',
+    ]);
+    expect(t.list).not.toHaveBeenCalled();
   });
 
   it('límite fuera de regla: 422 sin abrir transacción', async () => {
