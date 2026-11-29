@@ -106,4 +106,61 @@ SELECT checksum = :'huella_0006' AS coincide FROM control_sql.migraciones WHERE 
 DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
 \endif
 \endif
+SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='0007') AS pendiente \gset
+\if :pendiente
+BEGIN;
+\ir migrations/0007_ejecucion_privacidad/00_trabajos.sql
+INSERT INTO control_sql.migraciones(version,descripcion,checksum) VALUES ('0007','Ejecución reanudable de privacidad', :'huella_0007');
+COMMIT;
+\else
+SELECT checksum = :'huella_0007' AS coincide FROM control_sql.migraciones WHERE version='0007' \gset
+\if :coincide
+\echo Migracion 0007 ya aplicada; sin cambios.
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
+\endif
+\endif
+SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='0008') AS pendiente \gset
+\if :pendiente
+BEGIN;
+\ir migrations/0008_inactividad/00_actividad.sql
+INSERT INTO control_sql.migraciones(version,descripcion,checksum) VALUES ('0008','Avisos y actividad personal de inactividad', :'huella_0008');
+COMMIT;
+\else
+SELECT checksum = :'huella_0008' AS coincide FROM control_sql.migraciones WHERE version='0008' \gset
+\if :coincide
+\echo Migracion 0008 ya aplicada; sin cambios.
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
+\endif
+\endif
+SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='0009') AS pendiente \gset
+\if :pendiente
+BEGIN;
+\ir migrations/0009_restauracion_privacidad/00_puerta.sql
+INSERT INTO control_sql.migraciones(version,descripcion,checksum) VALUES ('0009','Puerta de restauración con exclusiones externas', :'huella_0009');
+COMMIT;
+\else
+SELECT checksum = :'huella_0009' AS coincide FROM control_sql.migraciones WHERE version='0009' \gset
+\if :coincide
+\echo Migracion 0009 ya aplicada; sin cambios.
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
+\endif
+\endif
+SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='0010') AS pendiente \gset
+\if :pendiente
+BEGIN;
+\ir migrations/0010_retencion_indices_auditoria/00_auditoria.sql
+\ir migrations/0010_retencion_indices_auditoria/10_indices.sql
+INSERT INTO control_sql.migraciones(version,descripcion,checksum) VALUES ('0010','Retención indexada y auditoría mínima del perfil', :'huella_0010');
+COMMIT;
+\else
+SELECT checksum = :'huella_0010' AS coincide FROM control_sql.migraciones WHERE version='0010' \gset
+\if :coincide
+\echo Migracion 0010 ya aplicada; sin cambios.
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
+\endif
+\endif
 SELECT pg_advisory_unlock(763151,1000);

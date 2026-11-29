@@ -31,7 +31,9 @@
     "registration:check": "npm run build && node dist/check-registration.js",
     "registration:worker": "node dist/run-registration-worker.js",
     "registration:worker:dev": "npm run build && npm run registration:worker",
-    "maintenance:purge": "node dist/run-purge-worker.js"
+    "maintenance:purge": "node dist/run-purge-worker.js",
+    "privacy:operate": "node dist/run-privacy.js",
+    "privacy:backups": "node dist/run-backups.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

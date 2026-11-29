@@ -1,3 +1,4 @@
+import { mailSettings } from './mail-settings.js';
 import { readFileSync } from 'node:fs';
 
 /** Validated only when registration dependencies are activated. Never echoes values. */
@@ -35,24 +36,7 @@ export function registrationSettings(env: Record<string, unknown>) {
   } catch {
     throw new Error('Configuración inválida: JWT_PRIVATE_KEY_FILE.');
   }
-  const smtp = required('SMTP_URL');
-  let u: URL;
-  try {
-    u = new URL(smtp);
-  } catch {
-    throw new Error('Configuración inválida: SMTP_URL.');
-  }
-  if (
-    !['smtp:', 'smtps:'].includes(u.protocol) ||
-    u.search ||
-    u.hash ||
-    u.hostname === '' ||
-    u.pathname !== ''
-  )
-    throw new Error('Configuración inválida: SMTP_URL.');
-  const from = required('MAIL_FROM');
-  if (!/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+$/.test(from))
-    throw new Error('Configuración inválida: MAIL_FROM.');
+  const mail = mailSettings(env);
   if (
     (optionalText('JWT_ADMIN_AUDIENCE') || 'criterika-admin') ===
     required('JWT_AUDIENCE')
@@ -85,8 +69,7 @@ export function registrationSettings(env: Record<string, unknown>) {
     jwtAdminAudience: optionalText('JWT_ADMIN_AUDIENCE') || 'criterika-admin',
     jwtKeyId: required('JWT_KEY_ID'),
     adminPanelOrigins: adminPanelOrigins(optionalText('ADMIN_PANEL_ORIGINS')),
-    smtpUrl: smtp,
-    mailFrom: from,
+    ...mail,
     privacy: {
       responsibleName: optionalText('PRIVACY_RESPONSIBLE_NAME'),
       contactEmail: optionalText('PRIVACY_CONTACT_EMAIL'),

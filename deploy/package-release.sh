@@ -22,6 +22,8 @@ for entry in \
   main.js \
   run-registration-worker.js \
   run-purge-worker.js \
+  run-privacy.js \
+  run-backups.js \
   check-database.js \
   check-registration.js \
   check-legal-package.js
@@ -37,11 +39,13 @@ trap 'rm -rf "$stage"' EXIT
 
 cp -R dist "$stage/dist"
 cp package.json package-lock.json "$stage/"
-mkdir -p "$stage/deploy/systemd"
+mkdir -p "$stage/deploy/systemd" "$stage/deploy/privacy"
 cp deploy/Caddyfile "$stage/deploy/"
 cp deploy/activate-release.sh "$stage/deploy/"
 cp deploy/deploy-release.sh "$stage/deploy/"
 cp deploy/prune-releases.py "$stage/deploy/"
+cp deploy/privacy/iam-policy.py deploy/privacy/run-operation.sh "$stage/deploy/privacy/"
+cp deploy/systemd/criterika-backup-retention.service deploy/systemd/criterika-backup-retention.timer "$stage/deploy/systemd/"
 
 for service in criterika-api criterika-registration-worker criterika-purge-worker
 do

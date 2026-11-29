@@ -1,0 +1,11 @@
+{
+  "version": "0009",
+  "description": "Puerta de restauración con exclusiones externas",
+  "files": [
+    {
+      "path": "migrations/0009_restauracion_privacidad/00_puerta.sql",
+      "sha256": "28ee9f7bb401a0a9909a25a0ab859e4192e0408b201caa0c31250e4b7ec3a811"
+    }
+  ],
+  "checksum": "771845f8e1f8f907677e19aebf00f2a833494be6b321a2bcbfb29bb40acd5a3e"
+}

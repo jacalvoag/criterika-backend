@@ -1,0 +1,21 @@
+[Unit]
+Description=Criterika owned data backup retention
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=criterika-maintenance
+Group=criterika-maintenance
+WorkingDirectory=/opt/criterika/current
+EnvironmentFile=/etc/criterika/maintenance.env
+ExecStart=/usr/local/bin/node /opt/criterika/current/dist/run-backups.js inventory --apply
+TimeoutStartSec=20min
+UMask=0077
+StateDirectory=criterika-privacy
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/criterika-privacy
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

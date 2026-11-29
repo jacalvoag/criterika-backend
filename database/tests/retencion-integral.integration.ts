@@ -1,3 +1,4 @@
+import { maintenanceFixturePool } from './helpers/maintenance-pool.js';
 import { randomUUID } from 'node:crypto';
 import { legalPublicationFixture } from './helpers/legal-publication.fixture.js';
 import { TransactionRunner } from '../../src/database/transaction-runner.js';
@@ -6,7 +7,7 @@ import { PostgresFileDeletionRepository } from '../../src/modules/system/reposit
 import { ConservationHolds } from '../../src/operations/privacy/conservation-holds.js';
 import type { VerifiedAdmin } from '../../src/modules/security/admin-session-verifier.js';
 const { operator, player, actor, terms, privacy } = legalPublicationFixture();
-const runner = new TransactionRunner(operator),
+const runner = new TransactionRunner(maintenanceFixturePool()),
   repository = new PostgresIntegralRetentionRepository(),
   files = new PostgresFileDeletionRepository();
 const holds = new ConservationHolds(runner);
@@ -201,4 +202,131 @@ it('un archivo reservado impide aplicar una conservación tardía y no permite n
       )
     ).rows[0],
   ).toEqual({ clave_objeto: null, sha256: null });
+});
+it('coordina candidatos reales de IP, auditoría, ARCO, expediente y adjunto antes de declarar OK', async () => {
+  const { IntegralRetentionService } =
+    await import('../../src/modules/system/integral-retention.service.js');
+  const { FileDeletionService } =
+    await import('../../src/modules/system/file-deletion.service.js');
+  const { PostgresTaskStatusRepository } =
+    await import('../../src/modules/system/repositories/task-status.repository.js');
+  await operator.query(
+    "INSERT INTO criterika.estados_tareas(nombre,estado) VALUES('DEPURACION','PENDIENTE')",
+  );
+  const ip = await acceptance(40),
+    caseId = randomUUID(),
+    closedId = randomUUID(),
+    challenge = randomUUID(),
+    fileId = randomUUID(),
+    eventId = randomUUID();
+  await operator.query(
+    `INSERT INTO criterika.solicitudes_privacidad(id,folio,titular_cuenta_id,nombre_solicitante,correo_notificaciones,tipo,alcance,descripcion,estado,recibida_en,limite_respuesta_en,expira_informacion_personal_en) VALUES($1,$1::uuid::text,$3,'Persona ficticia','ficticio@example.invalid','ACCESO','TODOS_MIS_DATOS','Petición ficticia para retención.','EN_REVISION',$4,$5,NULL),($2,$2::uuid::text,$3,'Persona ficticia','ficticio@example.invalid','ACCESO','TODOS_MIS_DATOS','Expediente ficticio ya cerrado.','COMPLETADA',$4,$5,$6)`,
+    [
+      caseId,
+      closedId,
+      player,
+      new Date(+now - 60 * day),
+      new Date(+now - 40 * day),
+      new Date(+now - day),
+    ],
+  );
+  await operator.query(
+    `INSERT INTO criterika.comunicaciones_privacidad(solicitud_id,autor_tipo,mensaje_privado) VALUES($1,'SISTEMA','Mensaje privado ficticio que debe desaparecer con el expediente.')`,
+    [closedId],
+  );
+  await operator.query(
+    `INSERT INTO criterika.desafios_verificacion(id,clase,finalidad,cuenta_id,solicitud_privacidad_id,correo_destino,verificador_hash,creado_en,expira_en) VALUES($1,'TOKEN_ENTRADA_ARCO','ENTRADA_ARCO',$2,$3,'ficticio@example.invalid',$4,$5,$6)`,
+    [
+      challenge,
+      player,
+      caseId,
+      Buffer.alloc(32, 6),
+      new Date(+now - 3 * 3600000),
+      new Date(+now - 2 * 3600000),
+    ],
+  );
+  await operator.query(
+    `INSERT INTO criterika.archivos(id,clave_objeto,uso,tipo_contenido,bytes,sha256,estado) VALUES($1,$2,'EVIDENCIA_PRIVACIDAD','application/pdf',10,$3,'ACTIVO')`,
+    [fileId, 'privacy/' + fileId, Buffer.alloc(32, 6)],
+  );
+  await operator.query(
+    'INSERT INTO criterika.adjuntos_privacidad(solicitud_id,archivo_id,expira_en) VALUES($1,$2,$3)',
+    [caseId, fileId, new Date(+now - 1)],
+  );
+  await operator.query(
+    `INSERT INTO criterika.eventos_auditoria(id,actor_tipo,accion,recurso_tipo,recurso_id,request_id,resultado,ocurrido_en,expira_en) VALUES($1,'SISTEMA','UPDATE','cuentas',$2,$3,'CONFIRMADO',$4,$5)`,
+    [
+      eventId,
+      player,
+      randomUUID(),
+      new Date(+now - 180 * day),
+      new Date(+now - day),
+    ],
+  );
+  const objects = new Set(['privacy/' + fileId]);
+  const storage = {
+    delete: vi.fn(async (key: string) =>
+      objects.delete(key) ? ('DELETED' as const) : ('ABSENT' as const),
+    ),
+  };
+  const core = {
+    cycle: async () => ({
+      registrations: 0,
+      challenges: 0,
+      sessions: 0,
+      responses: 0,
+      marks: 0,
+      sessionsBlocked: 0,
+      skipped: 0,
+      partial: false,
+      failures: [],
+    }),
+  };
+  const service = new IntegralRetentionService(
+    runner,
+    core as never,
+    repository,
+    new PostgresTaskStatusRepository(),
+    new FileDeletionService(runner, files, storage),
+    { cycle: async () => ({ pending: 0, failures: [] }) },
+  );
+  expect(await service.cycle(10, () => now)).toMatchObject({
+    ips: 1,
+    audit: 1,
+    arco: 1,
+    cases: 1,
+    filesDeleted: 1,
+    pending: 0,
+    failures: [],
+  });
+  expect(objects.size).toBe(0);
+  expect(
+    (
+      await operator.query(
+        'SELECT ip FROM criterika.aceptaciones_legales WHERE id=$1',
+        [ip],
+      )
+    ).rows[0].ip,
+  ).toBeNull();
+  for (const [table, id] of [
+    ['desafios_verificacion', challenge],
+    ['solicitudes_privacidad', closedId],
+    ['archivos', fileId],
+    ['eventos_auditoria', eventId],
+  ])
+    expect(
+      (
+        await operator.query(
+          'SELECT 1 FROM criterika.' + table + ' WHERE id=$1',
+          [id],
+        )
+      ).rowCount,
+    ).toBe(0);
+  expect(
+    (
+      await operator.query(
+        "SELECT estado FROM criterika.estados_tareas WHERE nombre='DEPURACION'",
+      )
+    ).rows[0].estado,
+  ).toBe('OK');
 });

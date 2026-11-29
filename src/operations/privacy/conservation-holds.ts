@@ -23,7 +23,7 @@ export function requireReason(value: unknown): asserts value is string {
   if (
     typeof value !== 'string' ||
     value.trim().length < 10 ||
-    [...value].length > 500 ||
+    Array.from(value).length > 500 ||
     value.includes('\0')
   )
     throw new PrivacyOperationError('INVALID_REQUEST');

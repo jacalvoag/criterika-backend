@@ -118,7 +118,7 @@ describe.skipIf(!enabled)(
       const { rows } = await operator.query<{ tablename: string }>(
         "SELECT tablename FROM pg_tables WHERE schemaname='criterika'",
       );
-      if (rows.length !== 53)
+      if (rows.length !== 54)
         throw new Error('Preparar la base desechable con migraciones.');
       await operator.query(
         'TRUNCATE ' +

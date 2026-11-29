@@ -21,6 +21,7 @@ function build(storage = true) {
   const repository = {
     purgeAcceptanceIps: vi.fn().mockResolvedValue(0),
     purgeAudit: vi.fn().mockResolvedValue(0),
+    purgeClosedCases: vi.fn().mockResolvedValue(0),
     purgeArcoChallenges: vi.fn().mockResolvedValue(0),
     scheduleAttachments: vi.fn().mockResolvedValue(0),
     cleanupAttachments: vi.fn().mockResolvedValue(0),
@@ -28,15 +29,13 @@ function build(storage = true) {
   };
   const status = { record: vi.fn().mockResolvedValue(undefined) };
   const files = {
-    cycle: vi
-      .fn()
-      .mockResolvedValue({
-        deleted: 1,
-        alreadyAbsent: 0,
-        held: 0,
-        partial: false,
-        failures: [],
-      }),
+    cycle: vi.fn().mockResolvedValue({
+      deleted: 1,
+      alreadyAbsent: 0,
+      held: 0,
+      partial: false,
+      failures: [],
+    }),
   };
   const controls = {
     cycle: vi.fn().mockResolvedValue({ pending: 0, failures: [] }),

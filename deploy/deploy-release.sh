@@ -71,6 +71,9 @@ allowed = {
     "deploy/systemd/criterika-registration-worker.service",
     "deploy/systemd/criterika-purge-worker.service",
     "deploy/prune-releases.py",
+    "deploy/privacy/iam-policy.py", "deploy/privacy/run-operation.sh",
+    "deploy/systemd/criterika-backup-retention.service",
+    "deploy/systemd/criterika-backup-retention.timer",
 }
 with tarfile.open(sys.argv[1], "r:gz") as archive:
     for member in archive.getmembers():
@@ -79,7 +82,7 @@ with tarfile.open(sys.argv[1], "r:gz") as archive:
         if path.is_absolute() or ".." in path.parts:
             raise SystemExit("Ruta de archivo inválida")
         if member.isdir():
-            if name not in {".", "dist", "deploy", "deploy/systemd"} and not name.startswith("dist/"):
+            if name not in {".", "dist", "deploy", "deploy/systemd", "deploy/privacy"} and not name.startswith("dist/"):
                 raise SystemExit("Directorio inesperado")
         elif member.isfile():
             if name not in allowed and not name.startswith("dist/"):

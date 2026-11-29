@@ -64,7 +64,7 @@ export function purgeSettings(env: Record<string, unknown>): PurgeSettings {
   const day = 24 * 60 * minute;
   const settings = {
     limit: number('PURGE_BATCH', 100, 1, 500),
-    intervalMs: number('PURGE_INTERVAL_MS', 60_000, 5_000, 3_600_000),
+    intervalMs: number('PURGE_INTERVAL_MS', 60_000, 5_000, 120_000),
     policy: {
       registrationGraceMs: number(
         'PURGE_REGISTRATION_GRACE_MS',
