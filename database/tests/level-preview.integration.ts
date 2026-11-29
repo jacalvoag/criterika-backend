@@ -68,7 +68,7 @@ beforeEach(async () => {
   const tables = await admin.query<{ tablename: string }>(
     "SELECT tablename FROM pg_tables WHERE schemaname='criterika'",
   );
-  if (tables.rows.length !== 53)
+  if (tables.rows.length !== 54)
     throw new Error('Aplicar migraciones primero.');
   const identifiers = tables.rows.map(
     ({ tablename }) => 'criterika."' + tablename.replaceAll('"', '""') + '"',
