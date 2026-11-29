@@ -4,7 +4,7 @@ Esta es la secuencia de operación para José. El código cubre A (retención), 
 
 ## 1. Integración y preparación
 
-Orden: PR #94 → ejecución de privacidad → inactividad → copias/restauración. Las PR dependientes deben retargetearse a `develop` después de integrar sus padres. Instalar **primero** la adaptación móvil UUIDv7. El backend da treinta días de transición a las claves antiguas desde la activación persistida por 0005. No volver a un backend que ignore ese protocolo después de purgar marcas.
+El bloque A llegó a `develop` mediante #94. Los bloques B (#95), C (#96) y D (#97) se fusionaron en las ramas de la serie y necesitan esta integración final directa a `develop`, que conserva también #90 y #91 de juego. Integrar el PR de `integration/jose-privacidad-develop` sin squash para conservar los commits por funcionalidad; no volver a fusionar las PR ya cerradas ni desplegar ramas parciales. Instalar **primero** la adaptación móvil UUIDv7. El backend da treinta días de transición a las claves antiguas desde la activación persistida por 0005. No volver a un backend que ignore ese protocolo después de purgar marcas.
 
 Instalar con el lockfile, compilar y ejecutar las comprobaciones habituales. Usar Node 24.7 o superior, PostgreSQL 18 y AWS CLI v2 reciente con soporte de `s3api put-object --if-match`. Las pruebas de persistencia de estos bloques requieren `PERSISTENCE_TEST_MAINTENANCE_URL` sobre la misma base desechable, con login sin superusuario miembro de `criterika_maintenance`; el login API y el operador de fixtures siguen separados. Las pruebas SQL requieren psycopg; la validación de exportación contra OpenAPI requiere PyYAML y jsonschema. No instalar dependencias ni escribir claves dentro de un release activo.
 
