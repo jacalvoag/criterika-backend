@@ -72,10 +72,23 @@ async function resolution(
         'OPOSICION','DATOS_ESPECIFICOS','Expediente privado ficticio',$2)`,
       [requestId, at0(24 * hour)],
     );
+    const prior = fileId
+      ? (
+          await c.query(
+            "UPDATE criterika.archivos SET estado='ACTIVO' WHERE id=$1 RETURNING id",
+            [fileId],
+          )
+        ).rows[0]
+      : null;
     if (fileId)
       await c.query(
         'INSERT INTO criterika.adjuntos_privacidad(solicitud_id,archivo_id) VALUES ($1,$2)',
         [requestId, fileId],
+      );
+    if (prior)
+      await c.query(
+        "UPDATE criterika.archivos SET estado='PENDIENTE_BORRADO' WHERE id=$1",
+        [fileId],
       );
     await c.query(
       `INSERT INTO criterika.resoluciones_privacidad
@@ -156,11 +169,18 @@ describe('contrato de borrado de archivos', () => {
   it('marca BORRADO solo desde PENDIENTE_BORRADO', async () => {
     const active = await file({ state: 'ACTIVO' });
     const pending = await file({ state: 'PENDIENTE_BORRADO' });
-    expect(await tx<boolean>((c) => repository.markDeleted(c, active.id))).toBe(
-      false,
+    expect(
+      await tx<boolean>((c) =>
+        repository.markDeleted(c, active.id, randomUUID()),
+      ),
+    ).toBe(false);
+    const reservation = await tx<{ reservation: string }>((c) =>
+      repository.reserve(c, pending.id, at),
     );
     expect(
-      await tx<boolean>((c) => repository.markDeleted(c, pending.id)),
+      await tx<boolean>((c) =>
+        repository.markDeleted(c, pending.id, reservation.reservation),
+      ),
     ).toBe(true);
     expect(await state(active.id)).toBe('ACTIVO');
     expect(await state(pending.id)).toBe('BORRADO');

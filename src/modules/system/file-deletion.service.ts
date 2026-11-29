@@ -62,7 +62,7 @@ export class FileDeletionService {
       }
       for (const file of due) {
         if (signal?.aborted) return { ...result, partial: true };
-        await this.process(file, result, failedIds, signal);
+        await this.process(file, result, failedIds, signal, clock);
       }
       if (due.length < limit) return this.countHeld(result, clock());
     }
@@ -74,29 +74,63 @@ export class FileDeletionService {
     result: FileDeletionResult,
     failedIds: string[],
     signal: AbortSignal | undefined,
+    clock: () => Date,
   ): Promise<void> {
+    let reserved;
+    try {
+      reserved = await this.inTransaction((tx) =>
+        this.repository.reserve(tx, file.id, clock()),
+      );
+    } catch {
+      failedIds.push(file.id);
+      result.failed += 1;
+      this.fail(result, 'FILE_RESERVATION_FAILED');
+      return;
+    }
+    if (!reserved) {
+      failedIds.push(file.id);
+      result.partial = true;
+      return;
+    }
     let outcome: 'DELETED' | 'ABSENT';
     try {
-      outcome = await this.storage.delete(file.objectKey, signal);
+      outcome = await this.storage.delete(reserved.objectKey, signal);
     } catch {
       failedIds.push(file.id);
       result.failed += 1;
       this.fail(result, 'FILE_STORAGE_DELETE_FAILED');
+      await this.defer(file.id, reserved.reservation, result);
       return;
     }
     try {
-      await this.inTransaction((tx) =>
-        this.repository.markDeleted(tx, file.id),
+      const marked = await this.inTransaction((tx) =>
+        this.repository.markDeleted(tx, file.id, reserved.reservation),
       );
+      if (!marked) throw new Error('FILE_RESERVATION_CHANGED');
     } catch {
       // The binary is gone; the next run sees it as absent and marks it.
       failedIds.push(file.id);
       result.failed += 1;
       this.fail(result, 'FILE_MARK_DELETED_FAILED');
+      await this.defer(file.id, reserved.reservation, result);
       return;
     }
     if (outcome === 'ABSENT') result.alreadyAbsent += 1;
     else result.deleted += 1;
+  }
+
+  private async defer(
+    id: string,
+    reservation: string,
+    result: FileDeletionResult,
+  ) {
+    try {
+      await this.inTransaction((tx) =>
+        this.repository.retryLater(tx, id, reservation),
+      );
+    } catch {
+      this.fail(result, 'FILE_RESERVATION_RELEASE_FAILED');
+    }
   }
 
   private async countHeld(

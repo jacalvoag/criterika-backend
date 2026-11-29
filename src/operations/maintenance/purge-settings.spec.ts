@@ -16,7 +16,7 @@ describe('purgeSettings', () => {
       user: 'mantenimiento',
       password: 'clave-mant',
       host: 'db.interno',
-      poolMax: 1,
+      poolMax: 2,
     });
     expect(settings).toMatchObject({
       limit: 100,

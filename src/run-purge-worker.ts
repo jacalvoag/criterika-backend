@@ -1,3 +1,9 @@
+import { withMaintenanceLease } from './operations/maintenance/maintenance-lease.js';
+import { IntegralRetentionService } from './modules/system/integral-retention.service.js';
+import { PostgresIntegralRetentionRepository } from './modules/system/repositories/integral-retention.repository.js';
+import { PostgresFileDeletionRepository } from './modules/system/repositories/file-deletion.repository.js';
+import { FileDeletionService } from './modules/system/file-deletion.service.js';
+import { privacyStorage } from './infrastructure/storage/storage-settings.js';
 import 'reflect-metadata';
 import { TransactionRunner } from './database/transaction-runner.js';
 import { PostgresTaskStatusRepository } from './modules/system/repositories/task-status.repository.js';
@@ -24,7 +30,7 @@ async function main() {
   const pool = createMaintenancePool(database);
   try {
     await assertMaintenanceRole(pool);
-    const service = new TemporaryDataPurgeService(
+    const core = new TemporaryDataPurgeService(
       new TransactionRunner(pool),
       new PostgresTemporaryDataPurgeRepository(),
       new PostgresSessionRetentionRepository(),
@@ -32,14 +38,35 @@ async function main() {
       new PostgresTaskStatusRepository(),
       policy,
     );
+    const runner = new TransactionRunner(pool);
+    const storage = privacyStorage(process.env);
+    const service = new IntegralRetentionService(
+      runner,
+      core,
+      new PostgresIntegralRetentionRepository(),
+      new PostgresTaskStatusRepository(),
+      storage
+        ? new FileDeletionService(
+            runner,
+            new PostgresFileDeletionRepository(),
+            storage,
+          )
+        : undefined,
+    );
     if (once) {
-      const result = await service.cycle(limit);
+      const result = await withMaintenanceLease(pool, () =>
+        service.cycle(limit),
+      );
       console.log(JSON.stringify(result));
       if (result.failures.length) process.exitCode = 1;
+      else if (result.partial) process.exitCode = 2;
       return;
     }
     await runRegistrationLoop(
-      () => service.cycle(limit, () => new Date(), stop.signal),
+      () =>
+        withMaintenanceLease(pool, () =>
+          service.cycle(limit, () => new Date(), stop.signal),
+        ),
       intervalMs,
       stop.signal,
       (result) => console.log(JSON.stringify(result)),
