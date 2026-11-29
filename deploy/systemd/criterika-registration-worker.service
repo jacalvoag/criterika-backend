@@ -1,0 +1,24 @@
+[Unit]
+Description=Criterika criterika-registration-worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=criterika
+Group=criterika
+WorkingDirectory=/opt/criterika/current
+EnvironmentFile=/etc/criterika/api.env
+ExecStart=/usr/local/bin/node /opt/criterika/current/dist/run-registration-worker.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=60
+KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
