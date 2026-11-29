@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { AuditCursorProtection } from './audit-cursor.js';
 
 const SECRET = Buffer.alloc(32, 7);
@@ -75,24 +76,42 @@ describe('AuditCursorProtection', () => {
     ])
       expect(cursors.decode(bad, binding)).toEqual({ ok: false });
   });
-  it('carga firmada pero con forma o versión inesperada: inválido', () => {
-    const sign = (value: unknown) => {
+  describe('cargas con firma válida', () => {
+    // Firma independiente de la implementación: misma construcción del HMAC.
+    const signed = (value: unknown) => {
       const payload = Buffer.from(JSON.stringify(value)).toString('base64url');
-      const real = cursors.encode(position, binding);
-      // Reutiliza el MAC interno firmando con la misma clave.
-      void real;
-      return payload;
+      const bound = JSON.stringify([ACCOUNT, null, 'UPDATE', null, null, null]);
+      const mac = createHmac('sha256', SECRET)
+        .update('criterika:audit-cursor:v1\0')
+        .update(payload)
+        .update('\0')
+        .update(bound)
+        .digest()
+        .toString('base64url');
+      return `${payload}.${mac}`;
     };
-    for (const value of [
-      { v: 2, t: position.ocurridoEn, i: position.id },
-      { v: 1, t: 'hoy', i: position.id },
-      { v: 1, t: position.ocurridoEn, i: 'no' },
-      { v: 1, t: position.ocurridoEn, i: position.id, x: 1 },
-      [],
-    ])
-      expect(cursors.decode(`${sign(value)}.AAAA`, binding)).toEqual({
-        ok: false,
+    const valid = { v: 1, t: position.ocurridoEn, i: position.id };
+
+    it('control positivo: forma válida firmada por el ayudante se decodifica', () => {
+      expect(cursors.decode(signed(valid), binding)).toEqual({
+        ok: true,
+        position,
       });
+    });
+    it.each([
+      ['versión incorrecta', { ...valid, v: 2 }],
+      ['campo adicional', { ...valid, x: 1 }],
+      ['campo faltante', { v: 1, t: valid.t }],
+      ['fecha de formato inválido', { ...valid, t: 'hoy' }],
+      ['fecha sin microsegundos', { ...valid, t: '2026-11-28T10:00:00Z' }],
+      ['UUID inválido', { ...valid, i: 'no' }],
+      ['tipos incorrectos', { v: '1', t: 5, i: 7 }],
+      ['estructura de arreglo', [1, valid.t, valid.i]],
+      ['valor no objeto', 'texto'],
+      ['nulo', null],
+    ])('firmada pero con %s: inválido', (_name, value) => {
+      expect(cursors.decode(signed(value), binding)).toEqual({ ok: false });
+    });
   });
   it('rechaza claves cortas', () => {
     expect(() => new AuditCursorProtection(Buffer.alloc(8))).toThrow();
