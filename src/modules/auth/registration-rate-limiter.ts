@@ -37,6 +37,8 @@ const LIMITS: Record<Operation, number> = {
   maintenance_status: 60,
   dictionary_list: 60,
   dictionary_detail: 60,
+  collection_list: 60,
+  collection_detail: 60,
 };
 
 /**
