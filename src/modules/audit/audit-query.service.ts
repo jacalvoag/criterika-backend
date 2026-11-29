@@ -1,9 +1,6 @@
 import type { PoolClient } from 'pg';
-import {
-  AdministrativeReadForbiddenError,
-  requireAdministrativeRead,
-} from '../../database/administrative-read.js';
 import type { TransactionContext } from '../../database/transaction-runner.js';
+import { administratorStillAuthorized } from '../security/admin-revalidation.js';
 import type { VerifiedAdmin } from '../security/admin-session-verifier.js';
 import type { SessionIdentity } from '../security/repositories/session-access.repository.js';
 import { AuditCursorProtection } from './audit-cursor.js';
@@ -97,22 +94,12 @@ export interface AuditQueryDependencies {
 export class AuditQueryService {
   constructor(private readonly d: AuditQueryDependencies) {}
 
-  private async authorized(tx: PoolClient, admin: VerifiedAdmin) {
-    try {
-      await requireAdministrativeRead(tx);
-    } catch (error) {
-      if (error instanceof AdministrativeReadForbiddenError) return false;
-      throw error;
-    }
-    const at = (this.d.clock ?? (() => new Date()))();
-    return (
-      (await this.d.sessions.findActive(
-        tx,
-        admin.accountId,
-        admin.sessionId,
-        'ADMINISTRADOR',
-        at,
-      )) !== null
+  private authorized(tx: PoolClient, admin: VerifiedAdmin) {
+    return administratorStillAuthorized(
+      tx,
+      admin,
+      this.d.sessions,
+      this.d.clock,
     );
   }
 

@@ -37,6 +37,9 @@ import { PlayerProfileService } from '../accounts/player-profile.service.js';
 import { PlayerAcceptancesHttpController } from '../legal/player-acceptances-http.controller.js';
 import { PlayerAcceptancesService } from '../legal/player-acceptances.js';
 import { RegistrationRateLimitGuard } from './registration-rate-limit.guard.js';
+import { MaintenanceHttpController } from '../system/maintenance-http.controller.js';
+import { MaintenanceQueryService } from '../system/maintenance-query.service.js';
+import { PostgresMaintenanceReadRepository } from '../system/repositories/maintenance-read.repository.js';
 import { AuditHttpController } from '../audit/audit-http.controller.js';
 import { AuditCursorProtection } from '../audit/audit-cursor.js';
 import { AuditQueryService } from '../audit/audit-query.service.js';
@@ -100,6 +103,7 @@ export class RegistrationHttpModule {
         PlayerProfileHttpController,
         PlayerAcceptancesHttpController,
         AuditHttpController,
+        MaintenanceHttpController,
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
@@ -169,6 +173,20 @@ export class RegistrationHttpModule {
         },
         RegistrationRateLimitGuard,
         PostgresAuditReadRepository,
+        PostgresMaintenanceReadRepository,
+        {
+          provide: MaintenanceQueryService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            PostgresMaintenanceReadRepository,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            maintenance: PostgresMaintenanceReadRepository,
+          ) => new MaintenanceQueryService({ runner, sessions, maintenance }),
+        },
         {
           provide: AuditCursorProtection,
           inject: [REGISTRATION_SETTINGS],
