@@ -22,7 +22,7 @@ Estado documentado el 28 de noviembre de 2026 (America/Mexico_City). La infraest
 | Runtime acordado | Node.js 26.13.0 y npm 11.11.0 |
 | Artefactos S3 | `criterika-deploy-340514595798-mx-central-1/releases/` |
 
-EC2 y RDS están en la misma VPC. Caddy recibe HTTPS y reenvía todas las rutas a `127.0.0.1:3000`. En producción, Node solo escucha en esa dirección y Express confía únicamente en el proxy local. Caddy sobrescribe las cabeceras reenviadas de IP/protocolo y retira `Forwarded` y `X-Real-IP`.
+EC2 y RDS están en la misma VPC. Caddy recibe HTTPS y reenvía la API a `127.0.0.1:3000`. En producción, Node solo escucha en esa dirección y Express confía únicamente en el proxy local. Caddy sobrescribe las cabeceras reenviadas de IP/protocolo y retira `Forwarded` y `X-Real-IP`. Las pantallas web de acceso y los archivos de asociación se sirven desde `/var/www/criterika-mobile/current` cuando están instalados.
 
 El certificado público y la redirección HTTP se gestionan con Caddy. DuckDNS apunta a la IP elástica; no se instaló un actualizador periódico.
 
@@ -83,7 +83,7 @@ Los PR contra `develop` y la rama de preparación validan sin desplegar. Los pus
 5. Dejar el código propiedad de root y ejecutar la [activación](../../deploy/activate-release.sh).
 6. Validar unidades, Caddy y la conexión del nuevo backend antes de cambiar la versión activa.
 7. Respaldar las unidades y Caddyfile; detener API y ambos trabajadores; sustituir `current`, instalar configuración y reiniciar.
-8. Comprobar los cuatro servicios y el cuerpo de salud tanto localmente como por HTTPS a través de Caddy; registrar la versión anterior en `previous`.
+8. Comprobar los cuatro servicios y el cuerpo de salud localmente y por HTTPS. El despliegue automático exige además que `GET /api/v1/me/attempts/current` sin sesión responda por HTTPS con 401 y `AUTHENTICATION_REQUIRED`. Registrar la versión anterior en `previous`.
 9. Aplicar [retención local](../../deploy/prune-releases.py) después de una activación correcta.
 10. Esperar el estado terminal de SSM, exigir código 0 y comprobar la API pública desde el runner.
 
@@ -112,6 +112,13 @@ curl -i --max-time 20 http://criterika.duckdns.org/api/v1/health
 ```
 
 Salud consulta PostgreSQL en el momento de la petición; no acredita por sí misma SMTP, documentos legales o todos los procesos funcionales. Esperar HTTPS 200 con `estado: OK`, `Cache-Control: no-store` y HTTP 308 hacia HTTPS conservando la ruta.
+
+## Publicar el enlace de recuperación
+
+1. Compilar el proyecto móvil con `npx expo export --platform web`, configurando `EXPO_PUBLIC_API_URL` con el origen HTTPS de la API. Preparar un directorio de release legible por Caddy en `/var/www/criterika-mobile/releases/<id>` con `index.html`, `assets`, `_expo` y `favicon.ico` de la exportación.
+2. Para abrir directamente en Android o iOS, colocar en `.well-known` los archivos `assetlinks.json` y `apple-app-site-association` de las plataformas distribuidas, con las identidades y firmas de la app instalada. La pantalla web puede publicarse antes de tener esos datos.
+3. Una vez completa la release, apuntar `/var/www/criterika-mobile/current` a ella. Conservar la anterior hasta verificar el cambio. Comprobar por HTTPS que `/nueva-contrasena` entrega el HTML, sus recursos cargan y cada archivo de asociación instalado entrega JSON sin redirecciones.
+4. Una vez accesible la página, configurar `PASSWORD_RECOVERY_URL` en `/etc/criterika/api.env` con el origen HTTPS y la ruta `/nueva-contrasena`. Reiniciar `criterika-api.service` y `criterika-registration-worker.service`. Probar la recepción de Brevo y el cambio de contraseña con una cuenta de prueba habilitada y de correo confirmado.
 
 Para ejecutar comprobadores compilados con la identidad y entorno reales:
 

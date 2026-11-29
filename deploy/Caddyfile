@@ -1,14 +1,49 @@
 criterika.duckdns.org {
-    reverse_proxy 127.0.0.1:3000 {
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
-        header_up -Forwarded
-        header_up -X-Real-IP
+	root * /var/www/criterika-mobile/current
 
-        transport http {
-            dial_timeout 3s
-            response_header_timeout 60s
-            keepalive 4s
-        }
-    }
+	@association {
+		method GET HEAD
+		path /.well-known/assetlinks.json /.well-known/apple-app-site-association
+	}
+	handle @association {
+		header Content-Type application/json
+		file_server
+	}
+
+	@mobileAssets {
+		method GET HEAD
+		path /_expo/* /assets/* /favicon.ico
+	}
+	handle @mobileAssets {
+		file_server
+	}
+
+	@recovery {
+		method GET HEAD
+		path /nueva-contrasena /recuperar-contrasena /inicio-sesion
+		file /index.html
+	}
+	handle @recovery {
+		header {
+			Cache-Control no-store
+			Referrer-Policy no-referrer
+		}
+		rewrite * /index.html
+		file_server
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:3000 {
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-Proto {scheme}
+			header_up -Forwarded
+			header_up -X-Real-IP
+
+			transport http {
+				dial_timeout 3s
+				response_header_timeout 60s
+				keepalive 4s
+			}
+		}
+	}
 }
