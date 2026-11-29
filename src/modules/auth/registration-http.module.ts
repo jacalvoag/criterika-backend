@@ -40,6 +40,13 @@ import { RegistrationRateLimitGuard } from './registration-rate-limit.guard.js';
 import { MaintenanceHttpController } from '../system/maintenance-http.controller.js';
 import { MaintenanceQueryService } from '../system/maintenance-query.service.js';
 import { PostgresMaintenanceReadRepository } from '../system/repositories/maintenance-read.repository.js';
+import { LearningPathHttpController } from '../content/learning-path-http.controller.js';
+import { LearningPathCursorProtection } from '../content/learning-path-cursor.js';
+import { LearningPathQueryService } from '../content/learning-path-query.service.js';
+import {
+  PlayerLearningPathModule,
+  PlayerLearningPathReader,
+} from '../content/player-learning-path.module.js';
 import { DictionaryHttpController } from '../dictionary/dictionary-http.controller.js';
 import { DictionaryCursorProtection } from '../dictionary/dictionary-cursor.js';
 import { DictionaryQueryService } from '../dictionary/dictionary-query.service.js';
@@ -98,7 +105,7 @@ export class RegistrationHttpModule {
   static register(limiter: Provider): DynamicModule {
     return {
       module: RegistrationHttpModule,
-      imports: [RegistrationInfrastructureModule],
+      imports: [RegistrationInfrastructureModule, PlayerLearningPathModule],
       controllers: [
         RegistrationHttpController,
         PlayerLoginHttpController,
@@ -109,6 +116,7 @@ export class RegistrationHttpModule {
         AuditHttpController,
         MaintenanceHttpController,
         DictionaryHttpController,
+        LearningPathHttpController,
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
@@ -204,6 +212,33 @@ export class RegistrationHttpModule {
               runner,
               management,
               dictionary,
+              cursors,
+            }),
+        },
+        {
+          provide: LearningPathCursorProtection,
+          inject: [REGISTRATION_SETTINGS],
+          useFactory: (settings: RegistrationSettings) =>
+            new LearningPathCursorProtection(settings.idempotencyHmac),
+        },
+        {
+          provide: LearningPathQueryService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionManagementRepository,
+            PlayerLearningPathReader,
+            LearningPathCursorProtection,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            management: PostgresSessionManagementRepository,
+            path: PlayerLearningPathReader,
+            cursors: LearningPathCursorProtection,
+          ) =>
+            new LearningPathQueryService({
+              runner,
+              management,
+              path,
               cursors,
             }),
         },
