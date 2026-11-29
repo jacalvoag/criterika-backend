@@ -4,7 +4,11 @@ import request from 'supertest';
 import { PlayerAuthGuard } from '../security/player-auth.guard.js';
 import { PlayerSessionVerifier } from '../security/player-session-verifier.js';
 import { PlayerEconomyController } from './player-economy.controller.js';
-import { PLAYER_ECONOMY_RATE_LIMITER } from './player-economy-rate-limiter.js';
+import {
+  PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  PLAYER_ECONOMY_RATE_LIMITER,
+  PlayerEconomyRateLimiterService,
+} from './player-economy-rate-limiter.js';
 import { PlayerEconomyService } from './player-economy.service.js';
 
 const accountId = '11111111-1111-4111-8111-111111111111';
@@ -226,9 +230,20 @@ describe('PlayerEconomyController', () => {
     },
   );
 
-  it('sin token responde 401 antes de contar en el limitador', async () => {
+  it('cuenta en el limitador antes de PlayerAuthGuard, también sin token', async () => {
     await request(app.getHttpServer()).get('/api/v1/me/economy').expect(401);
-    expect(limiter.check).not.toHaveBeenCalled();
+    expect(limiter.check).toHaveBeenCalledWith(expect.any(String), 'economy');
+  });
+
+  it('una solicitud limitada responde 429 sin consultar el verificador', async () => {
+    limiter.check.mockResolvedValue({ allowed: false, retryAfterSeconds: 7 });
+    const result = await request(app.getHttpServer())
+      .get('/api/v1/me/economy')
+      .set('Authorization', 'Bearer invalido')
+      .expect(429);
+    expect(result.headers['retry-after']).toBe('7');
+    expect(result.body.code).toBe('RATE_LIMITED');
+    expect(verifier.verify).not.toHaveBeenCalled();
   });
 
   it('una respuesta inválida del limitador responde 500 sin detalles', async () => {
@@ -236,5 +251,67 @@ describe('PlayerEconomyController', () => {
     const result = await get('economy').expect(500);
     expect(result.body.code).toBe('INTERNAL_ERROR');
     expect(result.headers['retry-after']).toBeUndefined();
+  });
+});
+
+describe('PlayerEconomyController con el limitador real', () => {
+  let app: INestApplication;
+  const verifier = { verify: vi.fn() };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    verifier.verify.mockResolvedValue({
+      ok: false,
+      reason: 'MALFORMED',
+      code: 'AUTHENTICATION_REQUIRED',
+    });
+    const module = await Test.createTestingModule({
+      controllers: [PlayerEconomyController],
+      providers: [
+        PlayerAuthGuard,
+        { provide: PlayerSessionVerifier, useValue: verifier },
+        { provide: PlayerEconomyService, useValue: {} },
+        {
+          provide: PLAYER_ECONOMY_RATE_LIMITER,
+          useClass: PlayerEconomyRateLimiterService,
+        },
+      ],
+    }).compile();
+    app = module.createNestApplication();
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('muchas solicitudes con token inválido terminan en 429', async () => {
+    const statuses: number[] = [];
+    let limited: request.Response | undefined;
+    for (let n = 0; n <= PLAYER_ECONOMY_LIMIT_PER_ROUTE; n++) {
+      const result = await request(app.getHttpServer())
+        .get('/api/v1/me/gem-movements')
+        .set('Authorization', 'Bearer invalido');
+      statuses.push(result.status);
+      limited = result;
+    }
+    expect(statuses.slice(0, PLAYER_ECONOMY_LIMIT_PER_ROUTE)).toEqual(
+      Array(PLAYER_ECONOMY_LIMIT_PER_ROUTE).fill(401),
+    );
+    expect(limited!.status).toBe(429);
+    expect(limited!.headers['content-type']).toMatch(
+      /application\/problem\+json/,
+    );
+    expect(Number(limited!.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+    expect(limited!.headers['cache-control']).toBe('no-store');
+    expect(limited!.headers['x-request-id']).toMatch(UUID);
+    expect(limited!.body).toMatchObject({
+      status: 429,
+      code: 'RATE_LIMITED',
+      requestId: limited!.headers['x-request-id'],
+    });
+    expect(verifier.verify).toHaveBeenCalledTimes(
+      PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+    );
   });
 });
