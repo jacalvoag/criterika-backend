@@ -1,4 +1,5 @@
 import {
+  LIFE_PURCHASE_LIMIT_PER_IP,
   PLAYER_ECONOMY_LIMIT_PER_ROUTE,
   PlayerEconomyRateLimiterService,
 } from './player-economy-rate-limiter.js';
@@ -37,6 +38,50 @@ describe('PlayerEconomyRateLimiterService', () => {
       allowed: true,
     });
     expect(await limiter.check('192.0.2.11', 'economy')).toEqual({
+      allowed: true,
+    });
+  });
+
+  it('la compra de vidas admite 20 por dirección en un minuto y limita la siguiente', async () => {
+    for (let n = 0; n < LIFE_PURCHASE_LIMIT_PER_IP; n++) {
+      expect(await limiter.check('192.0.2.10', 'life_purchases')).toEqual({
+        allowed: true,
+      });
+    }
+    expect(LIFE_PURCHASE_LIMIT_PER_IP).toBe(20);
+    expect(await limiter.check('192.0.2.10', 'life_purchases')).toMatchObject({
+      allowed: false,
+    });
+    expect(await limiter.check('192.0.2.11', 'life_purchases')).toEqual({
+      allowed: true,
+    });
+  });
+
+  it.each([
+    'life_packages',
+    'life_purchase_receipt',
+    'economy',
+    'progress',
+    'gem_movements',
+  ] as const)('%s conserva 60 por dirección y ruta', async (route) => {
+    for (let n = 0; n < 60; n++) {
+      expect(await limiter.check('192.0.2.10', route)).toEqual({
+        allowed: true,
+      });
+    }
+    expect(await limiter.check('192.0.2.10', route)).toMatchObject({
+      allowed: false,
+    });
+  });
+
+  it('agotar la compra no limita los paquetes ni los recibos', async () => {
+    for (let n = 0; n <= LIFE_PURCHASE_LIMIT_PER_IP; n++) {
+      await limiter.check('192.0.2.10', 'life_purchases');
+    }
+    expect(await limiter.check('192.0.2.10', 'life_packages')).toEqual({
+      allowed: true,
+    });
+    expect(await limiter.check('192.0.2.10', 'life_purchase_receipt')).toEqual({
       allowed: true,
     });
   });
