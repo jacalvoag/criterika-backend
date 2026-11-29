@@ -47,6 +47,11 @@ export interface AdminLegalQueryDependencies {
       role: SessionIdentity['rol'],
       at: Date,
     ): Promise<SessionIdentity | null>;
+    lockForRead(
+      tx: PoolClient,
+      accountId: string,
+      sessionId: string,
+    ): Promise<void>;
   };
   legal: {
     list(
@@ -95,13 +100,23 @@ export class AdminLegalQueryService {
     }
   }
 
-  private authorized(tx: PoolClient, admin: VerifiedAdmin) {
-    return administratorStillAuthorized(
+  /**
+   * Account lock and fresh-instant session check (existing utility), then the
+   * session row lock (account -> session, the established order). A snapshot
+   * does not see what committed while the account lock was awaited; locking
+   * the session row turns such a change into a serialization failure that is
+   * retried, instead of answering from a stale read.
+   */
+  private async authorized(tx: PoolClient, admin: VerifiedAdmin) {
+    const active = await administratorStillAuthorized(
       tx,
       admin,
       this.d.sessions,
       this.d.clock,
     );
+    if (active)
+      await this.d.sessions.lockForRead(tx, admin.accountId, admin.sessionId);
+    return active;
   }
 
   async list(

@@ -50,6 +50,9 @@ function setup(options: { locked?: boolean; active?: boolean } = {}) {
     calls.push('session');
     return options.active === false ? null : ({} as never);
   });
+  const lockForRead = vi.fn(async () => {
+    calls.push('session-lock');
+  });
   const list = vi.fn(async () => {
     calls.push('list');
     return { items: [doc(1), doc(2)], nextPosition: { documentId: id(2) } };
@@ -61,7 +64,7 @@ function setup(options: { locked?: boolean; active?: boolean } = {}) {
   const cursors = new AdminLegalCursorProtection(Buffer.alloc(32, 9));
   const service = new AdminLegalQueryService({
     runner: { runSnapshot } as never,
-    sessions: { findActive },
+    sessions: { findActive, lockForRead },
     legal: { list, get } as never,
     cursors,
     clock: () => {
@@ -74,6 +77,7 @@ function setup(options: { locked?: boolean; active?: boolean } = {}) {
     calls,
     runSnapshot,
     findActive,
+    lockForRead,
     list,
     get,
     cursors,
@@ -88,7 +92,14 @@ describe('AdminLegalQueryService', () => {
     const t = setup();
     const r = await t.service.list(admin, {}, 'req-1');
     expect(r.kind).toBe('page');
-    expect(t.calls).toEqual(['begin', 'lock', 'clock', 'session', 'list']);
+    expect(t.calls).toEqual([
+      'begin',
+      'lock',
+      'clock',
+      'session',
+      'session-lock',
+      'list',
+    ]);
     expect(t.contexts).toEqual([
       { tipo: 'ADMINISTRADOR', actorId: ADMIN_ID, requestId: 'req-1' },
     ]);
@@ -114,6 +125,7 @@ describe('AdminLegalQueryService', () => {
       });
       expect(t.list).not.toHaveBeenCalled();
       expect(t.get).not.toHaveBeenCalled();
+      expect(t.lockForRead).not.toHaveBeenCalled();
     }
   });
 
