@@ -1,0 +1,11 @@
+{
+  "version": "0003",
+  "description": "Propietario técnico de la función de auditoría de rectificación del perfil",
+  "files": [
+    {
+      "path": "migrations/0003_propietario_auditoria_perfil/00_propietario_funcion.sql",
+      "sha256": "14e710fe1360fad3b6fbf87bde12ca134ae98d067efda012621dd154fe5fe1b0"
+    }
+  ],
+  "checksum": "d04e70ab89be40bc3f1aea37f98d0982a5bc7e11973934da34666f5a8163f16a"
+}

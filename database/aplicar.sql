@@ -49,4 +49,18 @@ SELECT checksum = :'huella_0002' AS coincide FROM control_sql.migraciones WHERE 
 DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
 \endif
 \endif
+SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='0003') AS pendiente \gset
+\if :pendiente
+BEGIN;
+\ir migrations/0003_propietario_auditoria_perfil/00_propietario_funcion.sql
+INSERT INTO control_sql.migraciones(version,descripcion,checksum) VALUES ('0003','Propietario tecnico de la funcion de auditoria del perfil', :'huella_0003');
+COMMIT;
+\else
+SELECT checksum = :'huella_0003' AS coincide FROM control_sql.migraciones WHERE version='0003' \gset
+\if :coincide
+\echo Migracion 0003 ya aplicada; sin cambios.
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
+\endif
+\endif
 SELECT pg_advisory_unlock(763151,1000);
