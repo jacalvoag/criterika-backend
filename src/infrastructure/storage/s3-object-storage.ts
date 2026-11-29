@@ -21,7 +21,9 @@ export class S3ObjectStorage implements ObjectStorage {
       !key.startsWith(this.prefix) ||
       key.length <= this.prefix.length ||
       Buffer.byteLength(key) > 1024 ||
-      /[\u0000-\u001f]/.test(key) ||
+      Array.from(key).some(
+        (c) => c.codePointAt(0)! < 32 || c.codePointAt(0) === 127,
+      ) ||
       key.split('/').some((part) => part === '..' || part === '.')
     )
       throw new AwsOperationError('S3_KEY_OUTSIDE_SCOPE');
