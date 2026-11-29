@@ -44,6 +44,23 @@ export class PostgresSessionAccessRepository {
     return rows[0] ?? null;
   }
 
+  /**
+   * Shared row lock on the requesting session, after the account lock. Inside a
+   * REPEATABLE READ transaction it fails with a serialization error when the
+   * session was changed (revoked, rotated) after the snapshot, which the caller
+   * answers by retrying in a new snapshot instead of trusting a stale read.
+   */
+  async lockForRead(
+    tx: PoolClient,
+    accountId: string,
+    sessionId: string,
+  ): Promise<void> {
+    await tx.query(
+      'SELECT id FROM criterika.sesiones WHERE id=$1 AND cuenta_id=$2 FOR SHARE',
+      [sessionId, accountId],
+    );
+  }
+
   /** Include revoked/expired candidates so the coordinator can classify without reviving them. */
   async findRefreshCandidate(tx: PoolClient, refreshHash: Uint8Array) {
     const { rows } = await tx.query<{

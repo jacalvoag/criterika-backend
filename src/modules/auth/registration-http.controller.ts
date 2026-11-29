@@ -41,6 +41,8 @@ export type RateLimitedOperation =
   | 'acceptance_list'
   | 'acceptance_create'
   | 'learning_path'
+  | 'admin_legal_list'
+  | 'admin_legal_detail'
   | 'audit_list'
   | 'audit_detail'
   | 'maintenance_status'

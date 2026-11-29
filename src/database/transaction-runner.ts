@@ -37,20 +37,22 @@ export class TransactionRunner {
     context: TransactionContext,
     work: (client: PoolClient) => Promise<T>,
   ): Promise<T> {
-    return this.execute(
-      'BEGIN ISOLATION LEVEL READ COMMITTED',
-      async (client) => {
-        await client.query(
-          'SELECT criterika.establecer_contexto($1, $2::uuid, $3::uuid, $4)',
-          [
-            context.tipo,
-            context.actorId ?? null,
-            context.requestId,
-            context.motivo ?? null,
-          ],
-        );
-        return work(client);
-      },
+    return this.execute('BEGIN ISOLATION LEVEL READ COMMITTED', (client) =>
+      this.withContext(client, context, work),
+    );
+  }
+
+  /**
+   * The same context as run, but one REPEATABLE READ snapshot for the whole
+   * operation. It is not READ ONLY: row locks (FOR SHARE) stay allowed. For
+   * administrative reads that must lock the account and then read coherently.
+   */
+  runSnapshot<T>(
+    context: TransactionContext,
+    work: (client: PoolClient) => Promise<T>,
+  ): Promise<T> {
+    return this.execute('BEGIN ISOLATION LEVEL REPEATABLE READ', (client) =>
+      this.withContext(client, context, work),
     );
   }
 
@@ -60,6 +62,23 @@ export class TransactionRunner {
       'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY',
       work,
     );
+  }
+
+  private async withContext<T>(
+    client: PoolClient,
+    context: TransactionContext,
+    work: (client: PoolClient) => Promise<T>,
+  ): Promise<T> {
+    await client.query(
+      'SELECT criterika.establecer_contexto($1, $2::uuid, $3::uuid, $4)',
+      [
+        context.tipo,
+        context.actorId ?? null,
+        context.requestId,
+        context.motivo ?? null,
+      ],
+    );
+    return work(client);
   }
 
   private async execute<T>(
