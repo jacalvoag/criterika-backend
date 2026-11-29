@@ -468,3 +468,170 @@ describe('DELETE /me/sessions/{id}', () => {
     });
   });
 });
+
+/** Bounded wait until a backend is blocked on a lock in a query that matches `fragment`. */
+async function waitForLockWait(fragment: string, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const { rowCount } = await h.operator.query(
+      `SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE $1
+      AND pid<>pg_backend_pid()`,
+      [`%${fragment}%`],
+    );
+    if (rowCount) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error('La solicitud no llegó a esperar el bloqueo.');
+}
+
+describe('recuperación de un resultado ya confirmado', () => {
+  /** A (confirmed) revoked B with key K; the player is the one a guard would have produced. */
+  async function scenario() {
+    const a = await confirmed();
+    const b = await h.login();
+    const key = randomUUID();
+    const player = await h.authenticate(a.accessToken);
+    expect(
+      await service.revoke(player, b.sessionId, key, randomUUID()),
+    ).toEqual({
+      kind: 'revoked',
+      replayed: false,
+    });
+    const when = (await row(b.sessionId))!.revocada_en;
+    return { a, b, key, player, when };
+  }
+  const retry = (
+    s: Awaited<ReturnType<typeof scenario>>,
+    target = s.b.sessionId,
+    key = s.key,
+  ) => service.revoke(s.player, target, key, randomUUID());
+  const unchanged = async (s: Awaited<ReturnType<typeof scenario>>) => {
+    expect((await row(s.b.sessionId))!.revocada_en).toEqual(s.when);
+    expect(await claims()).toBe(1);
+  };
+  const unauthenticated = { kind: 'rejected', code: 'AUTHENTICATION_REQUIRED' };
+
+  it.each([
+    [
+      'revocada',
+      (id: string) =>
+        h.asOperator([
+          ['UPDATE criterika.sesiones SET revocada_en=now() WHERE id=$1', [id]],
+        ]),
+    ],
+    [
+      'vencida',
+      (id: string) =>
+        h.asOperator([
+          [
+            "UPDATE criterika.sesiones SET creada_en=now()-interval '40 days',expira_en=now()-interval '10 days' WHERE id=$1",
+            [id],
+          ],
+        ]),
+    ],
+    [
+      'de una cuenta en CANCELACION_EN_PROCESO',
+      () =>
+        h.asOperator([
+          [
+            "UPDATE criterika.cuentas SET situacion_operativa='CANCELACION_EN_PROCESO' WHERE id=$1",
+            [PLAYER_ID],
+          ],
+        ]),
+    ],
+  ])(
+    'con la sesión solicitante %s después del guard, la repetición es 401',
+    async (_n, break_) => {
+      const s = await scenario();
+      await break_(s.a.sessionId);
+      expect(await retry(s)).toEqual(unauthenticated);
+      await unchanged(s);
+    },
+  );
+
+  it('lo mismo vale para la clave reutilizada con otro objetivo', async () => {
+    const s = await scenario();
+    const c = await h.login();
+    await h.asOperator([
+      [
+        'UPDATE criterika.sesiones SET revocada_en=now() WHERE id=$1',
+        [s.a.sessionId],
+      ],
+    ]);
+    expect(await retry(s, c.sessionId)).toEqual(unauthenticated);
+    expect((await row(c.sessionId))!.revocada_en).toBeNull();
+  });
+
+  it('la transición entre el guard y el servicio, mientras espera el bloqueo, se detecta', async () => {
+    const s = await scenario();
+    const blocker = await h.operator.connect();
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query(
+        'SELECT id FROM criterika.cuentas WHERE id=$1 FOR UPDATE',
+        [PLAYER_ID],
+      );
+      const waiting = retry(s);
+      await waitForLockWait('FROM criterika.cuentas WHERE id=$1 FOR UPDATE');
+      await blocker.query(
+        'UPDATE criterika.sesiones SET revocada_en=now() WHERE id=$1',
+        [s.a.sessionId],
+      );
+      await blocker.query('COMMIT');
+      expect(await waiting).toEqual(unauthenticated);
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined);
+      blocker.release();
+    }
+    await unchanged(s);
+  });
+
+  it('control: con A activa y la confirmación vencida la repetición conserva el 204 sin otro efecto', async () => {
+    const s = await scenario();
+    await confirmAt(s.a.sessionId, new Date(Date.now() - 10 * 60_000));
+    expect(await retry(s)).toEqual({ kind: 'revoked', replayed: true });
+    await unchanged(s);
+  });
+
+  describe('vencimiento de la marca durante la espera del almacén', () => {
+    /** The key row is locked elsewhere; the clock crosses `expira_en` while the claim waits. */
+    async function crossing(afterWait: (expiry: Date) => Date) {
+      const s = await scenario();
+      const expiry = new Date(Date.now() + 60_000);
+      await h.asOperator([
+        [
+          "UPDATE criterika.controles_idempotencia SET expira_en=$1 WHERE metodo='DELETE'",
+          [expiry],
+        ],
+      ]);
+      let waited = false;
+      clockNow = () =>
+        waited ? afterWait(expiry) : new Date(expiry.getTime() - 1000);
+      const blocker = await h.operator.connect();
+      try {
+        await blocker.query('BEGIN');
+        await blocker.query(
+          "SELECT id FROM criterika.controles_idempotencia WHERE metodo='DELETE' FOR UPDATE",
+        );
+        const waiting = retry(s);
+        await waitForLockWait('FROM criterika.controles_idempotencia');
+        waited = true;
+        await blocker.query('COMMIT');
+        return { s, result: await waiting };
+      } finally {
+        await blocker.query('ROLLBACK').catch(() => undefined);
+        blocker.release();
+      }
+    }
+    it('si cruza el vencimiento (igualdad incluida) es STATE_CONFLICT y no hay efecto nuevo', async () => {
+      const { s, result } = await crossing((e) => e);
+      expect(result).toEqual({ kind: 'rejected', code: 'STATE_CONFLICT' });
+      await unchanged(s);
+    });
+    it('control: con la marca todavía vigente tras la misma espera, repetición 204', async () => {
+      const { s, result } = await crossing((e) => new Date(e.getTime() - 1));
+      expect(result).toEqual({ kind: 'revoked', replayed: true });
+      await unchanged(s);
+    });
+  });
+});
