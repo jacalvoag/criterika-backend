@@ -4,4 +4,8 @@
 
 La respuesta incluye el orden de actividades pendientes, la ejecución actual y la recompensa prevista, sin exponer contenido privado ni soluciones. Una sesión inválida recibe 401. Un estado de persistencia inconsistente se trata como error interno y no se repara durante la lectura.
 
-La consulta no inicia intentos ni implementa envío de respuestas, abandono, recompensas o un monitor de vencimientos. La disponibilidad de esas operaciones se debe verificar por separado.
+El orden de `pendientesIds` incluye la actividad en curso, como en el ejemplo OpenAPI de inicio. Su ejecución se identifica por separado en `ejecucionActualId`.
+
+Inicio y abandono usan la clave de idempotencia y confirman la respuesta en la misma transacción que sus efectos. Las respuestas de juego conservan su resultado en el registro de interacciones. El servidor proyecta el tablero sin soluciones, evalúa la respuesta, avanza la cola y registra el cierre. La primera aprobación acredita la recompensa una vez. Las siguientes solo cuentan para la racha.
+
+El monitor revisa lotes de intentos vencidos cada 15 segundos en la API. Revalida el vencimiento bajo los mismos bloqueos de cuenta, economía e intento que los comandos. Usa el plazo original para calcular el consumo y omite cuentas ocupadas por otra transacción para volver a revisarlas más tarde.
