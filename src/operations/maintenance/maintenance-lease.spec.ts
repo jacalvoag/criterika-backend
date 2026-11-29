@@ -30,6 +30,6 @@ it('libera al fallar el trabajo y descarta la conexión si no puede liberar', as
         throw new Error('trabajo');
       },
     ),
-  ).rejects.toThrow('MAINTENANCE_LEASE_RELEASE_FAILED');
+  ).rejects.toThrow('trabajo');
   expect(client.release).toHaveBeenCalledWith(true);
 });

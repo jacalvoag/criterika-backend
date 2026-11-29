@@ -1,3 +1,8 @@
+import { NestFactory } from '@nestjs/core';
+import { Module } from '@nestjs/common';
+import { Mailer, MailModule, SmtpTransport } from '@nestjs/mail';
+import { mailSettings } from './config/mail-settings.js';
+import { privacyCycle } from './operations/maintenance/privacy-cycle.js';
 import { withMaintenanceLease } from './operations/maintenance/maintenance-lease.js';
 import { IntegralRetentionService } from './modules/system/integral-retention.service.js';
 import { PostgresIntegralRetentionRepository } from './modules/system/repositories/integral-retention.repository.js';
@@ -28,8 +33,40 @@ async function main() {
   process.once('SIGINT', onSignal);
   process.once('SIGTERM', onSignal);
   const pool = createMaintenancePool(database);
+  let mailApp:
+    | Awaited<ReturnType<typeof NestFactory.createApplicationContext>>
+    | undefined;
   try {
     await assertMaintenanceRole(pool);
+    const smtpSettings = mailSettings(process.env);
+    @Module({
+      imports: [
+        MailModule.forRoot({
+          from: smtpSettings.mailFrom,
+          retry: false,
+          transport: new SmtpTransport({
+            url: smtpSettings.smtpUrl,
+            startTls: 'required',
+            timeouts: {
+              connect: '5s',
+              greeting: '5s',
+              command: '5s',
+              data: '10s',
+            },
+          }),
+        }),
+      ],
+    })
+    class MaintenanceMailModule {}
+    mailApp = await NestFactory.createApplicationContext(
+      MaintenanceMailModule,
+      { logger: false, abortOnError: false },
+    );
+    const privacy = await privacyCycle(
+      pool,
+      mailApp.get(Mailer),
+      process.env.PRIVACY_CONTACT_EMAIL ?? '',
+    );
     const core = new TemporaryDataPurgeService(
       new TransactionRunner(pool),
       new PostgresTemporaryDataPurgeRepository(),
@@ -52,21 +89,55 @@ async function main() {
             storage,
           )
         : undefined,
+      privacy.controls,
     );
+    const runCycle = async () => {
+      try {
+        const privacyResult = await privacy.run(limit, stop.signal);
+        const retention = await service.cycle(
+          limit,
+          () => new Date(),
+          stop.signal,
+        );
+        return {
+          ...retention,
+          privacy: privacyResult,
+          partial:
+            retention.partial ||
+            privacyResult.inactive.pending > 0 ||
+            privacyResult.deleted.pending > 0 ||
+            stop.signal.aborted,
+          failures: [
+            ...retention.failures,
+            ...privacyResult.inactive.failures,
+            ...privacyResult.deleted.failures,
+          ],
+        };
+      } catch {
+        await runner.run(
+          {
+            tipo: 'MANTENIMIENTO',
+            requestId: crypto.randomUUID(),
+            motivo: 'Fallo del ciclo operativo de privacidad.',
+          },
+          (tx) =>
+            tx.query(
+              "UPDATE criterika.estados_tareas SET estado='ERROR',ultima_ejecucion_en=$1,codigo_error='PRIVACY_CYCLE_FAILED' WHERE nombre=ANY($2::text[])",
+              [new Date(), ['DEPURACION', 'INACTIVIDAD', 'ELIMINACIONES']],
+            ),
+        );
+        throw new Error('PRIVACY_CYCLE_FAILED');
+      }
+    };
     if (once) {
-      const result = await withMaintenanceLease(pool, () =>
-        service.cycle(limit),
-      );
+      const result = await withMaintenanceLease(pool, () => runCycle());
       console.log(JSON.stringify(result));
       if (result.failures.length) process.exitCode = 1;
       else if (result.partial) process.exitCode = 2;
       return;
     }
     await runRegistrationLoop(
-      () =>
-        withMaintenanceLease(pool, () =>
-          service.cycle(limit, () => new Date(), stop.signal),
-        ),
+      () => withMaintenanceLease(pool, () => runCycle()),
       intervalMs,
       stop.signal,
       (result) => console.log(JSON.stringify(result)),
@@ -75,6 +146,7 @@ async function main() {
   } finally {
     process.removeListener('SIGINT', onSignal);
     process.removeListener('SIGTERM', onSignal);
+    await mailApp?.close();
     await pool.end();
   }
 }
