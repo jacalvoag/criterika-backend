@@ -27,6 +27,10 @@ export class PlayerLevelPreviewReader {
   find(tx: PoolClient, levelId: string) {
     return this.rows.findPublishedLevelPreview(tx, levelId);
   }
+
+  hasFirstApproval(tx: PoolClient, playerId: string, levelId: string) {
+    return this.rows.hasFirstApproval(tx, playerId, levelId);
+  }
 }
 
 @Module({

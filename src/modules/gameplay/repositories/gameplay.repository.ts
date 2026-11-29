@@ -211,6 +211,19 @@ export class GameplayRepository {
     return result.rows[0] ? mapExecution(result.rows[0]) : null;
   }
 
+  /** Public metadata only; unlike findCurrentExecution, never selects private content. */
+  async findCurrentExecutionId(client: PoolClient, intentoId: string): Promise<string | null> {
+    const result = await client.query<{ id: string }>(
+      `SELECT e.id FROM criterika.ejecuciones_actividad e
+       JOIN criterika.intentos_nivel i ON i.id=e.intento_id
+       JOIN criterika.actividades_intento ai ON ai.id=e.actividad_intento_id AND ai.intento_id=i.id
+       WHERE i.id=$1 AND i.estado='EN_CURSO' AND e.estado='EN_CURSO' AND ai.estado='EN_EJECUCION'`,
+      [intentoId],
+    );
+    if (result.rows.length > 1) throw new PersistenceInvariantError('Ejecuciones activas duplicadas.');
+    return result.rows[0]?.id ?? null;
+  }
+
   /** Includes closed executions so a confirmed interaction can be replayed first. */
   async lockExecution(
     client: PoolClient,
