@@ -1,0 +1,11 @@
+{
+  "version": "0008",
+  "description": "Avisos y actividad personal de inactividad",
+  "files": [
+    {
+      "path": "migrations/0008_inactividad/00_actividad.sql",
+      "sha256": "881fb6c77c3e2b100cf244f2ad00b17c780a6e86568f5585feb6b31c40fd596b"
+    }
+  ],
+  "checksum": "32537cb1d455f28787ca73094c1804943ea2833c26ce51a1d6000c8062500839"
+}
