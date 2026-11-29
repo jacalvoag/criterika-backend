@@ -43,6 +43,8 @@ export type RateLimitedOperation =
   | 'learning_path'
   | 'admin_legal_list'
   | 'admin_legal_detail'
+  | 'admin_legal_draft_create'
+  | 'admin_legal_draft_replace'
   | 'audit_list'
   | 'audit_detail'
   | 'maintenance_status'

@@ -4,12 +4,14 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { APPLICATION_SETTINGS } from './config/application-config.module.js';
 import type { ApplicationSettings } from './config/environment.js';
+import { configureBodyParsing } from './modules/legal/admin-legal-draft-body-parser.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     abortOnError: false,
   });
   app.enableShutdownHooks();
+  configureBodyParsing(app);
 
   try {
     const settings = app.get<ApplicationSettings>(APPLICATION_SETTINGS);
