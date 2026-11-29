@@ -142,7 +142,13 @@ describe.skipIf(!integrationEnabled)(
       request(app.getHttpServer())
         .get('/api/v1/shop/life-packages')
         .set('Authorization', `Bearer ${token}`);
+    /**
+     * Every POST of the suite shares the address and the one-minute counter of
+     * the purchase limit, so the 429 case knows how many came before it.
+     */
+    let posts = 0;
     const buy = (token: string, key: string | null, body: unknown) => {
+      posts++;
       const call = request(app.getHttpServer())
         .post('/api/v1/me/life-purchases')
         .set('Authorization', `Bearer ${token}`);
@@ -406,6 +412,24 @@ describe.skipIf(!integrationEnabled)(
       await prepare(PLAYER, { gems: 999, lives: 3 });
     });
 
+    it('con límite de vidas y saldo insuficientes a la vez responde LIFE_CAP_EXCEEDED', async () => {
+      // Decision 7: the life cap keeps priority over the balance.
+      await prepare(PLAYER, { gems: 0, lives: 1 });
+      const before = await effects(PLAYER);
+
+      const listed = await packages(tokens.player).expect(200);
+      expect(listed.body.paquetes[2]).toMatchObject({
+        id: 'VIDAS_5',
+        motivosBloqueo: ['SALDO_INSUFICIENTE', 'LIMITE_VIDAS'],
+      });
+      const r = await buy(tokens.player, randomUUID(), {
+        paqueteId: 'VIDAS_5',
+      }).expect(409);
+
+      expect(r.body).toMatchObject({ code: 'LIFE_CAP_EXCEEDED' });
+      expect(await effects(PLAYER)).toEqual(before);
+    });
+
     it('una cuenta sancionada no compra y la tienda lo indica', async () => {
       await prepare(SANCTIONED, { gems: 999, lives: 1 });
       const before = await effects(SANCTIONED);
@@ -530,6 +554,35 @@ describe.skipIf(!integrationEnabled)(
       expect(foreign.body).toMatchObject({ code: 'RESOURCE_NOT_FOUND' });
       expect(JSON.stringify(foreign.body)).not.toContain(PLAYER);
       await receipt(tokens.other, randomUUID()).expect(404);
+    });
+
+    it('un id de recibo mal formado responde 400 INVALID_REQUEST', async () => {
+      // Decision 8: malformed is 400; a valid foreign or missing UUID is 404.
+      for (const id of ['no-es-uuid', '123', `${randomUUID()}x`]) {
+        const r = await receipt(tokens.player, id).expect(400);
+        expect(r.body).toMatchObject({
+          code: 'INVALID_REQUEST',
+          requestId: r.headers['x-request-id'],
+        });
+      }
+    });
+
+    it('la compra admite 20 POST por dirección en un minuto y limita el siguiente', async () => {
+      // Decision 1. The earlier cases of this suite already used part of it.
+      expect(posts).toBeLessThan(20);
+      while (posts < 20)
+        expect((await buy('no-es-un-token', null, {})).status).toBe(401);
+
+      const limited = await buy('no-es-un-token', randomUUID(), {
+        paqueteId: 'VIDA_1',
+      }).expect(429);
+
+      expect(posts).toBe(21);
+      expect(Number(limited.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+      expect(limited.body).toMatchObject({ code: 'RATE_LIMITED' });
+      // GET routes keep their own counters.
+      await packages('no-es-un-token').expect(401);
+      await receipt('no-es-un-token', randomUUID()).expect(401);
     });
 
     it('el límite por dirección responde 429 antes de verificar el token', async () => {

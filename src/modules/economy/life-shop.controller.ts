@@ -40,7 +40,11 @@ import {
 } from './player-economy-rate-limit.guard.js';
 import { LIFE_PACKAGES, type LifePackageId } from './purchases.js';
 
-/** The contract asks for Retry-After on REQUEST_IN_PROGRESS without a value. */
+/**
+ * The contract asks for Retry-After on REQUEST_IN_PROGRESS without a value;
+ * decision 2 of the PR #81 review fixes it at one second. The 429 keeps the
+ * limiter's own value.
+ */
 const IN_PROGRESS_RETRY_SECONDS = 1;
 
 type ParsedBody =
