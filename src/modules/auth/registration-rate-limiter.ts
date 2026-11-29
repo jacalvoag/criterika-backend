@@ -34,6 +34,7 @@ const LIMITS: Record<Operation, number> = {
   acceptance_create: 20,
   audit_list: 60,
   audit_detail: 60,
+  maintenance_status: 60,
 };
 
 /**
