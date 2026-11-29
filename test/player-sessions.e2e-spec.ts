@@ -123,6 +123,17 @@ describe('Gestión de sesiones propias (HTTP)', () => {
       expect(r.headers['www-authenticate']).toBe('Bearer');
       expect(list).not.toHaveBeenCalled();
     });
+    it('si el servicio concluye 401 tras pasar la guarda, también lleva WWW-Authenticate', async () => {
+      list.mockResolvedValue({
+        kind: 'rejected',
+        code: 'AUTHENTICATION_REQUIRED',
+      });
+      const r = await get().expect(401);
+      expect(r.headers['www-authenticate']).toBe('Bearer');
+      expect(r.headers['content-type']).toContain('application/problem+json');
+      expect(r.headers['cache-control']).toBe('no-store');
+      expect(r.body.code).toBe('AUTHENTICATION_REQUIRED');
+    });
     it('límite de solicitudes: 429 con Retry-After', async () => {
       check.mockResolvedValue({ allowed: false, retryAfterSeconds: 7 });
       const r = await get().expect(429);
@@ -226,5 +237,65 @@ describe('Gestión de sesiones propias (HTTP)', () => {
       const r = await del().expect(500);
       expect(JSON.stringify(r.body)).not.toContain('secreto');
     });
+  });
+
+  describe('validación de la consulta con el servicio real', () => {
+    let real: INestApplication;
+    const read = vi.fn();
+    beforeEach(async () => {
+      read.mockReset().mockRejectedValue(new Error('no debe llegar a la base'));
+      const module = await Test.createTestingModule({
+        controllers: [PlayerSessionsHttpController],
+        providers: [
+          {
+            provide: PlayerSessionManagement,
+            useValue: new PlayerSessionManagement({
+              runner: { read, run: vi.fn() } as never,
+              management: {} as never,
+              sessions: {} as never,
+              idempotency: {} as never,
+            }),
+          },
+          { provide: REGISTRATION_RATE_LIMITER, useValue: { check } },
+          { provide: PlayerSessionVerifier, useValue: { verify } },
+          PlayerAuthGuard,
+        ],
+      }).compile();
+      real = module.createNestApplication();
+      await real.init();
+    });
+    afterEach(async () => {
+      await real.close();
+    });
+    const getReal = (query: string) =>
+      request(real.getHttpServer())
+        .get(`/api/v1/me/sessions${query}`)
+        .set('Authorization', 'Bearer x');
+
+    it.each(['abc', '1.5', '0', '101', '-1', '', '1e2'])(
+      'limit=%j es 422 VALIDATION_FAILED y no consulta la base',
+      async (value) => {
+        const r = await getReal(`?limit=${value}`).expect(422);
+        expect(r.body.code).toBe('VALIDATION_FAILED');
+        expect(read).not.toHaveBeenCalled();
+      },
+    );
+    it.each(['!!!', 'a'.repeat(513), 'e30'])(
+      'cursor=%s es 400 INVALID_CURSOR y no consulta la base',
+      async (value) => {
+        const r = await getReal(`?cursor=${value}`).expect(400);
+        expect(r.body.code).toBe('INVALID_CURSOR');
+        expect(read).not.toHaveBeenCalled();
+      },
+    );
+    it.each(['?otro=1', '?limit=1&limit=2', '?cursor=a&cursor=b'])(
+      '%s es 400 INVALID_REQUEST',
+      async (query) => {
+        expect((await getReal(query).expect(400)).body.code).toBe(
+          'INVALID_REQUEST',
+        );
+        expect(read).not.toHaveBeenCalled();
+      },
+    );
   });
 });
