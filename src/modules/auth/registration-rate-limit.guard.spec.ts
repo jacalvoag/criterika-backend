@@ -8,8 +8,8 @@ import {
 
 class Handlers {
   @RegistrationRateLimited('acceptance_list')
-  limited() {}
-  unmarked() {}
+  limited(this: void) {}
+  unmarked(this: void) {}
 }
 const context = (handler: () => void, ip: string | undefined) =>
   ({
