@@ -34,6 +34,9 @@ import { PlayerSessionManagement } from './player-session-management.js';
 import { PlayerSessionsHttpController } from './player-sessions-http.controller.js';
 import { PlayerProfileHttpController } from '../accounts/player-profile-http.controller.js';
 import { PlayerProfileService } from '../accounts/player-profile.service.js';
+import { PlayerAcceptancesHttpController } from '../legal/player-acceptances-http.controller.js';
+import { PlayerAcceptancesService } from '../legal/player-acceptances.js';
+import { RegistrationRateLimitGuard } from './registration-rate-limit.guard.js';
 import { PostgresSessionManagementRepository } from '../security/repositories/session-management.repository.js';
 import { IdempotencyStore } from '../../database/idempotency-store.js';
 import { PlayerLogoutService } from './player-logout.js';
@@ -91,6 +94,7 @@ export class RegistrationHttpModule {
         PlayerLogoutHttpController,
         PlayerSessionsHttpController,
         PlayerProfileHttpController,
+        PlayerAcceptancesHttpController,
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
@@ -154,6 +158,28 @@ export class RegistrationHttpModule {
               runner,
               profiles,
               states,
+              management,
+              idempotency,
+            }),
+        },
+        RegistrationRateLimitGuard,
+        {
+          provide: PlayerAcceptancesService,
+          inject: [
+            TransactionRunner,
+            RegistrationLegalService,
+            PostgresSessionManagementRepository,
+            IdempotencyStore,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            legal: RegistrationLegalService,
+            management: PostgresSessionManagementRepository,
+            idempotency: IdempotencyStore,
+          ) =>
+            new PlayerAcceptancesService({
+              runner,
+              acceptances: new PostgresLegalAcceptanceRepository(legal),
               management,
               idempotency,
             }),

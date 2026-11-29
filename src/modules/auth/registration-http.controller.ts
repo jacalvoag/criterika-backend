@@ -37,7 +37,9 @@ export type RateLimitedOperation =
   | 'session_list'
   | 'session_revoke'
   | 'profile_get'
-  | 'profile_update';
+  | 'profile_update'
+  | 'acceptance_list'
+  | 'acceptance_create';
 
 export const REGISTRATION_RATE_LIMITER = Symbol('REGISTRATION_RATE_LIMITER');
 
