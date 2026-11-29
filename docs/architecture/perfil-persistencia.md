@@ -34,7 +34,7 @@ Para completar las rutas `/me`:
 
 ## Auditoría y atomicidad
 
-La migración vigente comprueba titularidad de escrituras de jugadores, pero `auditar_cambio` solo registra cambios de administradores o mantenimiento. Una edición propia **no genera un evento administrativo**. No se suplanta al actor como sistema ni se modifica una migración ya aplicada. Si se acuerda auditar ediciones propias, requiere una decisión de política y una migración posterior que contemple el tipo de actor y su retención.
+La rectificación efectiva de `nombre` o `apellidos` por su titular se audita con un trigger específico de la migración `0002` (ver `auditoria-rectificacion-perfil.md`); `auditar_cambio` conserva su comportamiento para administración y mantenimiento. Una edición sin cambio de valores no genera evento.
 
 Los cambios administrativos existentes sí se auditan mediante el trigger, dentro de la misma transacción. La prueba comprueba vínculo con el titular y ausencia de valores de nombre/apellidos en el evento. Otra prueba fuerza un fallo del trigger en una base desechable y verifica que no se persista ni el cambio ni el evento. Esto verifica el mecanismo SQL existente, sin incorporar una nueva operación administrativa.
 
@@ -42,6 +42,6 @@ Los cambios administrativos existentes sí se auditan mediante el trigger, dentr
 
 `database/tests/perfil.integration.ts` se ejecuta con `npm run test:persistence` y las dos URL locales descritas en las otras suites: `PERSISTENCE_TEST_URL` para un login de `criterika_app` sin privilegios de propietario y `PERSISTENCE_TEST_ADMIN_URL` para el operador de la misma base `criterika_prueba_*`. Solo acepta loopback y una base desechable. Reinicia sus datos antes de cada caso; nunca debe apuntarse a RDS.
 
-Incluye proyección mínima, edición parcial, Unicode, rechazo de campos, titularidad, concurrencia, rollback, versión `bigint`, agotamiento de versión y política de auditoría. La excepción de tamaño de versión falla de forma controlada; no se envuelve ni se redondea el contador.
+Incluye proyección mínima, edición parcial, Unicode, rechazo de campos, titularidad, concurrencia, rollback, versión `bigint`, agotamiento de versión y auditoría de la rectificación propia. La excepción de tamaño de versión falla de forma controlada; no se envuelve ni se redondea el contador.
 
 Verificado en PostgreSQL 18.6 efímero con la migración sin cambios y login limitado: 36 casos de perfil y 129 casos de persistencia en total, más una prueba HTTP de registro sobre PostgreSQL. También pasaron las 624 pruebas unitarias, 13 HTTP ordinarias, build, tipos y lint. No se ejecutaron cambios ni pruebas contra RDS o Brevo.
