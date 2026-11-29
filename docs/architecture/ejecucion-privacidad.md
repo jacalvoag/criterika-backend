@@ -1,0 +1,13 @@
+# Ejecución operativa de privacidad
+
+La herramienta `privacy:operate` trabaja con un login de mantenimiento y exige un access token administrativo firmado, audiencia administrativa y confirmación reciente. Lo pide sin eco. Conocer un UUID o un correo no verifica al titular. La recepción, acreditación motivada, resolución y constancia de notificación son acciones distintas; el operador debe contrastar evidencia proporcional y documentar cómo la comprobó. Se revalida la sesión después de las esperas y antes de confirmar.
+
+La rectificación solo admite nombre, apellidos y fecha de nacimiento válida de una persona adulta; el cambio de correo requiere el desafío específico existente. No se editan rol, saldo ni progreso. Oposición/revocación aplican restricciones sobre finalidades aprobadas y revocan sesiones. Una restricción de finalidad necesaria puede impedir continuar el servicio; no se levanta publicando otro aviso.
+
+La cancelación bloquea operaciones, revoca sesiones y utiliza el cierre técnico de intentos CANCELADO/PRIVACIDAD, sin consumir otra vida. Registra un trabajo mínimo fuera del expediente: sobrevive al borrado y permite recuperar una respuesta perdida. El registro externo se confirma primero; siguen archivos/versiones, comprobación documentada de proveedores y supresión SQL. Los recibos de proveedores se conservan como SHA-256, fecha y administrador, no como copia de correos. No existe éxito simulado por ausencia de credenciales.
+
+La supresión SQL recorre únicamente relaciones entrantes desde la cuenta y sus evidencias. Conserva los catálogos compartidos; cualquier referencia inesperada hacia un catálogo hace fallar la transacción. No deshabilita FK ni triggers. La supresión acreditada por rol técnico evita recrear datos personales en eventos por cada fila; el trabajo/control mínimo acredita el cierre. Un bloqueo o archivo pendiente revierte el borrado. El control mínimo conserva la fecha original y no reinicia retención al restaurar.
+
+Acceso produce `PersonalDataExport` 1.0 JSON, con proyecciones expresas, sin secretos ni valores de terceros. Incluye únicamente binarios propios conservados, descargados fuera de la transacción. La sesión y el expediente se vuelven a verificar después. La copia de entrega queda en el directorio privado administrado y caduca a las 24 horas; no se crea URL pública. Generar la copia no acredita su entrega: el operador registra por separado la notificación verificada. La ejecución del trabajador de retención también elimina esas copias temporales.
+
+La integración real de IAM/S3, la comprobación de Brevo/Gmail y el envío/entrega al titular requieren la sesión operativa del responsable. El procedimiento y comandos se consolidan en `docs/development/cierre-operativo-privacidad.md`.
