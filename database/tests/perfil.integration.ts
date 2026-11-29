@@ -314,12 +314,21 @@ it('rechaza el agotamiento de bigint sin modificar el perfil', async () => {
   ).rejects.toBeInstanceOf(PersistenceInvariantError);
   expect(await read()).toEqual(before);
 });
-it('respeta la política SQL vigente: la edición propia no crea eventos administrativos', async () => {
-  const audit = () =>
-    operator.query('SELECT id FROM criterika.eventos_auditoria ORDER BY id');
-  const before = (await audit()).rows;
+it('la edición propia efectiva deja un evento del titular y repetir los mismos valores no deja otro', async () => {
+  const audit = async () =>
+    (
+      await operator.query(
+        "SELECT actor_tipo,administrador_id FROM criterika.eventos_auditoria WHERE recurso_id=$1 AND actor_tipo='JUGADOR'",
+        [player],
+      )
+    ).rows;
+  expect(await audit()).toEqual([]);
   await own((tx) => profiles.updateOwned(tx, player, 1n, { nombre: 'Propia' }));
-  expect((await audit()).rows).toEqual(before);
+  expect(await audit()).toEqual([
+    { actor_tipo: 'JUGADOR', administrador_id: null },
+  ]);
+  await own((tx) => profiles.updateOwned(tx, player, 2n, { nombre: 'Propia' }));
+  expect(await audit()).toHaveLength(1);
 });
 it('mantiene la situación de cancelación para que accounts aplique la política funcional', async () => {
   await runner.run(
