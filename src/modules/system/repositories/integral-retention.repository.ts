@@ -1,13 +1,12 @@
+import {
+  collectAccountScope,
+  deleteSelectedScope,
+} from '../../../operations/privacy/account-erasure.js';
 import type { PoolClient } from 'pg';
 import { PersistenceInvariantError } from '../../../database/persistence-values.js';
 
-/** Global retention lock is short-lived; never held during external calls. */
-export async function retentionGate(tx: PoolClient) {
-  await tx.query(
-    "SELECT pg_advisory_xact_lock(hashtextextended('criterika:retention:v1',0))",
-  );
-  await tx.query("SELECT set_config('criterika.purga','true',true)");
-}
+import { retentionGate } from '../../../database/retention-gate.js';
+export { retentionGate } from '../../../database/retention-gate.js';
 function input(at: Date, limit: number) {
   if (
     !Number.isFinite(+at) ||
@@ -128,11 +127,30 @@ export class PostgresIntegralRetentionRepository {
     ]);
     return ids.length;
   }
+  async purgeClosedCases(tx: PoolClient, at: Date, limit: number) {
+    input(at, limit);
+    await retentionGate(tx);
+    const { rows } = await tx.query<{ id: string }>(
+      `SELECT s.id FROM criterika.solicitudes_privacidad s WHERE estado='COMPLETADA' AND expira_informacion_personal_en<=$1
+     AND NOT control_sql.retencion_bloqueada('SOLICITUD',s.id,s.titular_cuenta_id,$1)
+     AND NOT EXISTS(SELECT 1 FROM criterika.resoluciones_privacidad r WHERE r.solicitud_id=s.id AND r.bloqueo_hasta>$1)
+     AND NOT EXISTS(SELECT 1 FROM criterika.adjuntos_privacidad ap WHERE ap.solicitud_id=s.id)
+     ORDER BY expira_informacion_personal_en,id LIMIT $2 FOR UPDATE SKIP LOCKED`,
+      [at, limit],
+    );
+    for (const row of rows)
+      await deleteSelectedScope(
+        tx,
+        await collectAccountScope(tx, row.id, 'solicitudes_privacidad'),
+      );
+    return rows.length;
+  }
   async pending(tx: PoolClient, at: Date) {
     const { rows } = await tx.query<{ total: string }>(
       `SELECT (
       (SELECT count(*) FROM criterika.aceptaciones_legales WHERE ip IS NOT NULL AND aceptada_en<=$1::timestamptz-interval '30 days')+
       (SELECT count(*) FROM criterika.eventos_auditoria WHERE expira_en<=$1)+
+      (SELECT count(*) FROM criterika.solicitudes_privacidad WHERE estado='COMPLETADA' AND expira_informacion_personal_en<=$1)+
       (SELECT count(*) FROM criterika.desafios_verificacion WHERE finalidad IN ('ENTRADA_ARCO','RECTIFICACION_CORREO') AND LEAST(usado_en,expira_en)<=$1::timestamptz-interval '1 hour')+
       (SELECT count(*) FROM criterika.archivos WHERE uso='EVIDENCIA_PRIVACIDAD' AND estado IN ('PENDIENTE_BORRADO','BORRADO'))+
       (SELECT count(DISTINCT a.id) FROM criterika.archivos a JOIN criterika.adjuntos_privacidad ap ON ap.archivo_id=a.id JOIN criterika.solicitudes_privacidad s ON s.id=ap.solicitud_id

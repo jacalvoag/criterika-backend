@@ -78,3 +78,9 @@ describe('purgeSettings', () => {
     ).toBe(30 * day);
   });
 });
+
+it('no permite un intervalo que vuelva obsoleto el registro externo', () => {
+  expect(() => purgeSettings({ ...base, PURGE_INTERVAL_MS: '300000' })).toThrow(
+    'Configuración inválida: PURGE_INTERVAL_MS.',
+  );
+});

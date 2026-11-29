@@ -23,6 +23,7 @@ export class IntegralRetentionService {
     const result = {
       ...base,
       ips: 0,
+      cases: 0,
       audit: 0,
       arco: 0,
       scheduled: 0,
@@ -36,6 +37,7 @@ export class IntegralRetentionService {
       ['ips', this.repository.purgeAcceptanceIps.bind(this.repository)],
       ['audit', this.repository.purgeAudit.bind(this.repository)],
       ['arco', this.repository.purgeArcoChallenges.bind(this.repository)],
+      ['cases', this.repository.purgeClosedCases.bind(this.repository)],
       ['scheduled', this.repository.scheduleAttachments.bind(this.repository)],
     ] as const) {
       for (let pass = 0; pass < 20; pass++) {
@@ -97,6 +99,10 @@ export class IntegralRetentionService {
       result.pending += await this.runner.read((tx) =>
         this.repository.pending(tx, clock()),
       );
+      result.partial ||=
+        result.pending > 0 ||
+        result.uncovered.length > 0 ||
+        result.filesHeld > 0;
       const failure = result.failures[0];
       await this.runner.run(
         {

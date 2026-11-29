@@ -6,13 +6,10 @@ import type { PurgeCycleResult } from './temporary-data-purge.service.js';
  * Remove an entry only in the change that actually purges it. While this list
  * is not empty the task can never be reported as `OK`.
  */
-export const UNCOVERED_CATEGORIES = [
-  'IDEMPOTENCIA',
-  'ACEPTACIONES_IP',
-  'AUDITORIA',
-  'ADJUNTOS',
-  'CONTROLES_ELIMINACION',
-  'DESAFIOS_ARCO',
+export const UNCOVERED_CATEGORIES: readonly string[] = [];
+// The temporary-data subcycle is not the integral coordinator and cannot claim global coverage.
+export const CORE_UNCOVERED_CATEGORIES = [
+  'INTEGRAL_COORDINATOR_REQUIRED',
 ] as const;
 
 export interface TaskOutcome {

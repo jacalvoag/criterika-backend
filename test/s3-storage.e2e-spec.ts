@@ -81,3 +81,75 @@ describe.skipIf(process.env.S3_STORAGE_TEST !== '1')(
     }, 30000);
   },
 );
+
+describe.skipIf(process.env.S3_STORAGE_TEST !== '1')(
+  'registro firmado sobre S3 compatible real',
+  () => {
+    it('mantiene todas las marcas con escrituras CAS concurrentes y verifica la privacidad del bucket', async () => {
+      const { S3PrivateDocuments } =
+        await import('../src/infrastructure/storage/s3-private-documents.js');
+      const { SignedDeletionLedger } =
+        await import('../src/operations/backups/deletion-ledger.js');
+      const { randomUUID } = await import('node:crypto');
+      const { AwsCli } =
+        await import('../src/infrastructure/storage/aws-cli.js');
+      const aws = new AwsCli(
+          process.env.AWS_REGION ?? 'us-east-1',
+          process.env.PRIVACY_S3_TEST_ENDPOINT??process.env.S3_TEST_ENDPOINT,
+          process.env.AWS_CLI_BIN ?? 'aws',
+        ),
+        bucket = 'criterika-ledger-' + randomUUID();
+      await aws.call('s3api', 'create-bucket', ['--bucket', bucket]);
+      try {
+        await aws.call('s3api', 'put-public-access-block', [
+          '--bucket',
+          bucket,
+          '--public-access-block-configuration',
+          JSON.stringify({
+            BlockPublicAcls: true,
+            IgnorePublicAcls: true,
+            BlockPublicPolicy: true,
+            RestrictPublicBuckets: true,
+          }),
+        ]);
+        await aws.call('s3api', 'put-bucket-encryption', [
+          '--bucket',
+          bucket,
+          '--server-side-encryption-configuration',
+          JSON.stringify({
+            Rules: [
+              {
+                ApplyServerSideEncryptionByDefault: { SSEAlgorithm: 'AES256' },
+              },
+            ],
+          }),
+        ]);
+        const store = new S3PrivateDocuments(aws, bucket, 'ledger/');
+        await store.assertPrivate();
+        const ledger = new SignedDeletionLedger(
+          store,
+          Buffer.alloc(32, 7),
+          randomUUID(),
+        );
+        await ledger.initialize();
+        const at = new Date().toISOString();
+        const rows = Array.from({ length: 2 }, () => ({
+          id: randomUUID(),
+          accountId: randomUUID(),
+          registeredAt: at,
+          purgedAt: null,
+        }));
+        await Promise.all(rows.map((row) => ledger.record(row)));
+        expect((await ledger.read(true)).document.records).toHaveLength(2);
+      } finally {
+        await aws.call('s3api', 'delete-object', [
+          '--bucket',
+          bucket,
+          '--key',
+          'ledger/deletions-v1.json',
+        ]);
+        await aws.call('s3api', 'delete-bucket', ['--bucket', bucket]);
+      }
+    }, 30000);
+  },
+);

@@ -21,7 +21,9 @@ export class S3PrivateDocuments {
     if (
       !key.startsWith(this.prefix) ||
       key.includes('..') ||
-      /[\x00-\x1f\x7f]/.test(key) ||
+      Array.from(key).some(
+        (c) => c.codePointAt(0)! < 32 || c.codePointAt(0) === 127,
+      ) ||
       key.length > 1024
     )
       throw new AwsOperationError('S3_KEY_OUT_OF_SCOPE');
@@ -45,7 +47,10 @@ export class S3PrivateDocuments {
       ]);
       if ((await stat(path)).size > 16 * 1024 * 1024)
         throw new AwsOperationError('OBJECT_TOO_LARGE');
-      return { body: await readFile(path), etag: String(meta.ETag ?? '') };
+      return {
+        body: await readFile(path),
+        etag: typeof meta.ETag === 'string' ? meta.ETag : '',
+      };
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

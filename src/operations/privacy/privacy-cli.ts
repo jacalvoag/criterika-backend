@@ -1,7 +1,6 @@
 import { writePrivateExport } from './private-exports.js';
 import { createPublicKey } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { registrationSettings } from '../../config/registration-settings.js';
 import { TransactionRunner } from '../../database/transaction-runner.js';
 import { AdminSessionVerifier } from '../../modules/security/admin-session-verifier.js';
 import { PostgresSessionAccessRepository } from '../../modules/security/repositories/session-access.repository.js';
@@ -28,14 +27,14 @@ export async function privacyCli(args: string[]) {
   const pool = createMaintenancePool(purgeSettings(process.env).database);
   try {
     await assertMaintenanceRole(pool);
-    const settings = registrationSettings(process.env),
+    const settings = await operatorTokenSettings(),
       runner = new TransactionRunner(pool);
     let token = await hiddenInput(
       'Access token administrativo (confirmación de identidad reciente): ',
     );
     const identity = await new AdminSessionVerifier(
       {
-        publicKey: createPublicKey(settings.jwtPrivateKey),
+        publicKey: createPublicKey(settings.publicKey),
         issuer: settings.jwtIssuer,
         audience: settings.jwtAdminAudience,
         keyId: settings.jwtKeyId,
@@ -75,6 +74,12 @@ export async function privacyCli(args: string[]) {
           admin,
           String(input.caseId),
           String(input.notificationEvidence),
+        );
+      case 'access-delivered':
+        return await cases.confirmAccessDelivery(
+          admin,
+          String(input.caseId),
+          String(input.reason),
         );
       case 'provider-receipt':
         return await cases.providerReceipt(
@@ -126,4 +131,24 @@ export async function privacyCli(args: string[]) {
   } finally {
     await pool.end();
   }
+}
+
+async function operatorTokenSettings() {
+  const required = (name: string) => {
+    const value = process.env[name];
+    if (!value?.trim())
+      throw new PrivacyOperationError(
+        'ADMIN_VERIFICATION_CONFIGURATION_MISSING',
+      );
+    return value;
+  };
+  const audience = process.env.JWT_ADMIN_AUDIENCE ?? 'criterika-admin';
+  if (audience === required('JWT_AUDIENCE'))
+    throw new PrivacyOperationError('ADMIN_VERIFICATION_CONFIGURATION_INVALID');
+  return {
+    publicKey: await readFile(required('JWT_PUBLIC_KEY_FILE'), 'utf8'),
+    jwtIssuer: required('JWT_ISSUER'),
+    jwtAdminAudience: audience,
+    jwtKeyId: required('JWT_KEY_ID'),
+  };
 }

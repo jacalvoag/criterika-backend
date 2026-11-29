@@ -22,7 +22,7 @@ export async function withMaintenanceLease<T>(
       if (locked) await client.query('SELECT pg_advisory_unlock(763151,2006)');
     } catch {
       discard = true;
-      throw new Error('MAINTENANCE_LEASE_RELEASE_FAILED');
+      // Destroying the connection releases its session lock; preserve any work error.
     } finally {
       client.release(discard);
     }
