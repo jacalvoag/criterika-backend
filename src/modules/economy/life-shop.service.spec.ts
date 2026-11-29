@@ -291,7 +291,11 @@ describe('LifeShopService.purchase', () => {
       'session',
       'account',
       'acceptance',
+      'session',
+      'account',
       'purchase',
+      'session',
+      'account',
       'confirm',
     ]);
     expect(runs).toEqual([
@@ -388,6 +392,118 @@ describe('LifeShopService.purchase', () => {
     expect(await service.purchase(player, input)).toEqual({
       kind: 'rejected',
       code: 'AUTHENTICATION_REQUIRED',
+    });
+  });
+
+  describe('revalidación con un instante nuevo después de las esperas', () => {
+    /** Each reading of the server clock is one minute after the previous one. */
+    function ticking(d: ReturnType<typeof setup>['d']) {
+      let n = 0;
+      d.clock = () => new Date(at.getTime() + n++ * 60_000);
+    }
+    const minute = (n: number) => new Date(at.getTime() + n * 60_000);
+
+    it('la sesión y la cuenta se autorizan otra vez tras la espera legal y tras purchaseOwned, sin reutilizar el instante previo', async () => {
+      const { d } = setup();
+      ticking(d);
+      const service = new LifeShopService(d as unknown as LifeShopDependencies);
+
+      await service.purchase(player, input);
+
+      // claim (0), first check (1), after the legal wait (2), after the purchase (3).
+      expect(
+        d.management.isOwnedActive.mock.calls.map((c: unknown[]) => c[3]),
+      ).toEqual([minute(1), minute(2), minute(3)]);
+      expect(
+        d.accounts.authorize.mock.calls.map((c: unknown[]) => c[3]),
+      ).toEqual([minute(1), minute(2), minute(3)]);
+    });
+
+    it.each([
+      ['la sesión vence durante la espera legal', 'session', 2],
+      ['una sanción entra en vigor durante la espera legal', 'account', 2],
+    ] as const)('%s: rechaza sin comprar', async (_, check, call) => {
+      const { d, service, runs } = setup();
+      if (check === 'session')
+        d.management.isOwnedActive.mockImplementation(
+          async () => d.management.isOwnedActive.mock.calls.length < call,
+        );
+      else
+        d.accounts.authorize.mockImplementation(async () =>
+          d.accounts.authorize.mock.calls.length < call
+            ? { ok: true, estado: 'ACTIVA' }
+            : { ok: false, reason: 'ACCOUNT_RESTRICTED', estado: 'SUSPENDIDA' },
+        );
+
+      expect(await service.purchase(player, input)).toEqual({
+        kind: 'rejected',
+        code:
+          check === 'session'
+            ? 'AUTHENTICATION_REQUIRED'
+            : 'ACCOUNT_RESTRICTED',
+      });
+      expect(d.purchases.purchaseOwned).not.toHaveBeenCalled();
+      expect(runs[0].failed).toBe(true);
+    });
+
+    it.each([
+      ['la sesión vence', 'session', 'AUTHENTICATION_REQUIRED'],
+      ['la cuenta queda restringida', 'account', 'ACCOUNT_RESTRICTED'],
+    ] as const)(
+      '%s durante purchaseOwned: el rechazo se lanza dentro de la transacción y no confirma la clave',
+      async (_, check, code) => {
+        const { d, service, runs } = setup();
+        if (check === 'session')
+          d.management.isOwnedActive.mockImplementation(
+            async () => d.management.isOwnedActive.mock.calls.length < 3,
+          );
+        else
+          d.accounts.authorize.mockImplementation(async () =>
+            d.accounts.authorize.mock.calls.length < 3
+              ? { ok: true, estado: 'ACTIVA' }
+              : {
+                  ok: false,
+                  reason: 'ACCOUNT_RESTRICTED',
+                  estado: 'SUSPENDIDA',
+                },
+          );
+
+        expect(await service.purchase(player, input)).toEqual({
+          kind: 'rejected',
+          code,
+        });
+        expect(d.purchases.purchaseOwned).toHaveBeenCalledOnce();
+        expect(d.idempotency.confirm).not.toHaveBeenCalled();
+        // Thrown inside the transaction: the runner rolls back the effects.
+        expect(runs[0].failed).toBe(true);
+      },
+    );
+
+    it('un replay es recuperación histórica: no reautoriza la cuenta ni la aceptación', async () => {
+      const { d, service } = setup();
+      d.accounts.authorize.mockResolvedValue({
+        ok: false,
+        reason: 'ACCOUNT_RESTRICTED',
+        estado: 'SUSPENDIDA',
+      });
+      d.acceptances.authorize.mockResolvedValue({
+        ok: false,
+        reason: 'ACCEPTANCE_REQUIRED',
+      });
+      d.idempotency.claim.mockResolvedValue({
+        kind: 'REPLAY',
+        codigoHttp: 201,
+        respuesta: receiptView,
+      });
+
+      expect(await service.purchase(player, input)).toEqual({
+        kind: 'purchased',
+        receipt: receiptView,
+        replayed: true,
+      });
+      expect(d.accounts.authorize).not.toHaveBeenCalled();
+      expect(d.acceptances.authorize).not.toHaveBeenCalled();
+      expect(d.purchases.purchaseOwned).not.toHaveBeenCalled();
     });
   });
 

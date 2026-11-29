@@ -288,8 +288,11 @@ export class LifeShopService {
   /**
    * POST /me/life-purchases. Locks the account and the session, claims the
    * key (the order of the other writers), checks the session again after the
-   * waits, then the account and the acceptance, and buys. Any rejection
-   * throws, so the purchase, the claim and every effect roll back together.
+   * waits, then the account and the acceptance, and buys. The session and the
+   * account are authorized again with a fresh instant after the legal wait and
+   * after purchaseOwned, before confirming. Any rejection throws, so the
+   * purchase, the claim and every effect roll back together. A replay is a
+   * historical recovery: it only needs the active session (decision 4).
    */
   async purchase(
     player: VerifiedPlayer,
@@ -334,18 +337,8 @@ export class LifeShopService {
             throw new Rejection('REQUEST_IN_PROGRESS');
           if (claim.kind === 'EXPIRED') throw new Rejection('STATE_CONFLICT');
 
-          const account = await this.d.accounts.authorize(
-            tx,
-            player.accountId,
-            'PURCHASE',
-            at,
-          );
-          if (!account.ok)
-            throw new Rejection(
-              account.reason === 'ACCOUNT_UNAVAILABLE'
-                ? 'AUTHENTICATION_REQUIRED'
-                : 'ACCOUNT_RESTRICTED',
-            );
+          await this.authorizeAccount(tx, player, at);
+          // Holds the shared legal lock until the end of the transaction.
           const acceptance = await this.d.acceptances.authorize(
             tx,
             player.accountId,
@@ -353,6 +346,9 @@ export class LifeShopService {
             { lockCurrentDocuments: true },
           );
           if (!acceptance.ok) throw new Rejection(acceptance.reason);
+          // The legal selection may have waited for a publication: the session
+          // can expire and a scheduled sanction can start meanwhile.
+          await this.authorizeAt(tx, player, this.clock());
 
           const outcome = await this.d.purchases.purchaseOwned(
             tx,
@@ -366,6 +362,10 @@ export class LifeShopService {
             throw new PersistenceInvariantError(
               `Compra de vidas inconsistente: ${outcome.kind}.`,
             );
+          // purchaseOwned may have waited for the player locks and has already
+          // written the charge, the lives, the movement and the receipt. A
+          // rejection here throws inside the transaction and rolls them back.
+          await this.authorizeAt(tx, player, this.clock());
           const receipt = receiptView(outcome.receipt);
           await this.d.idempotency.confirm(
             tx,
@@ -397,6 +397,33 @@ export class LifeShopService {
         ? { kind: 'receipt', receipt: receiptView(receipt) }
         : { kind: 'rejected', code: 'RESOURCE_NOT_FOUND' };
     });
+  }
+
+  /** Session and PURCHASE capability at `at`; throws so the transaction rolls back. */
+  private async authorizeAt(tx: PoolClient, player: VerifiedPlayer, at: Date) {
+    if (!(await this.sessionActive(tx, player, at)))
+      throw new Rejection('AUTHENTICATION_REQUIRED');
+    await this.authorizeAccount(tx, player, at);
+  }
+
+  /** Sanctions are resolved by PlayerAccountAccessService, never here. */
+  private async authorizeAccount(
+    tx: PoolClient,
+    player: VerifiedPlayer,
+    at: Date,
+  ) {
+    const account = await this.d.accounts.authorize(
+      tx,
+      player.accountId,
+      'PURCHASE',
+      at,
+    );
+    if (!account.ok)
+      throw new Rejection(
+        account.reason === 'ACCOUNT_UNAVAILABLE'
+          ? 'AUTHENTICATION_REQUIRED'
+          : 'ACCOUNT_RESTRICTED',
+      );
   }
 
   private sessionActive(tx: PoolClient, player: VerifiedPlayer, at: Date) {
