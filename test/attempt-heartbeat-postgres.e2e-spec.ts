@@ -145,6 +145,40 @@ describe.skipIf(!enabled)(
       vi.unstubAllEnvs();
     });
 
+    it('consulta el intento propio vigente sin alterar el estado ni exponer soluciones', async () => {
+      const created = await createAttempt(5_000);
+      const before = await snapshot(created.attempt.id);
+      const response = await request(app.getHttpServer())
+        .get('/api/v1/me/attempts/current')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(response.body.intento).toMatchObject({
+        id: created.attempt.id,
+        estado: 'EN_CURSO',
+        ejecucionActualId: created.ejecucion.id,
+        vidaReservada: true,
+      });
+      expect(JSON.stringify(response.body)).not.toMatch(
+        /contenido|solucion|respuestaCorrecta/,
+      );
+      expect(await snapshot(created.attempt.id)).toEqual(before);
+      const other = await request(app.getHttpServer())
+        .get('/api/v1/me/attempts/current')
+        .set('Authorization', `Bearer ${otherToken}`)
+        .expect(200);
+      expect(other.body).toEqual({ intento: null });
+    });
+    it('no ofrece el intento vencido ni modifica su reserva al consultar', async () => {
+      const created = await createAttempt(60_100);
+      const before = await snapshot(created.attempt.id);
+      const response = await request(app.getHttpServer())
+        .get('/api/v1/me/attempts/current')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      expect(response.body).toEqual({ intento: null });
+      expect(await snapshot(created.attempt.id)).toEqual(before);
+    });
+
     it('renueva un intento vigente sin consumir vidas', async () => {
       const created = await createAttempt(5_000);
       const before = await snapshot(created.attempt.id);
