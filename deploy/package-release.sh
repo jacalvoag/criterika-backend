@@ -39,6 +39,7 @@ cp -R dist "$stage/dist"
 cp package.json package-lock.json "$stage/"
 mkdir -p "$stage/deploy/systemd"
 cp deploy/Caddyfile "$stage/deploy/"
+cp deploy/activate-release.sh "$stage/deploy/"
 
 for service in criterika-api criterika-registration-worker criterika-purge-worker
 do
