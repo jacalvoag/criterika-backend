@@ -2,7 +2,8 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ThrottlerStorageService } from '@nestjs/throttler';
 
-export type PlayerEconomyRoute = 'economy' | 'progress' | 'gem_movements';
+export type PlayerEconomyRoute =
+  'economy' | 'progress' | 'gem_movements' | 'attempt_heartbeat';
 
 export type PlayerEconomyRateLimit =
   { allowed: true } | { allowed: false; retryAfterSeconds: number };
