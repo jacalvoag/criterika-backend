@@ -77,4 +77,18 @@ SELECT checksum = :'huella_0004' AS coincide FROM control_sql.migraciones WHERE 
 DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
 \endif
 \endif
+SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='0005') AS pendiente \gset
+\if :pendiente
+BEGIN;
+\ir migrations/0005_transicion_idempotencia/00_protocolo.sql
+INSERT INTO control_sql.migraciones(version,descripcion,checksum) VALUES ('0005','Transicion persistida y rechazo temporal de claves idempotentes', :'huella_0005');
+COMMIT;
+\else
+SELECT checksum = :'huella_0005' AS coincide FROM control_sql.migraciones WHERE version='0005' \gset
+\if :coincide
+\echo Migracion 0005 ya aplicada; sin cambios.
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
+\endif
+\endif
 SELECT pg_advisory_unlock(763151,1000);

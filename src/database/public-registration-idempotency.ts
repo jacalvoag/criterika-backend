@@ -6,6 +6,7 @@ import {
   PersistenceInvariantError,
   type JsonValue,
 } from './persistence-values.js';
+import { idempotencyKeyExpired } from './idempotency-key-policy.js';
 import { findRetiredMark } from './idempotency-marks.js';
 import { ProtectedPayloadCipher } from './protected-payload.js';
 
@@ -85,6 +86,8 @@ export class PublicRegistrationIdempotency {
       fingerprint.length !== 32
     )
       throw new PersistenceInvariantError();
+    if (await idempotencyKeyExpired(tx, i.key, clock()))
+      return { kind: 'EXPIRED' };
     const scope = this.hash('scope', {
       key: i.key.toLowerCase(),
       route: i.route,
@@ -105,6 +108,14 @@ export class PublicRegistrationIdempotency {
         new Date(created.getTime() + 86400000),
       ],
     );
+    if (await idempotencyKeyExpired(tx, i.key, clock())) {
+      if (ins.rows[0])
+        await tx.query(
+          'DELETE FROM criterika.controles_idempotencia WHERE id=$1',
+          [ins.rows[0].id],
+        );
+      return { kind: 'EXPIRED' };
+    }
     if (ins.rows[0]) {
       // A purge may have retired this key before the insert; its mark commits
       // with the row's deletion, so it is visible to this later statement.

@@ -6,6 +6,7 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { idempotencyKeyExpired } from './idempotency-key-policy.js';
 import { findRetiredMark } from './idempotency-marks.js';
 import {
   canonicalJson,
@@ -105,6 +106,8 @@ export class IdempotencyStore {
         throw new PersistenceInvariantError('Instante de servidor inválido.');
       return value;
     };
+    if (await idempotencyKeyExpired(client, identity.clave, evaluatedAt()))
+      return { kind: 'EXPIRED' };
     const scope = this.hash('scope', {
       cuentaId: identity.cuentaId,
       sesionId: identity.sesionId,
@@ -119,6 +122,8 @@ export class IdempotencyStore {
        FOR UPDATE`,
       values,
     );
+    if (await idempotencyKeyExpired(client, identity.clave, evaluatedAt()))
+      return { kind: 'EXPIRED' };
     if (previous.rows[0])
       return this.recognized(
         client,
@@ -141,6 +146,14 @@ export class IdempotencyStore {
         new Date(now.getTime() + 86_400_000),
       ],
     );
+    if (await idempotencyKeyExpired(client, identity.clave, evaluatedAt())) {
+      if (inserted.rows[0])
+        await client.query(
+          'DELETE FROM criterika.controles_idempotencia WHERE id=$1',
+          [inserted.rows[0].id],
+        );
+      return { kind: 'EXPIRED' };
+    }
     if (inserted.rows[0]) {
       // A purge may have retired this key between the first read and the
       // insert; its mark commits with the row's deletion, so it is visible now.

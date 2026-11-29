@@ -59,12 +59,12 @@ export class PostgresIdempotencyRetentionRepository {
          FOR UPDATE SKIP LOCKED
        ), marked AS (
          INSERT INTO criterika.marcas_idempotencia_vencida
-           (marca_hash, huella_solicitud, sujeto_hash, publica, creada_en, conservar_hasta)
+           (marca_hash, huella_solicitud, sujeto_hash, publica, creada_en, conservar_hasta, solicitud_vencio_en, clave_version7)
          SELECT ${MARK_HASH_OF_COLUMNS}, c.huella_solicitud,
                 CASE WHEN c.cuenta_id IS NULL THEN NULL
                      ELSE sha256(convert_to(c.cuenta_id::text, 'UTF8')) END,
                 c.ambito_publico,
-                $1, CASE WHEN c.ambito_publico THEN NULL ELSE $3::timestamptz END
+                $1, CASE WHEN c.ambito_publico THEN NULL ELSE $3::timestamptz END, c.expira_en, substring(c.clave::text,15,1)='7'
          FROM due c
          ON CONFLICT (marca_hash) DO NOTHING
        )
@@ -88,7 +88,9 @@ export class PostgresIdempotencyRetentionRepository {
     const { rowCount } = await tx.query(
       `WITH due AS (
          SELECT marca_hash FROM criterika.marcas_idempotencia_vencida
-         WHERE NOT publica AND conservar_hasta <= $1
+         WHERE (NOT publica AND conservar_hasta <= $1)
+            OR (publica AND solicitud_vencio_en + interval '30 days' <= $1
+              AND (clave_version7 OR EXISTS (SELECT 1 FROM control_sql.protocolo_idempotencia p WHERE p.unico AND p.legado_hasta <= $1)))
          ORDER BY conservar_hasta, marca_hash
          LIMIT $2
          FOR UPDATE SKIP LOCKED

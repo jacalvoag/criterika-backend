@@ -106,11 +106,13 @@ describe('retiro de claves de idempotencia vencidas', () => {
        WHERE table_schema='criterika' AND table_name='marcas_idempotencia_vencida'`,
     );
     expect(columns.rows.map((c) => c.column_name).sort()).toEqual([
+      'clave_version7',
       'conservar_hasta',
       'creada_en',
       'huella_solicitud',
       'marca_hash',
       'publica',
+      'solicitud_vencio_en',
       'sujeto_hash',
     ]);
     const fks = await operator.query(
@@ -279,7 +281,7 @@ describe('una clave retirada de un ámbito autenticado nunca vuelve a ser nueva'
 
 const FAR = 400 * day;
 
-describe('almacén público: la marca no se elimina automáticamente', () => {
+describe('almacén público: retiro finito después de la transición', () => {
   const publicStore = new PublicRegistrationIdempotency(
     Buffer.alloc(32, 11),
     Buffer.alloc(32, 22),
@@ -306,12 +308,12 @@ describe('almacén público: la marca no se elimina automáticamente', () => {
     expect(await retire(10, at0(2 * day))).toBe(1);
     const [stored] = await marks();
     expect(stored).toMatchObject({ publica: true, conservar_hasta: null });
-    // Ningún horizonte de purga elimina la marca pública.
-    for (const horizon of [32 * day, 33 * day, FAR])
-      expect(await purgeMarks(50, at0(horizon))).toBe(0);
-    expect(await marks()).toHaveLength(1);
+    expect(await claim(same, at0(3 * day))).toBe('EXPIRED');
+    expect(await claim(Buffer.alloc(32, 6), at0(3 * day))).toBe('MISMATCH');
+    expect(await purgeMarks(50, at0(FAR))).toBe(1);
+    expect(await marks()).toHaveLength(0);
     expect(await claim(same, at0(FAR + day))).toBe('EXPIRED');
-    expect(await claim(Buffer.alloc(32, 6), at0(FAR + day))).toBe('MISMATCH');
+    expect(await claim(Buffer.alloc(32, 6), at0(FAR + day))).toBe('EXPIRED');
     expect(
       (await operator.query('SELECT 1 FROM criterika.controles_idempotencia'))
         .rowCount,

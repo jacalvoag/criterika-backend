@@ -1,0 +1,11 @@
+{
+  "version": "0005",
+  "description": "Transicion persistida y rechazo temporal de claves idempotentes",
+  "files": [
+    {
+      "path": "migrations/0005_transicion_idempotencia/00_protocolo.sql",
+      "sha256": "e6a5b6626ae869084d50f65da135bd5cea1d322b6e0f98f93cb8f722c2f55938"
+    }
+  ],
+  "checksum": "619ab91f50eb524fbea84747a9b987c41f303d157898fa0c400cf3fa6a280ba3"
+}

@@ -314,18 +314,24 @@ it('retirada la fila y alcanzado el horizonte de purga, la clave no crea otra se
     await maintenance.run(context(), (tx) =>
       retention.purgeExpiredMarks(tx, far, 10),
     ),
-  ).toBe(0);
-  const same = await app.login(body, key);
-  expect(same.status).toBe(409);
-  expect(same.body).toEqual({ code: 'STATE_CONFLICT' });
-  const other = await app.login(
-    { ...body, contrasena: 'Otra-contrasena-2026' },
-    key,
-  );
-  expect(other.status).toBe(409);
-  expect(other.body).toEqual({ code: 'IDEMPOTENCY_KEY_REUSED' });
-  expect(await count('sesiones')).toBe(1);
-  expect(await count('controles_idempotencia')).toBe(0);
+  ).toBe(1);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(far);
+  try {
+    const same = await app.login(body, key);
+    expect(same.status).toBe(409);
+    expect(same.body).toEqual({ code: 'STATE_CONFLICT' });
+    const other = await app.login(
+      { ...body, contrasena: 'Otra-contrasena-2026' },
+      key,
+    );
+    expect(other.status).toBe(409);
+    expect(other.body).toEqual({ code: 'STATE_CONFLICT' });
+    expect(await count('sesiones')).toBe(1);
+    expect(await count('controles_idempotencia')).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('una sesión revocada no recupera la respuesta repetida', async () => {
