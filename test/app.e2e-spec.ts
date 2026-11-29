@@ -157,6 +157,75 @@ describe('AppController (e2e)', () => {
     expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
   });
 
+  describe('JSON inválido en la composición real', () => {
+    const FAKE = 'VALOR-SENSIBLE-FICTICIO';
+    const truncated = `{"nombre":"${FAKE}"`;
+    const invalid = `{"nombre":"${FAKE}",}`;
+    const expectInvalid = (r: request.Response) => {
+      expect(r.status).toBe(400);
+      expect(r.headers['content-type']).toMatch(/application\/problem\+json/);
+      expect(r.headers['cache-control']).toBe('no-store');
+      expect(r.body.code).toBe('INVALID_REQUEST');
+      expect(r.headers['x-request-id']).toBe(r.body.requestId);
+      expect(r.text).not.toContain(FAKE);
+      expect(r.text).not.toMatch(
+        /position|line \d|SyntaxError|at .*\.js|Unexpected/,
+      );
+    };
+    const patch = (body: string, token?: string) => {
+      const r = request(app.getHttpServer())
+        .patch('/api/v1/me')
+        .set('Content-Type', 'application/json')
+        .set('If-Match', '"v1"');
+      return (token ? r.set('Authorization', `Bearer ${token}`) : r).send(body);
+    };
+
+    it.each([
+      ['truncado', truncated],
+      ['inválido', invalid],
+    ])(
+      'PATCH /me con JSON %s sin token responde INVALID_REQUEST',
+      async (_n, body) => {
+        expectInvalid(await patch(body));
+      },
+    );
+
+    it('PATCH /me con JSON inválido y token cualquiera no llega a la autenticación', async () => {
+      expectInvalid(await patch(truncated, 'token-cualquiera'));
+    });
+
+    it('otra ruta existente con JSON inválido responde igual', async () => {
+      expectInvalid(
+        await request(app.getHttpServer())
+          .post('/api/v1/auth/registrations')
+          .set('Content-Type', 'application/json')
+          .send(truncated),
+      );
+    });
+
+    it('cada respuesta lleva una correlación distinta', async () => {
+      const a = await patch(truncated);
+      const b = await patch(truncated);
+      expect(a.body.requestId).not.toBe(b.body.requestId);
+    });
+
+    it('JSON válido conserva el flujo normal (401 sin token) y no se vuelve INVALID_REQUEST', async () => {
+      const r = await patch('{"nombre":"Ana"}');
+      expect(r.status).toBe(401);
+      expect(r.body.code).toBe('AUTHENTICATION_REQUIRED');
+    });
+
+    it('conserva 413 para cuerpos demasiado grandes', async () => {
+      const r = await patch(JSON.stringify({ nombre: 'x'.repeat(200_000) }));
+      expect(r.status).toBe(413);
+    });
+
+    it('conserva la respuesta de salud y la 401 de rutas protegidas', async () => {
+      await request(app.getHttpServer()).get('/api/v1/health').expect(200);
+      await request(app.getHttpServer()).get('/api/v1/me').expect(401);
+    });
+  });
+
   afterEach(async () => {
     await app?.close();
     vi.unstubAllEnvs();
