@@ -21,6 +21,11 @@ antes de autenticar; el limitador es local al proceso, por lo que se mantiene
 la topología de una sola instancia. Las respuestas incluyen `no-store` y
 `X-Request-Id`; las solicitudes inválidas no consultan el servicio.
 
+Si no hay documentos legales vigentes, responde `503 LEGAL_CONFIGURATION_MISSING`;
+una aceptación pendiente produce una vista válida
+con `ACEPTACION_REQUERIDA`. Las instrucciones se validan en puntos de código
+Unicode y se entregan sin truncar ni normalizar.
+
 La regla actual de estado de cuenta todavía no produce `EDAD_NO_ADMITIDA` y
 se conserva esa limitación de la capacidad de cuentas. Las rutas de inicio,
 ejecución, respuestas, heartbeat y abandono son trabajo adicional.
@@ -30,3 +35,9 @@ las dos URL de prueba documentadas en `flujo-jugable-persistencia.md`; reinicia
 las tablas, así que solo admite una base local desechable `criterika_prueba_*`.
 En esa prueba la sesión, el contenido, las vidas y el estado de cuenta se leen
 de PostgreSQL; el resultado de aceptación legal se simula.
+
+`LEVEL_PREVIEW_HTTP_TEST=1` habilita la suite
+`test/level-preview-postgres.e2e-spec.ts`: usa AppModule, token firmado,
+repositorios y capacidad legal reales. Solo admite una base local desechable y
+vacía las tablas; cubre documentos ausentes, aceptación pendiente y concedida,
+Unicode, sesiones inválidas, cuenta no habilitada y ausencia de escrituras.
