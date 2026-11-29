@@ -58,16 +58,18 @@ export class AttemptHeartbeatService {
           return { kind: 'rejected', code: 'RESOURCE_NOT_FOUND' } as const;
         if (!state)
           throw new PersistenceInvariantError('Estado de jugador ausente.');
-        const access = await this.d.accounts.authorize(
-          tx,
-          player.accountId,
-          'ONGOING_ATTEMPT',
-          now,
-        );
-        if (!access.ok) {
-          if (access.reason === 'ACCOUNT_UNAVAILABLE')
-            throw new PersistenceInvariantError('Cuenta ausente.');
-          return { kind: 'rejected', code: 'ACCOUNT_RESTRICTED' } as const;
+        if (attempt.estado === 'EN_CURSO') {
+          const access = await this.d.accounts.authorize(
+            tx,
+            player.accountId,
+            'ONGOING_ATTEMPT',
+            now,
+          );
+          if (!access.ok) {
+            if (access.reason === 'ACCOUNT_UNAVAILABLE')
+              throw new PersistenceInvariantError('Cuenta ausente.');
+            return { kind: 'rejected', code: 'ACCOUNT_RESTRICTED' } as const;
+          }
         }
         const resolution = resolveAttemptHeartbeat(attempt, now);
         if (resolution.ok) {

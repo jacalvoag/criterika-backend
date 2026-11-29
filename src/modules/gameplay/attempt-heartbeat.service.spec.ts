@@ -103,7 +103,7 @@ describe('heartbeat transaccional', () => {
     expect(attempts.touchAttempt).not.toHaveBeenCalled();
   });
   it('no consume una segunda vida al consultar un resultado final', async () => {
-    const { service, attempts, lives } = setup();
+    const { service, attempts, lives, accounts } = setup();
     attempts.lockOwnAttempt.mockResolvedValue({
       ...active,
       estado: 'ABANDONADO',
@@ -113,6 +113,29 @@ describe('heartbeat transaccional', () => {
     });
     expect(lives.update).not.toHaveBeenCalled();
     expect(attempts.finishAttempt).not.toHaveBeenCalled();
+    expect(attempts.touchAttempt).not.toHaveBeenCalled();
+    expect(accounts.authorize).not.toHaveBeenCalled();
+  });
+  it('mantiene autenticación y titularidad al recuperar un intento terminado', async () => {
+    const { service, sessions, attempts, lives, accounts } = setup();
+    attempts.lockOwnAttempt.mockResolvedValue({
+      ...active,
+      estado: 'ABANDONADO',
+    });
+    sessions.isActive.mockResolvedValueOnce(false);
+    expect(await service.execute(player, 'attempt', 'request')).toEqual({
+      kind: 'rejected',
+      code: 'AUTHENTICATION_REQUIRED',
+    });
+    attempts.lockOwnAttempt.mockResolvedValueOnce(null);
+    expect(await service.execute(player, 'attempt', 'request')).toEqual({
+      kind: 'rejected',
+      code: 'RESOURCE_NOT_FOUND',
+    });
+    expect(accounts.authorize).not.toHaveBeenCalled();
+    expect(attempts.finishAttempt).not.toHaveBeenCalled();
+    expect(attempts.touchAttempt).not.toHaveBeenCalled();
+    expect(lives.update).not.toHaveBeenCalled();
   });
   it('rechaza sesión inactiva, intento ajeno y cuenta restringida sin escribir', async () => {
     const { service, sessions, lives, attempts, accounts } = setup();
