@@ -111,6 +111,18 @@ export class DeletionWork {
         [job.id],
       );
     });
+    // Cancellation is already committed. Wait for the existing sender's account lease,
+    // without holding account/row locks, before accepting provider erasure evidence.
+    await this.runner.run(maintenanceContext(), async (tx) => {
+      await tx.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('criterika:security-mail:'||$1::uuid::text,0))",
+        [job.cuenta_id],
+      );
+      await tx.query(
+        'UPDATE criterika.desafios_verificacion SET mensaje_envio_cifrado=NULL WHERE cuenta_id=$1',
+        [job.cuenta_id],
+      );
+    });
     await this.runner.run(maintenanceContext(), (tx) =>
       recordCaseStep(tx, job.solicitud_id, 'RESPALDOS', clock()),
     );

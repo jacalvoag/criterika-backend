@@ -333,3 +333,59 @@ it('no inicia una cancelación cuando hay un bloqueo justificado de una aceptaci
     ).rows[0].situacion_operativa,
   ).toBe('HABILITADA');
 });
+it('no acepta el recibo de proveedores hasta drenar un envío de seguridad anterior', async () => {
+  const { waitForBlockedBy } = await import('./helpers/observed-blocker.js');
+  const id = await approved('CANCELACION');
+  const result = await cases.execute(
+    admin,
+    id,
+    'Notificación ficticia al titular anterior a la supresión.',
+  );
+  const jobId = 'jobId' in result ? result.jobId : '';
+  const blocker = await operator.connect();
+  let pending: Promise<unknown> | undefined;
+  try {
+    await blocker.query('BEGIN');
+    await blocker.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended('criterika:security-mail:'||$1::uuid::text,0))",
+      [player],
+    );
+    const worker = new DeletionWork(
+      runner,
+      { delete: vi.fn() },
+      { record: vi.fn().mockResolvedValue(undefined) },
+    );
+    pending = worker.cycle();
+    void pending.catch(() => {});
+    await waitForBlockedBy(
+      operator,
+      Number(
+        (await blocker.query('SELECT pg_backend_pid() AS pid')).rows[0].pid,
+      ),
+    );
+    await expect(
+      cases.providerReceipt(
+        admin,
+        jobId,
+        Buffer.from(
+          'Recibo ficticio prematuro que aún no acredita el envío previo.',
+        ),
+      ),
+    ).rejects.toThrow('JOB_NOT_FOUND');
+    await blocker.query('COMMIT');
+    expect(await pending).toMatchObject({ pending: 1, failures: [] });
+    await expect(
+      cases.providerReceipt(
+        admin,
+        jobId,
+        Buffer.from(
+          'Recibo ficticio comprobado después de drenar envíos anteriores.',
+        ),
+      ),
+    ).resolves.toEqual({ recorded: true });
+  } finally {
+    await blocker.query('ROLLBACK');
+    blocker.release();
+    await pending?.catch(() => {});
+  }
+});

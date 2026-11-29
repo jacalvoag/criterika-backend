@@ -331,7 +331,7 @@ export class PrivacyCases {
       admin,
       async (tx, at) => {
         const { rowCount } = await tx.query(
-          `UPDATE control_sql.trabajos_eliminacion SET prueba_proveedores_sha256=$2,proveedores_confirmados_en=$3,confirmada_por=$4 WHERE id=$1 AND completada_en IS NULL`,
+          `UPDATE control_sql.trabajos_eliminacion SET prueba_proveedores_sha256=$2,proveedores_confirmados_en=$3,confirmada_por=$4 WHERE id=$1 AND completada_en IS NULL AND fase='PROVEEDORES'`,
           [
             jobId,
             createHash('sha256').update(receipt).digest(),
