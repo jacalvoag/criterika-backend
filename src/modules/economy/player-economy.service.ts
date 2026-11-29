@@ -14,9 +14,7 @@ import {
   summarizeProgress,
   type ProgressSummaryView,
 } from './player-progress.js';
-
-/** Message thrown by movementsOwned for an unknown or foreign anchor. */
-const INVALID_POSITION_MESSAGE = 'Posición de movimientos inválida.';
+import { MovementPositionNotFoundError } from './repositories/economy-read.repository.js';
 
 interface ReadRunner {
   read<T>(work: (tx: PoolClient) => Promise<T>): Promise<T>;
@@ -126,11 +124,7 @@ export class PlayerEconomyService {
           cursor.position,
         );
       } catch (error) {
-        if (
-          cursor.position &&
-          error instanceof Error &&
-          error.message === INVALID_POSITION_MESSAGE
-        )
+        if (cursor.position && error instanceof MovementPositionNotFoundError)
           return { ok: false, reason: 'INVALID_CURSOR' } as const;
         throw error;
       }

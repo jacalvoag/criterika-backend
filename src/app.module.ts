@@ -6,6 +6,7 @@ import { PostgresModule } from './database/postgres.module.js';
 import { RegistrationHttpModule } from './modules/auth/registration-http.module.js';
 import { REGISTRATION_RATE_LIMITER } from './modules/auth/registration-http.controller.js';
 import { RegistrationRateLimiterService } from './modules/auth/registration-rate-limiter.js';
+import { PlayerEconomyModule } from './modules/economy/player-economy.module.js';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { RegistrationRateLimiterService } from './modules/auth/registration-rate
       provide: REGISTRATION_RATE_LIMITER,
       useClass: RegistrationRateLimiterService,
     }),
+    PlayerEconomyModule,
   ],
   controllers: [AppController],
   providers: [AppService],

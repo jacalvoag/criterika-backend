@@ -4,6 +4,7 @@ import request from 'supertest';
 import { PlayerAuthGuard } from '../security/player-auth.guard.js';
 import { PlayerSessionVerifier } from '../security/player-session-verifier.js';
 import { PlayerEconomyController } from './player-economy.controller.js';
+import { PLAYER_ECONOMY_RATE_LIMITER } from './player-economy-rate-limiter.js';
 import { PlayerEconomyService } from './player-economy.service.js';
 
 const accountId = '11111111-1111-4111-8111-111111111111';
@@ -39,9 +40,11 @@ describe('PlayerEconomyController', () => {
     progressOf: vi.fn(),
     movementsOf: vi.fn(),
   };
+  const limiter = { check: vi.fn() };
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    limiter.check.mockResolvedValue({ allowed: true });
     verifier.verify.mockImplementation((header: unknown) =>
       Promise.resolve(
         header === 'Bearer valido'
@@ -55,6 +58,7 @@ describe('PlayerEconomyController', () => {
         PlayerAuthGuard,
         { provide: PlayerSessionVerifier, useValue: verifier },
         { provide: PlayerEconomyService, useValue: service },
+        { provide: PLAYER_ECONOMY_RATE_LIMITER, useValue: limiter },
       ],
     }).compile();
     app = module.createNestApplication();
@@ -187,5 +191,50 @@ describe('PlayerEconomyController', () => {
     expect((await get('progress').expect(500)).body.code).toBe(
       'INTERNAL_ERROR',
     );
+  });
+
+  it.each([
+    ['economy', 'economy'],
+    ['progress', 'progress'],
+    ['gem-movements', 'gem_movements'],
+  ])(
+    'GET /me/%s limitado responde 429 problem+json con Retry-After',
+    async (path, route) => {
+      limiter.check.mockResolvedValue({
+        allowed: false,
+        retryAfterSeconds: 42,
+      });
+      const result = await get(path).expect(429);
+      expect(limiter.check).toHaveBeenCalledWith(expect.any(String), route);
+      expect(result.headers['content-type']).toMatch(
+        /application\/problem\+json/,
+      );
+      expect(result.headers['retry-after']).toBe('42');
+      expect(result.headers['cache-control']).toBe('no-store');
+      expect(result.headers['x-request-id']).toMatch(UUID);
+      expect(result.body).toEqual({
+        type: 'about:blank',
+        title: 'TooManyRequests',
+        status: 429,
+        detail: 'Límite de frecuencia, intentos o reenvíos alcanzado.',
+        code: 'RATE_LIMITED',
+        requestId: result.headers['x-request-id'],
+      });
+      expect(service.economyOf).not.toHaveBeenCalled();
+      expect(service.progressOf).not.toHaveBeenCalled();
+      expect(service.movementsOf).not.toHaveBeenCalled();
+    },
+  );
+
+  it('sin token responde 401 antes de contar en el limitador', async () => {
+    await request(app.getHttpServer()).get('/api/v1/me/economy').expect(401);
+    expect(limiter.check).not.toHaveBeenCalled();
+  });
+
+  it('una respuesta inválida del limitador responde 500 sin detalles', async () => {
+    limiter.check.mockResolvedValue({ allowed: false, retryAfterSeconds: 0 });
+    const result = await get('economy').expect(500);
+    expect(result.body.code).toBe('INTERNAL_ERROR');
+    expect(result.headers['retry-after']).toBeUndefined();
   });
 });

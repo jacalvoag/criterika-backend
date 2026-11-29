@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 import {
   Catch,
   Controller,
@@ -18,6 +19,11 @@ import {
   PlayerAuthGuard,
 } from '../security/player-auth.guard.js';
 import type { VerifiedPlayer } from '../security/player-session-verifier.js';
+import {
+  PLAYER_ECONOMY_RATE_LIMITER,
+  type PlayerEconomyRateLimiter,
+  type PlayerEconomyRoute,
+} from './player-economy-rate-limiter.js';
 import { PlayerEconomyService } from './player-economy.service.js';
 
 const REQUEST_ID = Symbol('criterika.requestId');
@@ -36,6 +42,11 @@ const PROBLEMS = {
     title: 'BadRequest',
     detail:
       'Solicitud mal formada, cursor inválido o encabezado de idempotencia ausente.',
+  },
+  RATE_LIMITED: {
+    status: 429,
+    title: 'TooManyRequests',
+    detail: 'Límite de frecuencia, intentos o reenvíos alcanzado.',
   },
   VALIDATION_FAILED: {
     status: 422,
@@ -61,10 +72,13 @@ function sendProblem(
   request: CorrelatedRequest,
   response: Response,
   body: Record<string, unknown> & { status: number },
+  retryAfterSeconds?: number,
 ) {
   const requestId = requestIdOf(request);
   response.setHeader('X-Request-Id', requestId);
   response.setHeader('Cache-Control', 'no-store');
+  if (retryAfterSeconds !== undefined)
+    response.setHeader('Retry-After', String(retryAfterSeconds));
   response
     .status(body.status)
     .type('application/problem+json')
@@ -126,6 +140,8 @@ export class PlayerEconomyController {
   constructor(
     @Inject(PlayerEconomyService)
     private readonly service: PlayerEconomyService,
+    @Inject(PLAYER_ECONOMY_RATE_LIMITER)
+    private readonly limiter: PlayerEconomyRateLimiter,
   ) {}
 
   @Get('economy')
@@ -134,6 +150,7 @@ export class PlayerEconomyController {
     @Req() request: CorrelatedRequest,
     @Res() response: Response,
   ) {
+    if (await this.limited(request, response, 'economy')) return;
     if (invalidInput(request, NO_QUERY))
       return sendProblem(request, response, problem('INVALID_REQUEST'));
     const economy = await this.service.economyOf(player.accountId);
@@ -146,6 +163,7 @@ export class PlayerEconomyController {
     @Req() request: CorrelatedRequest,
     @Res() response: Response,
   ) {
+    if (await this.limited(request, response, 'progress')) return;
     if (invalidInput(request, NO_QUERY))
       return sendProblem(request, response, problem('INVALID_REQUEST'));
     const progress = await this.service.progressOf(player.accountId);
@@ -158,6 +176,7 @@ export class PlayerEconomyController {
     @Req() request: CorrelatedRequest,
     @Res() response: Response,
   ) {
+    if (await this.limited(request, response, 'gem_movements')) return;
     if (invalidInput(request, MOVEMENT_QUERY))
       return sendProblem(request, response, problem('INVALID_REQUEST'));
     const result = await this.service.movementsOf(player.accountId, {
@@ -179,6 +198,36 @@ export class PlayerEconomyController {
             ]),
       );
     return this.ok(request, response, result.page);
+  }
+
+  /**
+   * Sends 429 RATE_LIMITED and returns true when the address exceeded the
+   * route limit. Like the registration routes, it uses the connection address
+   * (no trusted proxy) and fails closed on an invalid limiter answer.
+   */
+  private async limited(
+    request: CorrelatedRequest,
+    response: Response,
+    route: PlayerEconomyRoute,
+  ): Promise<boolean> {
+    const ip = request.ip;
+    if (!ip || isIP(ip) === 0)
+      throw new Error('Dirección de conexión no disponible.');
+    const limit = await this.limiter.check(ip, route);
+    if (limit.allowed) return false;
+    if (
+      !Number.isInteger(limit.retryAfterSeconds) ||
+      limit.retryAfterSeconds < 1 ||
+      limit.retryAfterSeconds > 86400
+    )
+      throw new RangeError('Tiempo de espera inválido.');
+    sendProblem(
+      request,
+      response,
+      problem('RATE_LIMITED'),
+      limit.retryAfterSeconds,
+    );
+    return true;
   }
 
   private ok(request: CorrelatedRequest, response: Response, body: unknown) {

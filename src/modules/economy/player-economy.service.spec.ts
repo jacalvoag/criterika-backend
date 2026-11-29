@@ -4,6 +4,7 @@ import {
   EconomyProjectionError,
   PlayerEconomyService,
 } from './player-economy.service.js';
+import { MovementPositionNotFoundError } from './repositories/economy-read.repository.js';
 
 const playerId = '11111111-1111-4111-8111-111111111111';
 const M1 = 'cccccccc-0000-4000-8000-000000000001';
@@ -78,7 +79,12 @@ function setup() {
       },
     ]),
   };
-  const service = new PlayerEconomyService(runner, economy, path, () => now);
+  const service = new PlayerEconomyService(
+    runner as unknown as ConstructorParameters<typeof PlayerEconomyService>[0],
+    economy,
+    path,
+    () => now,
+  );
   return { tx, query, runner, economy, path, service };
 }
 
@@ -165,13 +171,25 @@ describe('PlayerEconomyService', () => {
   it('un cursor de otro jugador o inexistente es INVALID_CURSOR', async () => {
     const { service, economy } = setup();
     economy.movementsOwned.mockRejectedValue(
-      new Error('Posición de movimientos inválida.'),
+      new MovementPositionNotFoundError(),
     );
     expect(
       await service.movementsOf(playerId, {
         cursor: encodeMovementCursor({ movementId: M2 }),
       }),
     ).toEqual({ ok: false, reason: 'INVALID_CURSOR' });
+  });
+
+  it('un error genérico con el mismo mensaje no se confunde con un cursor inválido', async () => {
+    const { service, economy } = setup();
+    economy.movementsOwned.mockRejectedValue(
+      new Error('Posición de movimientos inválida.'),
+    );
+    await expect(
+      service.movementsOf(playerId, {
+        cursor: encodeMovementCursor({ movementId: M2 }),
+      }),
+    ).rejects.toThrow('Posición de movimientos inválida.');
   });
 
   it('otros fallos de lectura se propagan', async () => {
