@@ -33,7 +33,7 @@
 
 El analizador JSON por defecto limita a 100 KB y rechazaría un documento válido (100000 puntos de código de 4 bytes son unos 400 KB, y unos 640 KB con 30 finalidades de 2000 puntos). `admin-legal-draft-body-parser.ts` registra un analizador de 2 MiB, activo solo para POST y PUT de estas dos rutas (UUID en la ruta del PUT); cubre incluso un cuerpo con cada punto escapado como `\uXXXX` (unos 1,9 MB). Un cuerpo mayor recibe 413. Las demás rutas conservan los 100 KB: `configureBodyParsing(app)`, llamado desde `main.ts` antes de arrancar, registra primero este analizador y después los valores por defecto del framework. Las pruebas HTTP que necesitan cuerpos grandes lo llaman igual.
 
-Hallazgo: `express` se importa en tiempo de ejecución sin estar declarado en `package.json` (llega por `@nestjs/platform-express`). No se añadió dependencia por regla del bloque; conviene declararlo.
+El exceso se responde en el propio analizador (corre antes de los guardas, sin abrir transacción ni auditar) con 413 `application/problem+json`, `code: PAYLOAD_TOO_LARGE`, `requestId` igual a `X-Request-Id` y `Cache-Control: no-store`, sin mensaje del analizador ni fragmentos del cuerpo. Un JSON mal formado no se convierte en 413. El 413 está declarado en OpenAPI para ambas operaciones. `express` (5.3.0, la versión que usa `@nestjs/platform-express`) es dependencia directa.
 
 ## Transacción, bloqueos y revalidaciones
 

@@ -425,6 +425,47 @@ describe.skipIf(!integrationEnabled)(
       expect(other.status).toBe(413);
     });
 
+    it('cuerpo excesivo en POST y PUT, con y sin credencial: 413 problem+json sin transacción ni auditoría', async () => {
+      const excess = JSON.stringify(
+        body({ contenidoMarkdown: 'secreto-del-cuerpo'.repeat(130000) }),
+      );
+      expect(Buffer.byteLength(excess)).toBeGreaterThan(2 * 1024 * 1024);
+      const before = await snapshot();
+      const send = (
+        method: 'post' | 'put',
+        token: string | null,
+      ): Promise<request.Response> => {
+        const path =
+          method === 'post' ? BASE_URL : `${BASE_URL}/${randomUUID()}`;
+        let r = request(app.getHttpServer())
+          [method](path)
+          .set('Content-Type', 'application/json')
+          .set('Idempotency-Key', randomUUID());
+        if (method === 'put') r = r.set('If-Match', '"v1"');
+        if (token) r = r.set('Authorization', `Bearer ${token}`);
+        return Promise.resolve(r.send(excess));
+      };
+      const seen = new Set<string>();
+      for (const method of ['post', 'put'] as const)
+        for (const token of [adminToken, null, 'basura', playerToken]) {
+          const r = await send(method, token);
+          expect(r.status).toBe(413);
+          expect(r.headers['content-type']).toMatch(
+            /application\/problem\+json/,
+          );
+          expect(r.headers['cache-control']).toBe('no-store');
+          expect(r.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+          expect(r.body.code).toBe('PAYLOAD_TOO_LARGE');
+          expect(r.body.status).toBe(413);
+          expect(r.body.requestId).toBe(r.headers['x-request-id']);
+          expect(JSON.stringify(r.body)).not.toContain('secreto');
+          expect(r.headers['www-authenticate']).toBeUndefined();
+          seen.add(r.headers['x-request-id'] as string);
+        }
+      expect(seen.size).toBe(8);
+      expect(await snapshot()).toEqual(before);
+    });
+
     it('JSON mal formado: 400 sin citar el cuerpo', async () => {
       const r = await request(app.getHttpServer())
         .post(BASE_URL)

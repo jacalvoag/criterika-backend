@@ -230,8 +230,17 @@ describe('POST y PUT de borradores legales (HTTP, servicios simulados)', () => {
         ...body(),
         contenidoMarkdown: 'x'.repeat(2 * 1024 * 1024 + 10),
       });
-      expect(r.status).toBe(413);
+      problem(r, 413, 'PAYLOAD_TOO_LARGE');
+      expect(r.body.requestId).toBe(r.headers['x-request-id']);
+      expect(JSON.stringify(r.body)).not.toContain('xxxxxxxxxx');
       expect(create).not.toHaveBeenCalled();
+      expect(verify).not.toHaveBeenCalled();
+      const putExcess = await put({
+        ...body(),
+        contenidoMarkdown: 'x'.repeat(2 * 1024 * 1024 + 10),
+      });
+      problem(putExcess, 413, 'PAYLOAD_TOO_LARGE');
+      expect(replace).not.toHaveBeenCalled();
     });
 
     it('un cuerpo menor al límite pero fuera de regla es 422', async () => {

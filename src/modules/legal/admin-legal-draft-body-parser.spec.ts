@@ -89,6 +89,22 @@ describe('analizador JSON de los borradores', () => {
       .post('/api/v1/admin/legal/documents')
       .send(body(LEGAL_DRAFT_BODY_LIMIT_BYTES + 1024));
     expect(excess.status).toBe(413);
+    expect(excess.headers['content-type']).toMatch(/problem\+json/);
+    expect(excess.headers['cache-control']).toBe('no-store');
+    expect(excess.body).toMatchObject({
+      status: 413,
+      code: 'PAYLOAD_TOO_LARGE',
+      requestId: excess.headers['x-request-id'],
+    });
+    expect(JSON.stringify(excess.body)).not.toContain('xxxxxxxx');
+  });
+
+  it('un JSON mal formado no se convierte en 413: sigue al manejo global', async () => {
+    const r = await request(app())
+      .post('/api/v1/admin/legal/documents')
+      .set('Content-Type', 'application/json')
+      .send('{"a": roto');
+    expect(r.status).toBe(400);
   });
 
   it('el resto de la API conserva el límite por defecto', async () => {
