@@ -49,7 +49,7 @@ Desde esta carpeta:
 python aplicar.py
 ```
 
-El instalador verifica los SQL antes de conectarse. Si `0001` y `0002` ya están registradas con la misma huella, no vuelven a ejecutarse. Si cambia una migración aplicada, se rechaza. Si falla cualquiera de sus SQL, se revierte la migración de negocio y no se registra como aplicada. Un bloqueo asesor evita que dos instaladores de este paquete la apliquen simultáneamente. Las huellas detectan alteraciones accidentales; no sustituyen la revisión del código ni una firma de distribución.
+El instalador verifica los SQL antes de conectarse. Si `0001`, `0002` y `0003` ya están registradas con la misma huella, no vuelven a ejecutarse. Si cambia una migración aplicada, se rechaza. Si falla cualquiera de sus SQL, se revierte la migración de negocio y no se registra como aplicada. Un bloqueo asesor evita que dos instaladores de este paquete la apliquen simultáneamente. Las huellas detectan alteraciones accidentales; no sustituyen la revisión del código ni una firma de distribución.
 
 El script crea grupos **NOLOGIN**: `criterika_owner`, `criterika_app` y `criterika_maintenance`. No crea usuarios de conexión ni contraseñas. El operador provisiona logins separados y concede a cada servicio únicamente el grupo que necesita; el login del backend no debe pertenecer a owner ni maintenance. Estos grupos técnicos son distintos de las tres cuentas administrativas de la aplicación.
 
@@ -59,7 +59,7 @@ Las tres cuentas administrativas reales se provisionan mediante un procedimiento
 
 Una migración es un cambio versionado, no un tipo de objeto. Por eso `0001_inicial` contiene tablas, claves, funciones, triggers y permisos de la misma versión. No se mantiene otro `schema.sql` completo en paralelo: serían dos fuentes que podrían divergir.
 
-Después de aplicar `0001`, no editar sus archivos. El siguiente cambio se agrega en `migrations/0002_descripcion/`, con solo los cambios necesarios, sus SQL ordenados y su manifiesto. En esa misma entrega se amplían **ambos** instaladores para verificar y ejecutar esa versión bajo el mismo bloqueo y con registro de su huella. El instalador actual implementa `0001` y `0002` (auditoría de la rectificación propia del perfil); no descubre carpetas futuras automáticamente. Antes de la primera aplicación se pueden ajustar los archivos, recalcular el manifiesto y volver a probarlos.
+Después de aplicar `0001`, no editar sus archivos. El siguiente cambio se agrega en `migrations/0002_descripcion/`, con solo los cambios necesarios, sus SQL ordenados y su manifiesto. En esa misma entrega se amplían **ambos** instaladores para verificar y ejecutar esa versión bajo el mismo bloqueo y con registro de su huella. El instalador actual implementa `0001`, `0002` (auditoría de la rectificación propia del perfil) y `0003` (propietario técnico de su función); no descubre carpetas futuras automáticamente. Antes de la primera aplicación se pueden ajustar los archivos, recalcular el manifiesto y volver a probarlos.
 
 No se incluye un `down.sql` automático que borre datos. Si una migración ya aplicada necesita corregirse, se prepara una nueva migración. Una recuperación por respaldo requiere un procedimiento revisado y reconciliación de eliminaciones posteriores al respaldo.
 
@@ -72,7 +72,7 @@ python -m pip install -r tests/requirements.txt
 python tests/ejecutar.py
 ```
 
-La suite rechaza bases con otro prefijo o con cuentas existentes. Carga sus fixtures y deja datos de prueba en esa base desechable. El caso de instalación fallida crea y elimina únicamente su propia base temporal. Resultado registrado: **39 pruebas, 0 fallos y 0 errores en PostgreSQL 18.6**. Ver `tests/informe_pruebas.md` para el alcance exacto.
+La suite rechaza bases con otro prefijo o con cuentas existentes. Carga sus fixtures y deja datos de prueba en esa base desechable. El caso de instalación fallida crea y elimina únicamente su propia base temporal. Resultado registrado: **42 pruebas, 0 fallos y 0 errores en PostgreSQL 18.6**. Ver `tests/informe_pruebas.md` para el alcance exacto.
 
 ## Integración con el contrato
 
@@ -87,3 +87,7 @@ Se conserva el modelo lógico de 53 tablas. `revisiones_nivel.transaccion_creaci
 Esta entrega establece la base física modular y comprobaciones SQL. La implementación de los servicios, las tareas de privacidad, los respaldos y la configuración del entorno se completan en la etapa de backend.
 
 La [persistencia del registro](../docs/architecture/registro-persistencia.md) utiliza el esquema instalado sin otra migración. Sus pruebas locales incluyen documentos ficticios y los repositorios reales de registro, cuenta, aceptación y sesión.
+
+## Propietario de funciones privilegiadas
+
+El `SET LOCAL ROLE criterika_owner` de `0001` termina con el `COMMIT` de esa versión; no continúa en las migraciones posteriores. Una función `SECURITY DEFINER` creada después pertenece al login que aplica la migración, y su cuerpo se ejecutaría con los permisos de ese operador. Toda función privilegiada nueva debe fijar su propietario de forma explícita (`ALTER FUNCTION ... OWNER TO criterika_owner`) o crearse bajo `SET LOCAL ROLE criterika_owner` dentro de su propia transacción, sin suponer que el contexto de una versión anterior sigue vigente. Además debe conservar un `search_path` fijo y revocar `EXECUTE` a `PUBLIC`. `0003` corrige así `auditar_rectificacion_perfil()` sin editar `0001` ni `0002`.
