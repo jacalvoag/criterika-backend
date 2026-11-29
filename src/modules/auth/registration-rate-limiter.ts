@@ -35,6 +35,8 @@ const LIMITS: Record<Operation, number> = {
   learning_path: 60,
   admin_legal_list: 60,
   admin_legal_detail: 60,
+  admin_legal_draft_create: 20,
+  admin_legal_draft_replace: 20,
   audit_list: 60,
   audit_detail: 60,
   maintenance_status: 60,
