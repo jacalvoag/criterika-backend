@@ -36,7 +36,7 @@ flock -n 9 || {
 [[ ! -e "$base/previous" || -L "$base/previous" ]]
 
 old=$(readlink -f "$base/current")
-old_previous=$(readlink -f "$base/previous" || true)
+old_previous=$(readlink -e "$base/previous" || true)
 [[ "$old" == "$base/releases/"* && -d "$old" ]]
 
 if [[ "$target" == "$old" ]]; then
