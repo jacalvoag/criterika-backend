@@ -12,6 +12,7 @@ import { PlayerEconomyModule } from './modules/economy/player-economy.module.js'
 import { AttemptHeartbeatModule } from './modules/gameplay/attempt-heartbeat.module.js';
 import { LevelPreviewModule } from './modules/content/level-preview.module.js';
 import { PlayerShopModule } from './modules/economy/player-shop.module.js';
+import { CurrentAttemptModule } from './modules/gameplay/current-attempt.module.js';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { PlayerShopModule } from './modules/economy/player-shop.module.js';
     AttemptHeartbeatModule,
     LevelPreviewModule,
     PlayerShopModule,
+    CurrentAttemptModule,
   ],
   controllers: [AppController],
   providers: [
