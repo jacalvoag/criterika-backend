@@ -19,7 +19,33 @@ vi.mock('../../src/operations/backups/backup-runtime.js', () => ({
     ledger,
     resourceId,
     runningInstance: instance,
+    aws: {
+      call: async (_service: string, operation: string) =>
+        operation === 'describe-db-snapshots'
+          ? {
+              DBSnapshots: [
+                {
+                  DBInstanceIdentifier: instance,
+                  DBSnapshotArn:
+                    'arn:aws:rds:mx-central-1:123456789012:snapshot:fixture',
+                  SnapshotCreateTime: new Date().toISOString(),
+                },
+              ],
+            }
+          : {
+              DBInstances: [
+                {
+                  Endpoint: { Address: process.env.DB_HOST },
+                  PubliclyAccessible: false,
+                },
+              ],
+            },
+    },
   }),
+}));
+
+vi.mock('../../src/infrastructure/storage/storage-settings.js', () => ({
+  privacyStorage: () => ({ delete: vi.fn() }),
 }));
 
 beforeEach(async () => {
@@ -78,6 +104,50 @@ it('no abre la puerta si el registro exige excluir una cuenta que sigue presente
   await expect(backupsCli(['verify-live'])).rejects.toThrow(
     'RESTORE_EXCLUSION_INCOMPLETE',
   );
+  expect(
+    (
+      await operator.query(
+        'SELECT estado FROM control_sql.puerta_restauracion WHERE singleton',
+      )
+    ).rows[0].estado,
+  ).toBe('BLOQUEADA');
+});
+
+it('restore completa la exclusión y abre la puerta antes de cerrar su pool', async () => {
+  vi.stubEnv('AWS_ACCOUNT_ID', '123456789012');
+  await expect(
+    backupsCli([
+      'restore',
+      '--snapshot',
+      'fixture',
+      '--target',
+      'criterika-restore-fixture',
+      '--apply',
+    ]),
+  ).resolves.toMatchObject({ status: 'RESTORE_VERIFIED', excluded: 0 });
+  await expect(
+    assertPrivacyReady(runner, ledger, resourceId),
+  ).resolves.toBeUndefined();
+});
+
+it('restore propaga el rechazo del registro y mantiene la puerta cerrada', async () => {
+  vi.stubEnv('AWS_ACCOUNT_ID', '123456789012');
+  await ledger.record({
+    id: randomUUID(),
+    accountId: player,
+    registeredAt: new Date().toISOString(),
+    purgedAt: null,
+  });
+  await expect(
+    backupsCli([
+      'restore',
+      '--snapshot',
+      'fixture',
+      '--target',
+      'criterika-restore-fixture',
+      '--apply',
+    ]),
+  ).rejects.toThrow('RESTORE_DELETION_PENDING');
   expect(
     (
       await operator.query(

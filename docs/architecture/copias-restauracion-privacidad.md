@@ -17,3 +17,7 @@ El operador detiene escrituras y trabajadores del origen antes de la verificaci�
 Pruebas locales: pg_dump/pg_restore sobre otra base PostgreSQL 18.6; reaplicación del control y su fecha original; destino cerrado con registro ausente o identidad distinta; almacenamiento S3 compatible por HTTP con versiones y escrituras CAS concurrentes. Las pruebas de mantenimiento usan login sin superusuario y separado del login API; el operador solo prepara fixtures/restauraciones. Estos resultados no acreditan todavía los permisos o recursos AWS reales.
 
 Comprobación de mutaciones: las pruebas detectan omitir la purga de IP, declarar OK ante un fallo externo, simular el borrado de S3, omitir la revalidación administrativa posterior a una espera y saltarse la puerta de restauración. El código original se restaura y se comprueba por huella después de cada mutación; esas variantes no forman parte de la entrega.
+
+### Cierre del ejecutor de restauración
+
+El CLI espera a que termine `withMaintenanceLease`, incluida la liberación del bloqueo, antes de cerrar el pool en `finally`. Devolver su promesa sin esperarla inicia el cierre mientras la restauración todavía necesita conexiones. Las regresiones del CLI con PostgreSQL y login de mantenimiento comprueban tanto `RESTORE_VERIFIED` como la propagación de `RESTORE_DELETION_PENDING`, conservando la puerta bloqueada al rechazar el registro. Un proceso terminado sin JSON final no acredita una restauración completa.
