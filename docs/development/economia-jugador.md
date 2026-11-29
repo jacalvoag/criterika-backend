@@ -10,7 +10,7 @@ Cómo arrancar y probar `GET /api/v1/me/economy`, `/me/progress` y `/me/gem-move
 - Sin token, con token vencido o con sesión revocada: 401 `AUTHENTICATION_REQUIRED`.
 - Cursor mal formado, inexistente o de otro jugador: 400 `INVALID_CURSOR`. `limit` fuera de 1 a 100: 422 `VALIDATION_FAILED`.
 - Jugador sin `estados_jugador`: 500 `INTERNAL_ERROR`, sin detalles.
-- Más de 60 consultas por minuto, por dirección y por ruta: 429 `RATE_LIMITED` con `Retry-After`.
+- Más de 60 consultas por minuto, por dirección y por ruta: 429 `RATE_LIMITED` con `Retry-After`. El límite se evalúa antes de `PlayerAuthGuard`, así que también cuentan las solicitudes sin token o con token inválido.
 
 El contrato declara el 429 sin cifras. El límite sigue el criterio documentado del registro (`src/modules/auth/README.md`): `@nestjs/throttler` en memoria, ventana de un minuto y 60 consultas como en documentos. Los contadores son del proceso, así que se admite **una sola instancia HTTP**.
 

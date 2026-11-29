@@ -10,6 +10,7 @@ import {
   PLAYER_ECONOMY_RATE_LIMITER,
   PlayerEconomyRateLimiterService,
 } from './player-economy-rate-limiter.js';
+import { PlayerEconomyRateLimitGuard } from './player-economy-rate-limit.guard.js';
 import { PlayerEconomyController } from './player-economy.controller.js';
 import { PlayerEconomyService } from './player-economy.service.js';
 import { PostgresEconomyReadRepository } from './repositories/economy-read.repository.js';
@@ -20,6 +21,7 @@ import { PostgresEconomyReadRepository } from './repositories/economy-read.repos
   controllers: [PlayerEconomyController],
   providers: [
     PostgresEconomyReadRepository,
+    PlayerEconomyRateLimitGuard,
     {
       provide: PLAYER_ECONOMY_RATE_LIMITER,
       useClass: PlayerEconomyRateLimiterService,
