@@ -166,7 +166,8 @@ export async function backupsCli(args: string[]) {
         throw new PrivacyOperationError('RESTORE_TARGET_NOT_ISOLATED');
       const storage = privacyStorage(process.env);
       if (!storage) throw new PrivacyOperationError('PRIVATE_STORAGE_REQUIRED');
-      return withMaintenanceLease(pool, () =>
+      // Keep the pool alive until the lease and its SQL work have completed.
+      return await withMaintenanceLease(pool, () =>
         new RestorePrivacy(
           runner,
           runtime.ledger,
