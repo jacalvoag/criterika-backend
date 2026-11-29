@@ -20,6 +20,7 @@ const service = new TemporaryDataPurgeService(
     registrationGraceMs: 10 * 60_000,
     challengeGraceMs: 60 * 60_000,
     sessionRetentionMs: 30 * 86_400_000,
+    idempotencyMarkRetentionMs: 30 * 86_400_000,
   },
 );
 const minute = 60_000;
@@ -79,6 +80,7 @@ describe('servicio de depuración sobre PostgreSQL', () => {
       challenges: 1,
       sessions: 0,
       responses: 0,
+      marks: 0,
       sessionsBlocked: 0,
       skipped: 0,
       partial: false,

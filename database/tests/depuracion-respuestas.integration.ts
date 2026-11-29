@@ -1,34 +1,52 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { legalPublicationFixture } from './helpers/legal-publication.fixture.js';
 import { TransactionRunner } from '../../src/database/transaction-runner.js';
 import { PersistenceInvariantError } from '../../src/database/persistence-values.js';
+import {
+  IdempotencyStore,
+  type IdempotencyIdentity,
+} from '../../src/database/idempotency-store.js';
+import { PublicRegistrationIdempotency } from '../../src/database/public-registration-idempotency.js';
 import { PostgresIdempotencyRetentionRepository } from '../../src/modules/system/repositories/idempotency-retention.repository.js';
+import { PostgresSessionRetentionRepository } from '../../src/modules/system/repositories/session-retention.repository.js';
 
 const { operator, player, at } = legalPublicationFixture();
 const repository = new PostgresIdempotencyRetentionRepository();
+const sessions = new PostgresSessionRetentionRepository();
+const store = new IdempotencyStore(Buffer.alloc(32, 11), Buffer.alloc(32, 22));
 // Maintenance context needs a maintenance-capable login; the operator pool is the disposable equivalent.
 const maintenance = new TransactionRunner(operator);
 const hour = 3_600_000;
+const day = 24 * hour;
+const keep = 30 * day;
 const at0 = (offsetMs: number) => new Date(at.getTime() + offsetMs);
+const context = () => ({
+  tipo: 'MANTENIMIENTO' as const,
+  requestId: randomUUID(),
+  motivo: 'Prueba',
+});
 
 async function mark(options: {
   expiresAt: Date;
   response?: boolean;
   route?: string;
+  session?: string;
+  account?: string | null;
 }): Promise<string> {
   const id = randomUUID();
   const created = new Date(options.expiresAt.getTime() - 24 * hour);
   await operator.query(
     `INSERT INTO criterika.controles_idempotencia
-    (id,ambito_hash,metodo,ruta_normalizada,clave,cuenta_id,huella_solicitud,
+    (id,ambito_hash,metodo,ruta_normalizada,clave,cuenta_id,sesion_id,huella_solicitud,
      estado,respuesta_cifrada,codigo_http,creado_en,expira_en)
-    VALUES ($1,$2,'POST',$3,$4,$5,$6,'CONFIRMADO',$7,201,$8,$9)`,
+    VALUES ($1,$2,'POST',$3,$4,$5,$6,$7,'CONFIRMADO',$8,201,$9,$10)`,
     [
       id,
       Buffer.alloc(32, 3),
       options.route ?? '/levels/' + randomUUID() + '/attempts',
       randomUUID(),
-      player,
+      options.account === undefined ? player : options.account,
+      options.session ?? null,
       Buffer.alloc(32, 4),
       options.response === false ? null : Buffer.alloc(40, 9),
       created,
@@ -38,65 +56,242 @@ async function mark(options: {
   return id;
 }
 
-const run = (limit = 50, now = at) =>
-  maintenance.run({ tipo: 'MANTENIMIENTO', requestId: randomUUID() }, (tx) =>
-    repository.pruneExpiredResponses(tx, now, limit),
+const retire = (limit = 50, now = at, retention = keep) =>
+  maintenance.run(context(), (tx) =>
+    repository.retireExpired(tx, now, limit, retention),
   );
-const state = async (id: string) =>
+const purgeMarks = (limit = 50, now = at) =>
+  maintenance.run(context(), (tx) =>
+    repository.purgeExpiredMarks(tx, now, limit),
+  );
+const live = async (id: string) =>
   (
-    await operator.query<{ respuesta_cifrada: Buffer | null }>(
-      'SELECT respuesta_cifrada FROM criterika.controles_idempotencia WHERE id=$1',
+    await operator.query(
+      'SELECT 1 FROM criterika.controles_idempotencia WHERE id=$1',
       [id],
     )
-  ).rows[0];
+  ).rowCount;
+const marks = async () =>
+  (
+    await operator.query<{
+      sujeto_hash: Buffer | null;
+      conservar_hasta: Date;
+      creada_en: Date;
+    }>(
+      'SELECT sujeto_hash, conservar_hasta, creada_en FROM criterika.marcas_idempotencia_vencida',
+    )
+  ).rows;
 
-describe('depuración de respuestas idempotentes vencidas', () => {
-  it('borra solo la respuesta cifrada y conserva la marca', async () => {
+describe('retiro de claves de idempotencia vencidas', () => {
+  it('sustituye la fila por una marca sin referencias y sin respuesta', async () => {
     const id = await mark({ expiresAt: at0(-hour) });
-    expect(await run()).toBe(1);
-    expect((await state(id))?.respuesta_cifrada).toBeNull();
-    const { rows } = await operator.query(
-      'SELECT estado, codigo_http FROM criterika.controles_idempotencia WHERE id=$1',
-      [id],
+    expect(await retire()).toBe(1);
+    expect(await live(id)).toBe(0);
+    const rows = await marks();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.conservar_hasta.getTime()).toBe(at0(keep).getTime());
+    expect(rows[0]?.sujeto_hash?.toString('hex')).toBe(
+      createHash('sha256').update(player).digest('hex'),
     );
-    expect(rows[0]).toEqual({ estado: 'CONFIRMADO', codigo_http: 201 });
+    const columns = await operator.query<{ column_name: string }>(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema='criterika' AND table_name='marcas_idempotencia_vencida'`,
+    );
+    expect(columns.rows.map((c) => c.column_name).sort()).toEqual([
+      'conservar_hasta',
+      'creada_en',
+      'huella_solicitud',
+      'marca_hash',
+      'sujeto_hash',
+    ]);
+    const fks = await operator.query(
+      `SELECT 1 FROM pg_constraint WHERE conrelid='criterika.marcas_idempotencia_vencida'::regclass AND contype='f'`,
+    );
+    expect(fks.rowCount).toBe(0);
   });
 
-  it('no toca las respuestas vigentes y respeta la frontera exacta', async () => {
-    const live = await mark({ expiresAt: at0(hour) });
-    const boundary = await mark({ expiresAt: at });
-    expect(await run()).toBe(1);
-    expect((await state(live))?.respuesta_cifrada).not.toBeNull();
-    expect((await state(boundary))?.respuesta_cifrada).toBeNull();
+  it('no toca las vigentes y respeta la frontera exacta', async () => {
+    const vigente = await mark({ expiresAt: at0(hour) });
+    const frontera = await mark({ expiresAt: at });
+    expect(await retire()).toBe(1);
+    expect(await live(vigente)).toBe(1);
+    expect(await live(frontera)).toBe(0);
   });
 
-  it('cubre cualquier ruta, incluida la de registro', async () => {
-    await mark({ expiresAt: at0(-hour), route: '/api/v1/auth/registrations' });
+  it('cubre cualquier ruta, incluida la de registro y las filas sin cuenta', async () => {
+    await mark({
+      expiresAt: at0(-hour),
+      route: '/api/v1/auth/registrations',
+      account: null,
+    });
     await mark({ expiresAt: at0(-hour) });
-    expect(await run()).toBe(2);
+    expect(await retire()).toBe(2);
+    expect((await marks()).filter((m) => m.sujeto_hash === null)).toHaveLength(
+      1,
+    );
   });
 
-  it('es repetible y no cuenta marcas que ya no tienen respuesta', async () => {
-    await mark({ expiresAt: at0(-hour) });
-    await mark({ expiresAt: at0(-hour), response: false });
-    expect(await run()).toBe(1);
-    expect(await run()).toBe(0);
-  });
-
-  it('respeta el tope de lote y vacía el atraso en lotes sucesivos', async () => {
+  it('es repetible y respeta el tope de lote', async () => {
     for (let n = 0; n < 5; n += 1)
       await mark({ expiresAt: at0(-(n + 1) * hour) });
-    expect(await run(2)).toBe(2);
-    expect(await run(2)).toBe(2);
-    expect(await run(2)).toBe(1);
-    expect(await run(2)).toBe(0);
+    expect(await retire(2)).toBe(2);
+    expect(await retire(2)).toBe(2);
+    expect(await retire(2)).toBe(1);
+    expect(await retire(2)).toBe(0);
+    expect(await marks()).toHaveLength(5);
   });
 
-  it('rechaza lotes y fechas inválidos', async () => {
-    await expect(run(0)).rejects.toBeInstanceOf(PersistenceInvariantError);
-    await expect(run(501)).rejects.toBeInstanceOf(PersistenceInvariantError);
-    await expect(run(10, new Date('x'))).rejects.toBeInstanceOf(
+  it('rechaza lotes, fechas y retenciones inválidos', async () => {
+    await expect(retire(0)).rejects.toBeInstanceOf(PersistenceInvariantError);
+    await expect(retire(501)).rejects.toBeInstanceOf(PersistenceInvariantError);
+    await expect(retire(10, new Date('x'))).rejects.toBeInstanceOf(
       PersistenceInvariantError,
     );
+    await expect(retire(10, at, 1000)).rejects.toBeInstanceOf(
+      PersistenceInvariantError,
+    );
+    await expect(retire(10, at, 31 * day)).rejects.toBeInstanceOf(
+      PersistenceInvariantError,
+    );
+  });
+
+  it('elimina las marcas en la frontera de su propia retención', async () => {
+    await mark({ expiresAt: at0(-hour) });
+    await retire(10, at);
+    expect(await purgeMarks(10, at0(keep - 1))).toBe(0);
+    expect(await purgeMarks(10, at0(keep))).toBe(1);
+    expect(await marks()).toHaveLength(0);
+  });
+
+  it('la cancelación de una cuenta elimina sus marcas y no las de otra', async () => {
+    await mark({ expiresAt: at0(-hour) });
+    await mark({ expiresAt: at0(-hour), account: null });
+    await retire();
+    const removed = await maintenance.run(context(), (tx) =>
+      repository.deleteMarksOfAccount(tx, player),
+    );
+    expect(removed).toBe(1);
+    expect(await marks()).toHaveLength(1);
+  });
+});
+
+describe('sesiones y marcas retiradas', () => {
+  it('una sesión que una clave vencida referenciaba deja de estar bloqueada', async () => {
+    const sessionId = randomUUID();
+    await operator.query(
+      `INSERT INTO criterika.sesiones(id,cuenta_id,refresh_hash,creada_en,expira_en)
+       VALUES ($1,$2,$3,$4,$5)`,
+      [sessionId, player, Buffer.alloc(32, 7), at0(-60 * day), at0(-40 * day)],
+    );
+    await mark({ expiresAt: at0(-39 * day), session: sessionId });
+    const cutoff = at0(-10 * day);
+    const blocked = () =>
+      maintenance.run(context(), (tx) =>
+        sessions.countBlockedByIdempotency(tx, cutoff),
+      );
+    expect(await blocked()).toBe(1);
+    await retire(50, at0(-38 * day));
+    expect(await blocked()).toBe(0);
+    expect(
+      await maintenance.run(context(), (tx) =>
+        sessions.purgeInactiveSessions(tx, cutoff, 10),
+      ),
+    ).toBe(1);
+    expect(await marks()).toHaveLength(1);
+  });
+});
+
+describe('una clave retirada nunca vuelve a ser una operación nueva', () => {
+  let identity: IdempotencyIdentity;
+  beforeEach(async () => {
+    const sesionId = randomUUID();
+    await operator.query(
+      `INSERT INTO criterika.sesiones(id,cuenta_id,refresh_hash,creada_en,expira_en)
+       VALUES ($1,$2,$3,$4,$5)`,
+      [sesionId, player, Buffer.alloc(32, 8), at0(-day), at0(30 * day)],
+    );
+    identity = {
+      cuentaId: player,
+      sesionId,
+      metodo: 'POST',
+      ruta: '/levels/' + randomUUID() + '/attempts',
+      clave: randomUUID(),
+    };
+  });
+
+  const claim = (body: unknown, now: Date) =>
+    maintenance.run(context(), async (client) => {
+      const result = await store.claim(client, identity, body, now);
+      if (result.kind === 'NEW')
+        await store.confirm(client, result.id, 201, { ok: true });
+      return result.kind;
+    });
+
+  it('tras retirarla: misma solicitud vencida, otra distinta discrepa, ningún efecto nuevo', async () => {
+    expect(await claim({ a: 1 }, at)).toBe('NEW');
+    expect(await retire(50, at0(day))).toBe(1);
+    expect(await claim({ a: 1 }, at0(2 * day))).toBe('EXPIRED');
+    expect(await claim({ a: 2 }, at0(2 * day))).toBe('MISMATCH');
+    const rows = await operator.query(
+      'SELECT 1 FROM criterika.controles_idempotencia',
+    );
+    expect(rows.rowCount).toBe(0);
+  });
+
+  it('una carrera con el retiro (fila bloqueada por la purga) termina vencida, no nueva', async () => {
+    expect(await claim({ a: 1 }, at)).toBe('NEW');
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let retired!: () => void;
+    const holding = new Promise<void>((resolve) => (retired = resolve));
+    const purge = maintenance.run(context(), async (tx) => {
+      await repository.retireExpired(tx, at0(day), 10, keep);
+      retired();
+      await gate;
+    });
+    await holding;
+    const racing = claim({ a: 1 }, at0(2 * day));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await purge;
+    expect(await racing).toBe('EXPIRED');
+    expect(
+      (await operator.query('SELECT 1 FROM criterika.controles_idempotencia'))
+        .rowCount,
+    ).toBe(0);
+  });
+});
+
+describe('almacén público de registro tras el retiro', () => {
+  const publicStore = new PublicRegistrationIdempotency(
+    Buffer.alloc(32, 11),
+    Buffer.alloc(32, 22),
+  );
+  const intention = {
+    key: randomUUID(),
+    route: '/api/v1/auth/registrations',
+  };
+  const claim = (fingerprint: Buffer, now: Date) =>
+    maintenance.run(context(), async (tx) => {
+      const result = await publicStore.claim(
+        tx,
+        intention,
+        fingerprint,
+        () => now,
+        () => Promise.resolve(true),
+      );
+      return result.kind;
+    });
+
+  it('la clave retirada es vencida con la misma solicitud y discrepa con otra', async () => {
+    const same = Buffer.alloc(32, 5);
+    expect(await claim(same, at)).toBe('NEW');
+    expect(await retire(10, at0(2 * day))).toBe(1);
+    expect(await claim(same, at0(3 * day))).toBe('EXPIRED');
+    expect(await claim(Buffer.alloc(32, 6), at0(3 * day))).toBe('MISMATCH');
+    expect(
+      (await operator.query('SELECT 1 FROM criterika.controles_idempotencia'))
+        .rowCount,
+    ).toBe(0);
   });
 });

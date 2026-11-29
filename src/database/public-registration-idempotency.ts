@@ -6,6 +6,7 @@ import {
   PersistenceInvariantError,
   type JsonValue,
 } from './persistence-values.js';
+import { findRetiredMark } from './idempotency-marks.js';
 import { ProtectedPayloadCipher } from './protected-payload.js';
 
 export interface PublicRegistrationIntention {
@@ -104,7 +105,20 @@ export class PublicRegistrationIdempotency {
         new Date(created.getTime() + 86400000),
       ],
     );
-    if (ins.rows[0]) return { kind: 'NEW', id: ins.rows[0].id };
+    if (ins.rows[0]) {
+      // A purge may have retired this key before the insert; its mark commits
+      // with the row's deletion, so it is visible to this later statement.
+      const retired = await findRetiredMark(tx, scope, 'POST', i.route, i.key);
+      if (!retired) return { kind: 'NEW', id: ins.rows[0].id };
+      await tx.query(
+        'DELETE FROM criterika.controles_idempotencia WHERE id=$1',
+        [ins.rows[0].id],
+      );
+      return retired.length === fingerprint.length &&
+        timingSafeEqual(retired, fingerprint)
+        ? { kind: 'EXPIRED' }
+        : { kind: 'MISMATCH' };
+    }
     const { rows } = await tx.query<Control>(
       `SELECT * FROM criterika.controles_idempotencia
     WHERE ambito_hash=$1 AND metodo='POST' AND ruta_normalizada=$2 AND clave=$3 FOR UPDATE`,

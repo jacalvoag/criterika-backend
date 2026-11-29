@@ -11,6 +11,7 @@ const policy = {
   registrationGraceMs: 600_000,
   challengeGraceMs: 3_600_000,
   sessionRetentionMs: 30 * 86_400_000,
+  idempotencyMarkRetentionMs: 30 * 86_400_000,
 };
 const tx = {} as PoolClient;
 
@@ -30,7 +31,10 @@ function build() {
     purgeInactiveSessions: vi.fn().mockResolvedValue(0),
     countBlockedByIdempotency: vi.fn().mockResolvedValue(0),
   };
-  const idempotency = { pruneExpiredResponses: vi.fn().mockResolvedValue(0) };
+  const idempotency = {
+    retireExpired: vi.fn().mockResolvedValue(0),
+    purgeExpiredMarks: vi.fn().mockResolvedValue(0),
+  };
   const status = { record: vi.fn().mockResolvedValue(undefined) };
   const service = new TemporaryDataPurgeService(
     runner,
@@ -68,7 +72,7 @@ describe('TemporaryDataPurgeService', () => {
     repository.purgeExpiredRegistrations.mockResolvedValue(none);
     repository.purgeInvalidatedChallenges.mockResolvedValue(0);
     await service.cycle(10, () => now);
-    expect(contexts).toHaveLength(6);
+    expect(contexts).toHaveLength(7);
     for (const context of contexts)
       expect(context).toMatchObject({
         tipo: 'MANTENIMIENTO',
@@ -88,6 +92,7 @@ describe('TemporaryDataPurgeService', () => {
       challenges: 17,
       sessions: 0,
       responses: 0,
+      marks: 0,
       sessionsBlocked: 0,
       skipped: 1,
       partial: false,
@@ -118,6 +123,7 @@ describe('TemporaryDataPurgeService', () => {
       challenges: 2,
       sessions: 0,
       responses: 0,
+      marks: 0,
       sessionsBlocked: 0,
       skipped: 0,
       partial: true,
@@ -232,24 +238,48 @@ describe('TemporaryDataPurgeService', () => {
     expect(JSON.stringify(result)).not.toContain('secreto');
   });
 
-  it('depura las respuestas idempotentes vencidas con la hora del reloj', async () => {
+  it('retira las claves idempotentes vencidas con la hora del reloj', async () => {
     const { service, repository, idempotency } = build();
     repository.purgeExpiredRegistrations.mockResolvedValue(none);
     repository.purgeInvalidatedChallenges.mockResolvedValue(0);
-    idempotency.pruneExpiredResponses
-      .mockResolvedValueOnce(5)
-      .mockResolvedValueOnce(2);
+    idempotency.retireExpired.mockResolvedValueOnce(5).mockResolvedValueOnce(2);
     const result = await service.cycle(5, () => now);
-    expect(idempotency.pruneExpiredResponses).toHaveBeenCalledWith(tx, now, 5);
+    expect(idempotency.retireExpired).toHaveBeenCalledWith(
+      tx,
+      now,
+      5,
+      policy.idempotencyMarkRetentionMs,
+    );
     expect(result).toMatchObject({ responses: 7, partial: false });
-    expect(idempotency.pruneExpiredResponses).toHaveBeenCalledTimes(2);
+    expect(idempotency.retireExpired).toHaveBeenCalledTimes(2);
+  });
+
+  it('elimina las marcas retiradas al terminar su propia retención', async () => {
+    const { service, repository, idempotency } = build();
+    repository.purgeExpiredRegistrations.mockResolvedValue(none);
+    repository.purgeInvalidatedChallenges.mockResolvedValue(0);
+    idempotency.purgeExpiredMarks.mockResolvedValueOnce(3);
+    const result = await service.cycle(5, () => now);
+    expect(idempotency.purgeExpiredMarks).toHaveBeenCalledWith(tx, now, 5);
+    expect(result).toMatchObject({ marks: 3, partial: false, failures: [] });
+  });
+
+  it('un fallo al depurar marcas se aísla con su código y sin mensaje', async () => {
+    const { service, repository, idempotency } = build();
+    repository.purgeExpiredRegistrations.mockResolvedValue(none);
+    repository.purgeInvalidatedChallenges.mockResolvedValue(0);
+    idempotency.purgeExpiredMarks.mockRejectedValue(new Error('secreto'));
+    const result = await service.cycle(5, () => now);
+    expect(result.failures).toEqual(['PURGE_MARKS_FAILED']);
+    expect(result.partial).toBe(true);
+    expect(JSON.stringify(result)).not.toContain('secreto');
   });
 
   it('un fallo al depurar respuestas se aísla y no filtra el mensaje', async () => {
     const { service, repository, idempotency } = build();
     repository.purgeExpiredRegistrations.mockResolvedValue(none);
     repository.purgeInvalidatedChallenges.mockResolvedValue(1);
-    idempotency.pruneExpiredResponses.mockRejectedValue(new Error('secreto'));
+    idempotency.retireExpired.mockRejectedValue(new Error('secreto'));
     const result = await service.cycle(5, () => now);
     expect(result).toMatchObject({
       challenges: 1,

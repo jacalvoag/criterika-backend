@@ -80,6 +80,12 @@ export function purgeSettings(env: Record<string, unknown>): PurgeSettings {
         day,
         365 * day,
       ),
+      idempotencyMarkRetentionMs: number(
+        'PURGE_IDEMPOTENCY_MARK_RETENTION_MS',
+        30 * day,
+        60 * minute,
+        30 * day,
+      ),
     },
   };
   if (invalid.size || !database)

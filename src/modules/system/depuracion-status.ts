@@ -7,7 +7,6 @@ import type { PurgeCycleResult } from './temporary-data-purge.service.js';
  * is not empty the task can never be reported as `OK`.
  */
 export const UNCOVERED_CATEGORIES = [
-  'IDEMPOTENCIA',
   'ACEPTACIONES_IP',
   'AUDITORIA',
   'ADJUNTOS',

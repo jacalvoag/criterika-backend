@@ -14,14 +14,18 @@ export interface PurgePolicy {
   challengeGraceMs: number;
   /** Retention after a session expires or is revoked, whichever came first. */
   sessionRetentionMs: number;
+  /** How long the mark of a retired idempotency key is kept (1 hour to 30 days). */
+  idempotencyMarkRetentionMs: number;
 }
 
 export interface PurgeCycleResult {
   registrations: number;
   challenges: number;
   sessions: number;
-  /** Expired encrypted idempotency responses cleared; the marks stay. */
+  /** Expired idempotency rows retired into minimal, FK-free marks. */
   responses: number;
+  /** Retired marks deleted at the end of their own retention. */
+  marks: number;
   /**
    * Inactive sessions past retention that idempotency marks still reference.
    * While this is above zero the session retention is not fully met.
@@ -44,6 +48,7 @@ type Batch = {
   challenges: number;
   sessions: number;
   responses: number;
+  marks: number;
   skipped: number;
   /** The batch was full, so more eligible rows may remain. */
   more: boolean;
@@ -74,6 +79,7 @@ export class TemporaryDataPurgeService {
       challenges: 0,
       sessions: 0,
       responses: 0,
+      marks: 0,
       sessionsBlocked: 0,
       skipped: 0,
       partial: false,
@@ -92,6 +98,7 @@ export class TemporaryDataPurgeService {
         ...batch,
         sessions: 0,
         responses: 0,
+        marks: 0,
         more: batch.registrations >= limit,
       };
     });
@@ -108,21 +115,42 @@ export class TemporaryDataPurgeService {
         challenges,
         sessions: 0,
         responses: 0,
+        marks: 0,
         skipped: 0,
         more: challenges >= limit,
       };
     });
     await this.drain(result, signal, 'PURGE_RESPONSES_FAILED', async () => {
       const responses = await this.inTransaction((tx) =>
-        this.idempotencyRepository.pruneExpiredResponses(tx, clock(), limit),
+        this.idempotencyRepository.retireExpired(
+          tx,
+          clock(),
+          limit,
+          this.policy.idempotencyMarkRetentionMs,
+        ),
       );
       return {
         registrations: 0,
         challenges: 0,
         sessions: 0,
         responses,
+        marks: 0,
         skipped: 0,
         more: responses >= limit,
+      };
+    });
+    await this.drain(result, signal, 'PURGE_MARKS_FAILED', async () => {
+      const marks = await this.inTransaction((tx) =>
+        this.idempotencyRepository.purgeExpiredMarks(tx, clock(), limit),
+      );
+      return {
+        registrations: 0,
+        challenges: 0,
+        sessions: 0,
+        responses: 0,
+        marks,
+        skipped: 0,
+        more: marks >= limit,
       };
     });
     const sessionCutoff = cutoff(this.policy.sessionRetentionMs);
@@ -135,6 +163,7 @@ export class TemporaryDataPurgeService {
         challenges: 0,
         sessions,
         responses: 0,
+        marks: 0,
         skipped: 0,
         more: sessions >= limit,
       };
@@ -202,6 +231,7 @@ export class TemporaryDataPurgeService {
       result.challenges += current.challenges;
       result.sessions += current.sessions;
       result.responses += current.responses;
+      result.marks += current.marks;
       result.skipped += current.skipped;
       if (!current.more) return;
     }

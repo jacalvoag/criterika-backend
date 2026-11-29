@@ -25,6 +25,7 @@ describe('purgeSettings', () => {
         registrationGraceMs: 600_000,
         challengeGraceMs: 3_600_000,
         sessionRetentionMs: 30 * 86_400_000,
+        idempotencyMarkRetentionMs: 30 * 86_400_000,
       },
     });
   });

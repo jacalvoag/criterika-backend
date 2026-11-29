@@ -6,6 +6,7 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { findRetiredMark } from './idempotency-marks.js';
 import {
   canonicalJson,
   PersistenceInvariantError,
@@ -140,7 +141,23 @@ export class IdempotencyStore {
         new Date(now.getTime() + 86_400_000),
       ],
     );
-    if (inserted.rows[0]) return { kind: 'NEW', id: inserted.rows[0].id };
+    if (inserted.rows[0]) {
+      // A purge may have retired this key between the first read and the
+      // insert; its mark commits with the row's deletion, so it is visible now.
+      const retired = await findRetiredMark(
+        client,
+        scope,
+        identity.metodo,
+        identity.ruta,
+        identity.clave,
+      );
+      if (!retired) return { kind: 'NEW', id: inserted.rows[0].id };
+      await client.query(
+        'DELETE FROM criterika.controles_idempotencia WHERE id=$1',
+        [inserted.rows[0].id],
+      );
+      return this.retiredClaim(retired, fingerprint);
+    }
     // A concurrent owner may have confirmed while INSERT waited on its unique key.
     const concurrent = await client.query<StoredControl>(
       `SELECT id, huella_solicitud, estado, respuesta_cifrada, codigo_http, expira_en
@@ -220,6 +237,14 @@ export class IdempotencyStore {
       return { kind: 'EXPIRED' };
     }
     return this.recover(row, fingerprint);
+  }
+
+  /** The row is gone but its mark remains: same body is expired, else mismatch. */
+  private retiredClaim(stored: Buffer, fingerprint: Buffer): IdempotencyClaim {
+    return stored.length === fingerprint.length &&
+      timingSafeEqual(stored, fingerprint)
+      ? { kind: 'EXPIRED' }
+      : { kind: 'MISMATCH' };
   }
 
   private recover(row: StoredControl, fingerprint: Buffer): IdempotencyClaim {
