@@ -135,6 +135,14 @@ describe('AppController (e2e)', () => {
     expect(r.headers['cache-control']).toBe('no-store');
   });
 
+  it('compone heartbeat con autenticación real', async () => {
+    const r = await request(app.getHttpServer())
+      .post('/api/v1/attempts/5a3d816f-a27e-4ebf-8183-cf6071829304/heartbeats')
+      .expect(401);
+    expect(r.headers['www-authenticate']).toBe('Bearer');
+    expect(r.headers['cache-control']).toBe('no-store');
+  });
+
   it('compone la vista previa del nivel con autenticación real', async () => {
     const r = await request(app.getHttpServer())
       .get('/api/v1/levels/5a3d816f-a27e-4ebf-8183-cf6071829304')
