@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { playerPersistenceFixture } from './helpers/player-persistence.fixture.js';
-import { PostgresCollectionReadRepository } from '../../src/modules/collection/repositories/collection-read.repository.js';
+import {
+  CollectionPositionError,
+  PostgresCollectionReadRepository,
+} from '../../src/modules/collection/repositories/collection-read.repository.js';
 import { PersistenceInvariantError } from '../../src/database/persistence-values.js';
 const { operator, runner, player, other } = playerPersistenceFixture(),
   repo = new PostgresCollectionReadRepository();
@@ -61,7 +64,7 @@ it('pagina sin repetir y rechaza ancla invisible', async () => {
     runner.read((tx) =>
       repo.listOwned(tx, player, 1, { cardId: randomUUID() }),
     ),
-  ).rejects.toBeInstanceOf(PersistenceInvariantError);
+  ).rejects.toBeInstanceOf(CollectionPositionError);
 });
 it.each([0, 101])('rechaza límite %s', async (limit) => {
   await expect(

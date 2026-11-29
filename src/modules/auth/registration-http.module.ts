@@ -51,6 +51,10 @@ import { DictionaryHttpController } from '../dictionary/dictionary-http.controll
 import { DictionaryCursorProtection } from '../dictionary/dictionary-cursor.js';
 import { DictionaryQueryService } from '../dictionary/dictionary-query.service.js';
 import { PostgresDictionaryReadRepository } from '../dictionary/repositories/dictionary-read.repository.js';
+import { CollectionHttpController } from '../collection/collection-http.controller.js';
+import { CollectionCursorProtection } from '../collection/collection-cursor.js';
+import { CollectionQueryService } from '../collection/collection-query.service.js';
+import { PostgresCollectionReadRepository } from '../collection/repositories/collection-read.repository.js';
 import { AuditHttpController } from '../audit/audit-http.controller.js';
 import { AuditCursorProtection } from '../audit/audit-cursor.js';
 import { AuditQueryService } from '../audit/audit-query.service.js';
@@ -116,6 +120,7 @@ export class RegistrationHttpModule {
         AuditHttpController,
         MaintenanceHttpController,
         DictionaryHttpController,
+        CollectionHttpController,
         LearningPathHttpController,
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
@@ -188,6 +193,34 @@ export class RegistrationHttpModule {
         PostgresAuditReadRepository,
         PostgresMaintenanceReadRepository,
         PostgresDictionaryReadRepository,
+        PostgresCollectionReadRepository,
+        {
+          provide: CollectionCursorProtection,
+          inject: [REGISTRATION_SETTINGS],
+          useFactory: (settings: RegistrationSettings) =>
+            new CollectionCursorProtection(settings.idempotencyHmac),
+        },
+        {
+          provide: CollectionQueryService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionManagementRepository,
+            PostgresCollectionReadRepository,
+            CollectionCursorProtection,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            management: PostgresSessionManagementRepository,
+            collection: PostgresCollectionReadRepository,
+            cursors: CollectionCursorProtection,
+          ) =>
+            new CollectionQueryService({
+              runner,
+              management,
+              collection,
+              cursors,
+            }),
+        },
         {
           provide: DictionaryCursorProtection,
           inject: [REGISTRATION_SETTINGS],
