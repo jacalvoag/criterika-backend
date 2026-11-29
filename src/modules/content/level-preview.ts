@@ -97,7 +97,7 @@ export function projectLevelPreview(input: {
     if (
       activity.posicion !== index + 1 ||
       !activity.instrucciones.trim() ||
-      activity.instrucciones.length > 2000
+      Array.from(activity.instrucciones).length > 2000
     )
       throw new PersistenceInvariantError('Actividad publicada inválida.');
     return {

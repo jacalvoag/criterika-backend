@@ -73,6 +73,37 @@ const row = {
 } as LevelPreviewRow;
 
 describe('proyección pública de vista previa', () => {
+  it.each([
+    ['😀'.repeat(2000), true],
+    ['😀'.repeat(2001), false],
+    ['a'.repeat(2000), true],
+    ['a'.repeat(2001), false],
+    ['', false],
+    ['  ', false],
+  ])(
+    'valida las instrucciones por puntos de código y conserva el texto',
+    (text, valid) => {
+      const modified = {
+        ...row,
+        actividades: row.actividades.map((activity, index) =>
+          index === 0 ? { ...activity, instrucciones: text } : activity,
+        ),
+      };
+      const project = () =>
+        projectLevelPreview({
+          row: modified,
+          level,
+          state,
+          active: null,
+          status: { estado: 'ACTIVA', restricciones: [] },
+          acceptancePending: false,
+          now,
+        });
+      if (valid) expect(project().actividades[0].instrucciones).toBe(text);
+      else expect(project).toThrow('Actividad publicada inválida.');
+    },
+  );
+
   it('expone solo el criterio público y rechaza criterios incorrectos', () => {
     expect(
       publicCriteria('MEMORAMA', {
