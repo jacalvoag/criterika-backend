@@ -185,6 +185,50 @@ describe('AppController (e2e)', () => {
       .expect(404);
   });
 
+  it('compone la ruta del camino de aprendizaje con sus guardas reales', async () => {
+    const r = await request(app.getHttpServer())
+      .get('/api/v1/learning/path')
+      .expect(401);
+    expect(r.headers['www-authenticate']).toBe('Bearer');
+    expect(r.headers['cache-control']).toBe('no-store');
+    await request(app.getHttpServer())
+      .post('/api/v1/learning/path')
+      .expect(404);
+  });
+
+  it('compone la creación y la edición administrativa de borradores con sus guardas reales', async () => {
+    const key = '7b7d4c5e-9b0a-4a55-8a3e-2f1d0c9b8a71';
+    const calls = [
+      request(app.getHttpServer())
+        .post('/api/v1/admin/legal/documents')
+        .set('Idempotency-Key', key)
+        .send({}),
+      request(app.getHttpServer())
+        .put(
+          '/api/v1/admin/legal/documents/5a3d816f-a27e-4ebf-8183-cf6071829304',
+        )
+        .set('Idempotency-Key', key)
+        .set('If-Match', '"v1"')
+        .send({}),
+    ];
+    for (const call of calls) {
+      const r = await call.expect(401);
+      expect(r.headers['www-authenticate']).toBe('Bearer');
+      expect(r.headers['cache-control']).toBe('no-store');
+    }
+  });
+
+  it('compone las dos rutas administrativas de documentos legales con sus guardas reales', async () => {
+    for (const path of [
+      '/api/v1/admin/legal/documents',
+      '/api/v1/admin/legal/documents/5a3d816f-a27e-4ebf-8183-cf6071829304',
+    ]) {
+      const r = await request(app.getHttpServer()).get(path).expect(401);
+      expect(r.headers['www-authenticate']).toBe('Bearer');
+      expect(r.headers['cache-control']).toBe('no-store');
+    }
+  });
+
   it('compone la ruta de estado de mantenimiento con sus guardas reales', async () => {
     const r = await request(app.getHttpServer())
       .get('/api/v1/admin/maintenance/status')

@@ -14,7 +14,7 @@ import {
   requestHasUndeclaredInput,
   sendAuthResult,
 } from '../auth/auth-http-response.js';
-import { PlayerEconomyProblemFilter } from '../economy/player-economy.controller.js';
+import { PlayerEconomyProblemFilter } from '../economy/player-economy-problem.js';
 import {
   PlayerEconomyRateLimitGuard,
   PlayerEconomyRateLimitedRoute,

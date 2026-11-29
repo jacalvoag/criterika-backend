@@ -3,7 +3,13 @@ import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ThrottlerStorageService } from '@nestjs/throttler';
 
 export type PlayerEconomyRoute =
-  'economy' | 'progress' | 'gem_movements' | 'attempt_heartbeat';
+  | 'economy'
+  | 'progress'
+  | 'gem_movements'
+  | 'life_packages'
+  | 'life_purchases'
+  | 'life_purchase_receipt'
+  | 'attempt_heartbeat';
 
 export type PlayerEconomyRateLimit =
   { allowed: true } | { allowed: false; retryAfterSeconds: number };
@@ -23,6 +29,21 @@ export const PLAYER_ECONOMY_RATE_LIMITER = Symbol(
  */
 export const PLAYER_ECONOMY_WINDOW_MS = 60_000;
 export const PLAYER_ECONOMY_LIMIT_PER_ROUTE = 60;
+/** Decision 1 of the PR #81 review: the purchase spends gems, so it is lower. */
+export const LIFE_PURCHASE_LIMIT_PER_IP = 20;
+
+/** Requests per address and route in one window. */
+export const PLAYER_ECONOMY_LIMITS: Readonly<
+  Record<PlayerEconomyRoute, number>
+> = {
+  economy: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  progress: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  gem_movements: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  life_packages: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  life_purchases: LIFE_PURCHASE_LIMIT_PER_IP,
+  life_purchase_receipt: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  attempt_heartbeat: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+};
 const MAX_ACTIVE_KEYS = 10_000;
 
 /**
@@ -52,7 +73,7 @@ export class PlayerEconomyRateLimiterService
     const record = await this.storage.increment(
       clientKey,
       PLAYER_ECONOMY_WINDOW_MS,
-      PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+      PLAYER_ECONOMY_LIMITS[route],
       0,
       'player-economy-ip',
     );

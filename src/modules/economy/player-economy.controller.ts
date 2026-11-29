@@ -1,16 +1,11 @@
-import { randomUUID } from 'node:crypto';
 import {
-  Catch,
   Controller,
   Get,
-  HttpException,
   Inject,
   Req,
   Res,
   UseFilters,
   UseGuards,
-  type ArgumentsHost,
-  type ExceptionFilter,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import {
@@ -19,110 +14,17 @@ import {
 } from '../security/player-auth.guard.js';
 import type { VerifiedPlayer } from '../security/player-session-verifier.js';
 import {
+  PlayerEconomyProblemFilter,
+  problem,
+  requestIdOf,
+  sendProblem,
+  type CorrelatedRequest,
+} from './player-economy-problem.js';
+import {
   PlayerEconomyRateLimitGuard,
-  PlayerEconomyRateLimitedError,
   PlayerEconomyRateLimitedRoute,
 } from './player-economy-rate-limit.guard.js';
 import { PlayerEconomyService } from './player-economy.service.js';
-
-const REQUEST_ID = Symbol('criterika.requestId');
-type CorrelatedRequest = Request & { [REQUEST_ID]?: string };
-
-/** Problem texts from components.responses of the OpenAPI contract. */
-const PROBLEMS = {
-  INVALID_REQUEST: {
-    status: 400,
-    title: 'BadRequest',
-    detail:
-      'Solicitud mal formada, cursor inválido o encabezado de idempotencia ausente.',
-  },
-  INVALID_CURSOR: {
-    status: 400,
-    title: 'BadRequest',
-    detail:
-      'Solicitud mal formada, cursor inválido o encabezado de idempotencia ausente.',
-  },
-  RATE_LIMITED: {
-    status: 429,
-    title: 'TooManyRequests',
-    detail: 'Límite de frecuencia, intentos o reenvíos alcanzado.',
-  },
-  VALIDATION_FAILED: {
-    status: 422,
-    title: 'ValidationError',
-    detail:
-      'Campos o relaciones de negocio inválidos; no se aplican cambios parciales.',
-  },
-  INTERNAL_ERROR: {
-    status: 500,
-    title: 'InternalError',
-    detail:
-      'Error interno inesperado. No expone excepciones, datos personales ni detalles de infraestructura.',
-  },
-} as const;
-type ProblemCode = keyof typeof PROBLEMS;
-
-function requestIdOf(request: CorrelatedRequest): string {
-  request[REQUEST_ID] ??= randomUUID();
-  return request[REQUEST_ID];
-}
-
-function sendProblem(
-  request: CorrelatedRequest,
-  response: Response,
-  body: Record<string, unknown> & { status: number },
-  retryAfterSeconds?: number,
-) {
-  const requestId = requestIdOf(request);
-  response.setHeader('X-Request-Id', requestId);
-  response.setHeader('Cache-Control', 'no-store');
-  if (retryAfterSeconds !== undefined)
-    response.setHeader('Retry-After', String(retryAfterSeconds));
-  response
-    .status(body.status)
-    .type('application/problem+json')
-    .json({ ...body, requestId });
-}
-
-function problem(code: ProblemCode, errors?: unknown[]) {
-  return {
-    type: 'about:blank',
-    ...PROBLEMS[code],
-    code,
-    ...(errors && { errors }),
-  };
-}
-
-/**
- * Local problem+json translation for these routes until the shared filter
- * exists: it renders the 429 of the rate limit guard, adds X-Request-Id,
- * requestId and Cache-Control to the 401 of the player guard and hides any
- * other failure behind 500 INTERNAL_ERROR.
- */
-@Catch()
-export class PlayerEconomyProblemFilter implements ExceptionFilter {
-  catch(exception: unknown, host: ArgumentsHost) {
-    const http = host.switchToHttp();
-    const request = http.getRequest<CorrelatedRequest>();
-    const response = http.getResponse<Response>();
-    if (exception instanceof PlayerEconomyRateLimitedError)
-      return sendProblem(
-        request,
-        response,
-        problem('RATE_LIMITED'),
-        exception.retryAfterSeconds,
-      );
-    if (exception instanceof HttpException && exception.getStatus() === 401) {
-      response.setHeader('WWW-Authenticate', 'Bearer');
-      return sendProblem(
-        request,
-        response,
-        exception.getResponse() as { status: number },
-      );
-    }
-    return sendProblem(request, response, problem('INTERNAL_ERROR'));
-  }
-}
 
 const NO_QUERY: readonly string[] = [];
 const MOVEMENT_QUERY: readonly string[] = ['cursor', 'limit'];

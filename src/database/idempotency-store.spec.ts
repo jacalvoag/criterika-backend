@@ -74,6 +74,41 @@ describe('Configuración y huellas de idempotencia', () => {
   });
 });
 
+describe('Método PUT', () => {
+  const store = idempotencyFromEnvironment(keys);
+  const { cuentaId, sesionId, ruta } = identity;
+
+  it('es un método propio: su huella no coincide con la de POST ni PATCH', () => {
+    const body = { documento: 'x', ifMatch: '1' };
+    const put = store.fingerprint(
+      { cuentaId, sesionId, ruta, metodo: 'PUT' },
+      body,
+    );
+    expect(
+      put.equals(
+        store.fingerprint({ cuentaId, sesionId, ruta, metodo: 'PUT' }, body),
+      ),
+    ).toBe(true);
+    for (const metodo of ['POST', 'PATCH', 'DELETE'] as const)
+      expect(
+        put.equals(
+          store.fingerprint({ cuentaId, sesionId, ruta, metodo }, body),
+        ),
+      ).toBe(false);
+  });
+
+  it('la precondición y el cuerpo cambian la huella', () => {
+    const id = { cuentaId, sesionId, ruta, metodo: 'PUT' as const };
+    const base = store.fingerprint(id, { documento: 'x', ifMatch: '1' });
+    expect(
+      base.equals(store.fingerprint(id, { documento: 'x', ifMatch: '2' })),
+    ).toBe(false);
+    expect(
+      base.equals(store.fingerprint(id, { documento: 'x ', ifMatch: '1' })),
+    ).toBe(false);
+  });
+});
+
 describe('Momento de evaluación del vencimiento', () => {
   const store = idempotencyFromEnvironment(keys);
   const delete_ = { ...identity, metodo: 'DELETE' as const };
