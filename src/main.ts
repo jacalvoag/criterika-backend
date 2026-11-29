@@ -1,6 +1,7 @@
 import { POSTGRES_POOL } from './database/postgres.pool.js';
 import type { Pool } from 'pg';
 import { createPrivacyReadiness } from './infrastructure/storage/privacy-readiness.js';
+import { privacyHttpGate } from './infrastructure/storage/privacy-http-gate.js';
 import type { Server } from 'node:http';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -24,32 +25,7 @@ async function bootstrap() {
         app.get<Pool>(POSTGRES_POOL),
       );
       await checkPrivacy();
-      let verifiedUntil = 0;
-      app.use(
-        async (
-          req: import('express').Request,
-          res: import('express').Response,
-          next: import('express').NextFunction,
-        ) => {
-          if (req.path === '/health/live') return next();
-          try {
-            if (Date.now() >= verifiedUntil) {
-              await checkPrivacy();
-              verifiedUntil = Date.now() + 5000;
-            }
-            next();
-          } catch {
-            res
-              .status(503)
-              .type('application/problem+json')
-              .json({
-                type: 'about:blank',
-                title: 'Servicio temporalmente no disponible',
-                status: 503,
-              });
-          }
-        },
-      );
+      app.use(privacyHttpGate(checkPrivacy));
       app.set('trust proxy', '127.0.0.1');
 
       const server = app.getHttpServer() as Server;
