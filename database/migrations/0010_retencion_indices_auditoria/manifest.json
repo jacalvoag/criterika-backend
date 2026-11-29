@@ -1,0 +1,15 @@
+{
+  "version": "0010",
+  "description": "Retención indexada y auditoría mínima del perfil",
+  "files": [
+    {
+      "path": "migrations/0010_retencion_indices_auditoria/00_auditoria.sql",
+      "sha256": "db824b2bad5e87b5defb87b7a3be20d2924be9aa351b7a93869efb032f4f2e88"
+    },
+    {
+      "path": "migrations/0010_retencion_indices_auditoria/10_indices.sql",
+      "sha256": "97944d23d6708b814366a68b353030e0ce71168de7cddefbc543c98ab627f8cc"
+    }
+  ],
+  "checksum": "c69bd712a338fd57b361fe9ad09c8ee4c13ef66eea4e9cca8e838e0db24964ac"
+}

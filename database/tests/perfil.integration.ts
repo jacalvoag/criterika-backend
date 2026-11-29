@@ -143,7 +143,13 @@ it('edita nombre y apellidos sin tocar identidad, credenciales, avatar ni econom
     nombre: 'José',
     apellidos: 'Calvo Aguilar',
     version: 2,
+    ultimo_uso_personal_en: after.rows[0].data.ultimo_uso_personal_en,
   });
+  expect(
+    Date.parse(after.rows[0].data.ultimo_uso_personal_en),
+  ).toBeGreaterThanOrEqual(
+    Date.parse(before.rows[0].data.ultimo_uso_personal_en),
+  );
   expect(
     (
       await operator.query(
