@@ -110,6 +110,31 @@ describe('TransactionRunner', () => {
     expect(s.query).toHaveBeenLastCalledWith('ROLLBACK');
   });
 
+  it('runSnapshot fija el contexto sobre una instantánea REPEATABLE READ que admite bloqueos', async () => {
+    const s = setup();
+    const result = await s.runner.runSnapshot(context, async (client) => {
+      await client.query('SELECT 1');
+      return 'listo';
+    });
+    expect(result).toBe('listo');
+    expect(s.query.mock.calls.map((c) => c[0])).toEqual([
+      'BEGIN ISOLATION LEVEL REPEATABLE READ',
+      'SELECT criterika.establecer_contexto($1, $2::uuid, $3::uuid, $4)',
+      'SELECT 1',
+      'COMMIT',
+    ]);
+  });
+
+  it('runSnapshot revierte y libera ante una excepción', async () => {
+    const s = setup();
+    const error = new Error('falla funcional');
+    await expect(
+      s.runner.runSnapshot(context, () => Promise.reject(error)),
+    ).rejects.toBe(error);
+    expect(s.query).toHaveBeenLastCalledWith('ROLLBACK');
+    expect(s.release).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
   it('usa una instantánea de solo lectura para las consultas compuestas', async () => {
     const s = setup();
     await s.runner.read(async (client) => {
