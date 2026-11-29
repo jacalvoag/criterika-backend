@@ -20,6 +20,7 @@ export class PostgresAttemptHistoryRepository {
     playerId: string,
     limit = 20,
     after?: { attemptId: string },
+    filters: { estado?: string; nivelId?: string } = {},
   ) {
     boundedLimit(limit);
     let anchor: { stamp: string; id: string } | undefined;
@@ -35,8 +36,17 @@ export class PostgresAttemptHistoryRepository {
     const { rows } = await tx.query<AttemptSummary>(
       `SELECT ${FIELDS} FROM criterika.intentos_nivel i
       WHERE i.jugador_id=$1 AND ($2::timestamptz IS NULL OR (i.iniciado_en,i.id)<($2::timestamptz,$3::uuid))
+      AND ($5::text IS NULL OR i.estado=$5)
+      AND ($6::uuid IS NULL OR i.nivel_id=$6)
       ORDER BY i.iniciado_en DESC,i.id DESC LIMIT $4`,
-      [playerId, anchor?.stamp ?? null, anchor?.id ?? null, limit + 1],
+      [
+        playerId,
+        anchor?.stamp ?? null,
+        anchor?.id ?? null,
+        limit + 1,
+        filters.estado ?? null,
+        filters.nivelId ?? null,
+      ],
     );
     const items = rows.slice(0, limit);
     return {

@@ -138,6 +138,25 @@ export class GameplayRepository {
       false,
     );
   }
+
+  async findExpiredCandidates(tx: PoolClient, cutoff: Date, limit: number) {
+    const { rows } = await tx.query<{ id: string; jugadorId: string }>(
+      `SELECT id,jugador_id AS "jugadorId" FROM criterika.intentos_nivel
+       WHERE estado='EN_CURSO' AND ultima_comunicacion_en<=$1
+       ORDER BY ultima_comunicacion_en,id LIMIT $2`,
+      [cutoff, limit],
+    );
+    return rows;
+  }
+
+  async tryLockAttemptOwner(tx: PoolClient, playerId: string) {
+    const result = await tx.query(
+      `SELECT id FROM criterika.cuentas WHERE id=$1 AND rol='JUGADOR'
+       FOR UPDATE SKIP LOCKED`,
+      [playerId],
+    );
+    return result.rowCount === 1;
+  }
   async lockActiveAttempt(
     client: PoolClient,
     jugadorId: string,
@@ -197,6 +216,36 @@ export class GameplayRepository {
       [intentoId],
     );
     return result.rows.map(mapActivity);
+  }
+
+  async findAttemptReward(tx: PoolClient, attempt: AttemptRow) {
+    const { rows } = await tx.query<{
+      origin: string;
+      gemas: number;
+      xp: number;
+      cartaId: string | null;
+      terminosIds: string[];
+    }>(
+      `SELECT a.intento_origen_id AS origin, a.gemas_otorgadas AS gemas, a.xp_otorgada AS xp,
+       (SELECT c.carta_id FROM criterika.cartas_obtenidas c WHERE c.aprobacion_origen_id=a.id) AS "cartaId",
+       ARRAY(SELECT t.termino_id FROM criterika.terminos_desbloqueados t
+          WHERE t.aprobacion_origen_id=a.id ORDER BY t.termino_id) AS "terminosIds"
+       FROM criterika.aprobaciones_nivel a WHERE a.jugador_id=$1 AND a.nivel_id=$2`,
+      [attempt.jugadorId, attempt.nivelId],
+    );
+    const approval = rows[0];
+    const reward =
+      attempt.estado !== 'APROBADO'
+        ? null
+        : approval?.origin === attempt.id
+          ? {
+              gemas: approval.gemas,
+              xp: approval.xp,
+              cartaId: approval.cartaId,
+              terminosIds: approval.terminosIds,
+            }
+          : { gemas: 0, xp: 0, cartaId: null, terminosIds: [] };
+    return { approved: Boolean(approval), reward };
   }
 
   async findCurrentExecution(
@@ -397,6 +446,19 @@ export class GameplayRepository {
       [ejecucionId, claveIntencion],
     );
     return result.rows[0] ?? null;
+  }
+
+  async hasAnsweredQuestion(
+    tx: PoolClient,
+    executionId: string,
+    questionId: string,
+  ) {
+    const { rows } = await tx.query<{ found: boolean }>(
+      `SELECT EXISTS(SELECT 1 FROM criterika.interacciones_evaluadas
+       WHERE ejecucion_id=$1 AND respuesta->>'preguntaId'=$2) AS found`,
+      [executionId, questionId],
+    );
+    return rows[0].found;
   }
 
   async insertInteraction(
