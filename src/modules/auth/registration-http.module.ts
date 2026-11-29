@@ -58,6 +58,9 @@ import { PostgresCollectionReadRepository } from '../collection/repositories/col
 import { AdminLegalHttpController } from '../legal/admin-legal-http.controller.js';
 import { AdminLegalCursorProtection } from '../legal/admin-legal-cursor.js';
 import { AdminLegalQueryService } from '../legal/admin-legal-query.service.js';
+import { AdminLegalDraftHttpController } from '../legal/admin-legal-draft-http.controller.js';
+import { AdminLegalDraftService } from '../legal/admin-legal-draft.service.js';
+import { PostgresLegalDraftRepository } from '../legal/repositories/legal-draft.repository.js';
 import { PostgresAdminLegalReadRepository } from '../legal/repositories/admin-legal-read.repository.js';
 import { AuditHttpController } from '../audit/audit-http.controller.js';
 import { AuditCursorProtection } from '../audit/audit-cursor.js';
@@ -123,6 +126,7 @@ export class RegistrationHttpModule {
         PlayerAcceptancesHttpController,
         AuditHttpController,
         AdminLegalHttpController,
+        AdminLegalDraftHttpController,
         MaintenanceHttpController,
         DictionaryHttpController,
         CollectionHttpController,
@@ -217,6 +221,28 @@ export class RegistrationHttpModule {
             legal: PostgresAdminLegalReadRepository,
             cursors: AdminLegalCursorProtection,
           ) => new AdminLegalQueryService({ runner, sessions, legal, cursors }),
+        },
+        PostgresLegalDraftRepository,
+        {
+          provide: AdminLegalDraftService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            PostgresLegalDraftRepository,
+            IdempotencyStore,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            drafts: PostgresLegalDraftRepository,
+            idempotency: IdempotencyStore,
+          ) =>
+            new AdminLegalDraftService({
+              runner,
+              sessions,
+              drafts,
+              idempotency,
+            }),
         },
         PostgresMaintenanceReadRepository,
         PostgresDictionaryReadRepository,
