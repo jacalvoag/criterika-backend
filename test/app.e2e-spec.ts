@@ -149,6 +149,17 @@ describe('AppController (e2e)', () => {
       .expect(404);
   });
 
+  it('compone la ruta de estado de mantenimiento con sus guardas reales', async () => {
+    const r = await request(app.getHttpServer())
+      .get('/api/v1/admin/maintenance/status')
+      .expect(401);
+    expect(r.headers['www-authenticate']).toBe('Bearer');
+    expect(r.headers['cache-control']).toBe('no-store');
+    await request(app.getHttpServer())
+      .post('/api/v1/admin/maintenance/status')
+      .expect(404);
+  });
+
   it('activa la consulta legal con el limitador real de registro', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/legal/documents/current')
