@@ -16,7 +16,7 @@ describe('purgeSettings', () => {
       user: 'mantenimiento',
       password: 'clave-mant',
       host: 'db.interno',
-      poolMax: 1,
+      poolMax: 2,
     });
     expect(settings).toMatchObject({
       limit: 100,
@@ -25,6 +25,7 @@ describe('purgeSettings', () => {
         registrationGraceMs: 600_000,
         challengeGraceMs: 3_600_000,
         sessionRetentionMs: 30 * 86_400_000,
+        idempotencyMarkRetentionMs: 30 * 86_400_000,
       },
     });
   });
@@ -61,5 +62,19 @@ describe('purgeSettings', () => {
       expect(message).not.toContain('PRIVADO');
       expect(message).not.toContain('clave');
     }
+  });
+
+  it('no admite retener una marca menos que la vida máxima de sesión ni más que el tope', () => {
+    const day = 86_400_000;
+    for (const value of ['3600000', String(30 * day - 1), String(31 * day)])
+      expect(() =>
+        purgeSettings({ ...base, PURGE_IDEMPOTENCY_MARK_RETENTION_MS: value }),
+      ).toThrow('Configuración inválida: PURGE_IDEMPOTENCY_MARK_RETENTION_MS.');
+    expect(
+      purgeSettings({
+        ...base,
+        PURGE_IDEMPOTENCY_MARK_RETENTION_MS: String(30 * day),
+      }).policy.idempotencyMarkRetentionMs,
+    ).toBe(30 * day);
   });
 });

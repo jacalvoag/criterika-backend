@@ -8775,10 +8775,12 @@ components:
           format: date-time
           description: Instante UTC RFC 3339, con sufijo Z.
         ip:
-          type: string
-          minLength: 3
-          maxLength: 45
-          description: IPv4 o IPv6 validada por el servidor; se obtiene solo desde conexión/proxy confiable.
+          anyOf:
+          - type: string
+            minLength: 3
+            maxLength: 45
+          - type: 'null'
+          description: IP obtenida de conexión confiable; null después de su depuración conforme a retención.
         terminosVersionId:
           type: string
           format: uuid

@@ -139,9 +139,11 @@ describe('Momento de evaluación del vencimiento', () => {
     };
     return {
       query: vi.fn(async (sql: string) =>
-        sql.includes('SELECT')
-          ? { rows: [row], rowCount: 1 }
-          : { rows: [], rowCount: 1 },
+        sql.includes('protocolo_idempotencia')
+          ? { rows: [{ legado_hasta: new Date('2100-01-01') }], rowCount: 1 }
+          : sql.includes('SELECT')
+            ? { rows: [row], rowCount: 1 }
+            : { rows: [], rowCount: 1 },
       ),
     };
   }
@@ -182,8 +184,11 @@ describe('Momento de evaluación del vencimiento', () => {
     const client = await markedClient();
     const clock = vi.fn(() => before);
     await claim(client, before, clock);
-    expect(clock.mock.invocationCallOrder[0]).toBeGreaterThan(
-      client.query.mock.invocationCallOrder[0],
+    const lookup = client.query.mock.calls.findIndex(([sql]) =>
+      String(sql).includes('FROM criterika.controles_idempotencia'),
+    );
+    expect(clock.mock.invocationCallOrder.at(-1)).toBeGreaterThan(
+      client.query.mock.invocationCallOrder[lookup],
     );
   });
   it('un reloj que devuelve un instante inválido se rechaza', async () => {

@@ -49,7 +49,7 @@ beforeEach(async () => {
   const { rows } = await operator.query(
     "SELECT count(*)::int AS n FROM pg_tables WHERE schemaname='criterika'",
   );
-  if (rows[0].n !== 53)
+  if (rows[0].n !== 54)
     throw new Error('Aplicar migración 0001 en base desechable.');
   await operator.query(
     'TRUNCATE criterika.cuentas,criterika.eventos_auditoria CASCADE',

@@ -135,7 +135,7 @@ beforeEach(async () => {
   const { rows } = await admin.query<{ tablename: string }>(
     "SELECT tablename FROM pg_tables WHERE schemaname='criterika'",
   );
-  if (rows.length !== 53) throw new Error('Aplicar primero la migración 0001.');
+  if (rows.length !== 54) throw new Error('Aplicar primero la migración 0001.');
   await admin.query(
     'TRUNCATE ' +
       rows

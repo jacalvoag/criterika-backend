@@ -24,6 +24,7 @@ const service = new TemporaryDataPurgeService(
     registrationGraceMs: 600_000,
     challengeGraceMs: 3_600_000,
     sessionRetentionMs: 30 * day,
+    idempotencyMarkRetentionMs: 30 * day,
   },
 );
 const at0 = (offsetMs: number) => new Date(at.getTime() + offsetMs);
@@ -95,7 +96,7 @@ describe('estado de la tarea DEPURACION', () => {
     expect(await row()).toMatchObject({ estado: 'PENDIENTE', error: null });
   });
 
-  it('las sesiones bloqueadas se cuentan como pendientes tras un ciclo real', async () => {
+  it('una sesión que una clave vencida referenciaba se elimina en el mismo ciclo y deja su marca', async () => {
     const id = randomUUID();
     await operator.query(
       `INSERT INTO criterika.sesiones
@@ -119,9 +120,15 @@ describe('estado de la tarea DEPURACION', () => {
       ],
     );
     expect(await service.cycle(50, () => at)).toMatchObject({
-      sessionsBlocked: 1,
+      responses: 1,
+      sessions: 1,
+      sessionsBlocked: 0,
     });
-    expect(await row()).toMatchObject({ estado: 'PENDIENTE', pendientes: 1 });
+    expect(await row()).toMatchObject({ estado: 'PENDIENTE', pendientes: 0 });
+    const marks = await operator.query(
+      'SELECT 1 FROM criterika.marcas_idempotencia_vencida',
+    );
+    expect(marks.rowCount).toBe(1);
   });
 
   it('solo actualiza la fila indicada', async () => {

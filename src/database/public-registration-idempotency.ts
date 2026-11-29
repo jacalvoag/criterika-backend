@@ -6,6 +6,8 @@ import {
   PersistenceInvariantError,
   type JsonValue,
 } from './persistence-values.js';
+import { idempotencyKeyExpired } from './idempotency-key-policy.js';
+import { findRetiredMark } from './idempotency-marks.js';
 import { ProtectedPayloadCipher } from './protected-payload.js';
 
 export interface PublicRegistrationIntention {
@@ -84,6 +86,8 @@ export class PublicRegistrationIdempotency {
       fingerprint.length !== 32
     )
       throw new PersistenceInvariantError();
+    if (await idempotencyKeyExpired(tx, i.key, clock()))
+      return { kind: 'EXPIRED' };
     const scope = this.hash('scope', {
       key: i.key.toLowerCase(),
       route: i.route,
@@ -92,8 +96,8 @@ export class PublicRegistrationIdempotency {
     const created = clock();
     const ins = await tx.query<{ id: string }>(
       `INSERT INTO criterika.controles_idempotencia
-    (ambito_hash,metodo,ruta_normalizada,clave,huella_solicitud,estado,creado_en,expira_en)
-    VALUES ($1,'POST',$2,$3,$4,'EN_PROCESO',$5,$6)
+    (ambito_hash,metodo,ruta_normalizada,clave,huella_solicitud,estado,creado_en,expira_en,ambito_publico)
+    VALUES ($1,'POST',$2,$3,$4,'EN_PROCESO',$5,$6,true)
     ON CONFLICT (ambito_hash,metodo,ruta_normalizada,clave) DO NOTHING RETURNING id`,
       [
         scope,
@@ -104,7 +108,28 @@ export class PublicRegistrationIdempotency {
         new Date(created.getTime() + 86400000),
       ],
     );
-    if (ins.rows[0]) return { kind: 'NEW', id: ins.rows[0].id };
+    if (await idempotencyKeyExpired(tx, i.key, clock())) {
+      if (ins.rows[0])
+        await tx.query(
+          'DELETE FROM criterika.controles_idempotencia WHERE id=$1',
+          [ins.rows[0].id],
+        );
+      return { kind: 'EXPIRED' };
+    }
+    if (ins.rows[0]) {
+      // A purge may have retired this key before the insert; its mark commits
+      // with the row's deletion, so it is visible to this later statement.
+      const retired = await findRetiredMark(tx, scope, 'POST', i.route, i.key);
+      if (!retired) return { kind: 'NEW', id: ins.rows[0].id };
+      await tx.query(
+        'DELETE FROM criterika.controles_idempotencia WHERE id=$1',
+        [ins.rows[0].id],
+      );
+      return retired.length === fingerprint.length &&
+        timingSafeEqual(retired, fingerprint)
+        ? { kind: 'EXPIRED' }
+        : { kind: 'MISMATCH' };
+    }
     const { rows } = await tx.query<Control>(
       `SELECT * FROM criterika.controles_idempotencia
     WHERE ambito_hash=$1 AND metodo='POST' AND ruta_normalizada=$2 AND clave=$3 FOR UPDATE`,

@@ -1,4 +1,8 @@
 import {
+  MAX_MARK_RETENTION_MS,
+  MIN_MARK_RETENTION_MS,
+} from '../../modules/system/repositories/idempotency-retention.repository.js';
+import {
   validateEnvironment,
   type DatabaseSettings,
 } from '../../config/environment.js';
@@ -29,7 +33,7 @@ export function purgeSettings(env: Record<string, unknown>): PurgeSettings {
       ...env,
       DB_USER: env['MAINTENANCE_DB_USER'],
       DB_PASSWORD: env['MAINTENANCE_DB_PASSWORD'],
-      DB_POOL_MAX: '1',
+      DB_POOL_MAX: '2',
     }).database;
   } catch (error) {
     const names = /: (.+)\.$/.exec((error as Error).message)?.[1] ?? '';
@@ -79,6 +83,12 @@ export function purgeSettings(env: Record<string, unknown>): PurgeSettings {
         30 * day,
         day,
         365 * day,
+      ),
+      idempotencyMarkRetentionMs: number(
+        'PURGE_IDEMPOTENCY_MARK_RETENTION_MS',
+        30 * day,
+        MIN_MARK_RETENTION_MS,
+        MAX_MARK_RETENTION_MS,
       ),
     },
   };

@@ -1,0 +1,11 @@
+{
+  "version": "0004",
+  "description": "Marca mínima de antirrepetición de claves de idempotencia vencidas",
+  "files": [
+    {
+      "path": "migrations/0004_marcas_idempotencia_vencida/00_marcas_idempotencia_vencida.sql",
+      "sha256": "f65ca6a4f589216a966a58799d482fc13a9c06a47a3086d8b0b14df9cd2a1e7f"
+    }
+  ],
+  "checksum": "ebe42a0ad08a792a91173a441c0a98f16d2045a6fec65bd654cf0c79489ca5f3"
+}

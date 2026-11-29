@@ -1,3 +1,4 @@
+import { PostgresIdempotencyRetentionRepository } from '../../src/modules/system/repositories/idempotency-retention.repository.js';
 import 'reflect-metadata';
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -92,7 +93,7 @@ beforeEach(async () => {
   const { rows } = await operator.query<{ tablename: string }>(
     "SELECT tablename FROM pg_tables WHERE schemaname='criterika'",
   );
-  if (rows.length !== 53)
+  if (rows.length !== 54)
     throw new Error('Preparar la base desechable con migración 0001.');
   await operator.query(
     'TRUNCATE ' +
@@ -288,6 +289,49 @@ it('una clave vencida se rechaza y no crea una sesión nueva', async () => {
   expect(again.status).toBe(409);
   expect(again.body).toEqual({ code: 'STATE_CONFLICT' });
   expect(await count('sesiones')).toBe(1);
+});
+
+it('retirada la fila y alcanzado el horizonte de purga, la clave no crea otra sesión con la cuenta habilitada', async () => {
+  const key = randomUUID();
+  await app.login(body, key);
+  await operator.query(
+    `UPDATE criterika.controles_idempotencia SET creado_en=now()-interval '30 hours', expira_en=now()-interval '10 hours'`,
+  );
+  const retention = new PostgresIdempotencyRetentionRepository();
+  const maintenance = new TransactionRunner(operator);
+  const context = () => ({
+    tipo: 'MANTENIMIENTO' as const,
+    requestId: randomUUID(),
+    motivo: 'Prueba',
+  });
+  expect(
+    await maintenance.run(context(), (tx) =>
+      retention.retireExpired(tx, new Date(), 10, 30 * 86_400_000),
+    ),
+  ).toBe(1);
+  const far = new Date(Date.now() + 400 * 86_400_000);
+  expect(
+    await maintenance.run(context(), (tx) =>
+      retention.purgeExpiredMarks(tx, far, 10),
+    ),
+  ).toBe(1);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(far);
+  try {
+    const same = await app.login(body, key);
+    expect(same.status).toBe(409);
+    expect(same.body).toEqual({ code: 'STATE_CONFLICT' });
+    const other = await app.login(
+      { ...body, contrasena: 'Otra-contrasena-2026' },
+      key,
+    );
+    expect(other.status).toBe(409);
+    expect(other.body).toEqual({ code: 'STATE_CONFLICT' });
+    expect(await count('sesiones')).toBe(1);
+    expect(await count('controles_idempotencia')).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('una sesión revocada no recupera la respuesta repetida', async () => {

@@ -101,7 +101,7 @@ beforeEach(async () => {
   const { rows } = await operator.query<{ tablename: string }>(
     "SELECT tablename FROM pg_tables WHERE schemaname='criterika'",
   );
-  if (rows.length !== 53) throw new Error('Aplicar migración 0001 desechable.');
+  if (rows.length !== 54) throw new Error('Aplicar migración 0001 desechable.');
   await operator.query(
     'TRUNCATE ' +
       rows

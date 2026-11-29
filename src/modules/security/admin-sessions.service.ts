@@ -1,10 +1,10 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { ADMIN_SESSION_TTL_MS } from './session-lifetimes.js';
 import type { PlayerSessionRepository } from './registration-player-sessions.service.js';
 
 export const ADMIN_ACCESS_TTL_SECONDS = 900;
-/** Absolute administrator session: eight hours, never extended by refresh. */
-export const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+export { ADMIN_SESSION_TTL_MS };
 
 export interface AdminAccessSigner {
   signAdminAccess(input: {

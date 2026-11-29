@@ -17,7 +17,13 @@ function build() {
   } as unknown as TransactionRunner;
   const repository = {
     listDue: vi.fn(),
+    reserve: vi.fn(async (_tx: unknown, id: string) => ({
+      id,
+      objectKey: 'key-' + id.split('-')[1],
+      reservation: 'lease',
+    })),
     markDeleted: vi.fn().mockResolvedValue(true),
+    retryLater: vi.fn().mockResolvedValue(undefined),
     countHeld: vi.fn().mockResolvedValue(0),
   };
   const storage = { delete: vi.fn().mockResolvedValue('DELETED') };
@@ -64,7 +70,7 @@ describe('FileDeletionService', () => {
       .mockResolvedValueOnce('DELETED');
     const result = await service.cycle(10, () => now);
     expect(repository.markDeleted).toHaveBeenCalledTimes(1);
-    expect(repository.markDeleted).toHaveBeenCalledWith(tx, 'id-2');
+    expect(repository.markDeleted).toHaveBeenCalledWith(tx, 'id-2', 'lease');
     expect(result).toEqual({
       deleted: 1,
       alreadyAbsent: 0,
