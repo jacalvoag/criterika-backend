@@ -98,7 +98,12 @@ export async function backupsCli(args: string[]) {
             throw new PrivacyOperationError('RESTORE_EXCLUSION_INCOMPLETE');
         await tx.query(
           "UPDATE control_sql.puerta_restauracion SET estado='ABIERTA',registro_revision=$1,registro_sha256=$2,verificada_en=$3,destino_recurso_id=$4",
-          [document.document.revision, document.sha256, new Date()],
+          [
+            document.document.revision,
+            document.sha256,
+            new Date(),
+            runtime.resourceId,
+          ],
         );
       });
       await assertPrivacyReady(runner, runtime.ledger, runtime.resourceId);
@@ -161,7 +166,8 @@ export async function backupsCli(args: string[]) {
         throw new PrivacyOperationError('RESTORE_TARGET_NOT_ISOLATED');
       const storage = privacyStorage(process.env);
       if (!storage) throw new PrivacyOperationError('PRIVATE_STORAGE_REQUIRED');
-      return withMaintenanceLease(pool, () =>
+      // Keep the pool alive until the lease and its SQL work have completed.
+      return await withMaintenanceLease(pool, () =>
         new RestorePrivacy(
           runner,
           runtime.ledger,
