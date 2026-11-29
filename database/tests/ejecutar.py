@@ -411,6 +411,20 @@ class DatabaseTests(unittest.TestCase):
    self.assertFalse(c.execute("SELECT has_table_privilege('public','criterika.marcas_idempotencia_vencida','SELECT')").fetchone()[0])
    self.assertTrue(c.execute("SELECT has_table_privilege('criterika_maintenance','criterika.marcas_idempotencia_vencida','DELETE')").fetchone()[0])
 
+ def test_44_actualizacion_clasifica_todos_los_ambitos_publicos(self):
+  public=['/api/v1/auth/sessions','/api/v1/auth/registrations','/api/v1/admin/auth/challenges','/api/v1/admin/auth/challenges/'+str(uid(600))+'/resend','/api/v1/admin/auth/challenges/'+str(uid(600))+'/verify','/api/v1/admin/auth/refresh']
+  with self.temporary_database() as dbname, tempfile.TemporaryDirectory() as temp:
+   old=Path(temp)/'anterior';self.package(old,upto='0003')
+   self.assertEqual(self.install(old,dbname).returncode,0)
+   with connect(dbname=dbname) as c:
+    for route in public+['/api/v1/me']:
+     c.execute("INSERT INTO criterika.controles_idempotencia(ambito_hash,metodo,ruta_normalizada,clave,huella_solicitud,estado,creado_en,expira_en) VALUES(sha256('scope'::bytea),'POST',%s,gen_random_uuid(),sha256('body'::bytea),'EN_PROCESO',now(),now()+interval '1 day')",(route,))
+   new=Path(temp)/'actual';self.package(new)
+   result=self.install(new,dbname);self.assertEqual(result.returncode,0,result.stderr)
+   with connect(dbname=dbname) as c:
+    rows=dict(c.execute('SELECT ruta_normalizada,ambito_publico FROM criterika.controles_idempotencia').fetchall())
+    self.assertEqual(rows,{**{route:True for route in public},'/api/v1/me':False})
+
 if __name__=='__main__':
  suite=unittest.defaultTestLoader.loadTestsFromTestCase(DatabaseTests)
  result=unittest.TextTestRunner(verbosity=2).run(suite)

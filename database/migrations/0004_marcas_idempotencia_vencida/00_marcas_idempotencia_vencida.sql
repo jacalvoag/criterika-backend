@@ -6,7 +6,7 @@
 -- sesión. Las filas existentes bajo /api/v1/auth/ se tratan como públicas: es el lado conservador,
 -- porque una marca pública no se elimina automáticamente.
 ALTER TABLE criterika."controles_idempotencia" ADD COLUMN "ambito_publico" boolean NOT NULL DEFAULT false;
-UPDATE criterika."controles_idempotencia" SET ambito_publico = true WHERE ruta_normalizada LIKE '/api/v1/auth/%';
+UPDATE criterika."controles_idempotencia" SET ambito_publico = true WHERE ruta_normalizada LIKE '/api/v1/auth/%' OR ruta_normalizada LIKE '/api/v1/admin/auth/%';
 
 -- Marca mínima que impide tratar como operación nueva una clave de idempotencia ya vencida, sin
 -- referencias a cuenta ni sesión (no hay FK): así no impide eliminar sesiones ni cuentas.
