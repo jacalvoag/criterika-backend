@@ -1,0 +1,246 @@
+name: Validar y desplegar Criterika
+
+on:
+  push:
+    branches:
+      - develop
+      - chore/aws-deployment
+  pull_request:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: criterika-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: mx-central-1
+  AWS_PAGER: ''
+  ARTIFACT_BUCKET: criterika-deploy-340514595798-mx-central-1
+  INSTANCE_ID: i-06df2e963abee7aa7
+  PUBLIC_HEALTH_URL: https://criterika.duckdns.org/api/v1/health
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.13.0'
+          cache: npm
+
+      - name: Instalar npm y dependencias
+        run: |
+          npm install --global npm@11.11.0
+          npm ci
+
+      - name: Instalar ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+
+      - name: Validar scripts
+        run: |
+          bash -n deploy/package-release.sh
+          bash -n deploy/deploy-release.sh
+          bash -n deploy/activate-release.sh
+          shellcheck deploy/package-release.sh deploy/deploy-release.sh deploy/activate-release.sh
+          python3 -c 'import ast,pathlib; ast.parse(pathlib.Path("deploy/prune-releases.py").read_text())'
+
+      - name: Compilar y comprobar empaquetado
+        run: bash deploy/package-release.sh
+
+      - name: Comprobar tipos
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Pruebas unitarias
+        run: npm test
+
+      - name: Pruebas HTTP
+        run: npm run test:e2e
+
+  deploy:
+    needs: validate
+    if: >-
+      github.repository == 'jacalvoag/criterika-backend' &&
+      github.ref == 'refs/heads/develop' &&
+      github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Descargar código validado
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.13.0'
+          cache: npm
+
+      - name: Instalar npm y dependencias
+        run: |
+          npm install --global npm@11.11.0
+          npm ci
+
+      - name: Preparar release
+        id: package
+        shell: bash
+        run: |
+          bash deploy/package-release.sh
+          release_id="$(git rev-parse HEAD)-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          artifact="criterika-${release_id}.tar.gz"
+          sha256="$(cut -d ' ' -f 1 "artifacts/$artifact.sha256")"
+          echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
+          echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Autenticarse con AWS mediante OIDC
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: arn:aws:iam::340514595798:role/criterika-github-deploy-role
+          aws-region: mx-central-1
+          audience: sts.amazonaws.com
+          allowed-account-ids: '340514595798'
+
+      - name: Subir artefacto y SHA-256
+        env:
+          ARTIFACT: ${{ steps.package.outputs.artifact }}
+        run: |
+          aws s3 cp "artifacts/$ARTIFACT" \
+            "s3://$ARTIFACT_BUCKET/releases/$ARTIFACT" \
+            --region "$AWS_REGION" --only-show-errors
+          aws s3 cp "artifacts/$ARTIFACT.sha256" \
+            "s3://$ARTIFACT_BUCKET/releases/$ARTIFACT.sha256" \
+            --region "$AWS_REGION" --only-show-errors
+
+      - name: Solicitar despliegue mediante SSM
+        id: ssm
+        env:
+          RELEASE_ID: ${{ steps.package.outputs.release_id }}
+          ARTIFACT_SHA: ${{ steps.package.outputs.sha256 }}
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from "node:fs";
+
+          const release = process.env.RELEASE_ID;
+          const sha = process.env.ARTIFACT_SHA;
+
+          if (!/^[a-f0-9]{40}-[0-9]+-[0-9]+$/.test(release)) {
+            throw new Error("Release inválida");
+          }
+          if (!/^[a-f0-9]{64}$/.test(sha)) {
+            throw new Error("SHA-256 inválido");
+          }
+
+          const encoded = readFileSync("deploy/deploy-release.sh").toString("base64");
+          const command = [
+            "set -eu",
+            "bootstrap=$(mktemp /run/criterika-deploy.XXXXXX)",
+            "trap 'rm -f \"$bootstrap\"' EXIT",
+            `printf '%s' '${encoded}' | base64 --decode > "$bootstrap"`,
+            `bash "$bootstrap" '${release}' '${sha}'`
+          ].join("\n");
+
+          writeFileSync("ssm-parameters.json", JSON.stringify({
+            commands: [command],
+            executionTimeout: ["900"]
+          }));
+          JS
+
+          command_id=$(aws ssm send-command \
+            --document-name AWS-RunShellScript \
+            --instance-ids "$INSTANCE_ID" \
+            --parameters file://ssm-parameters.json \
+            --comment "Criterika $RELEASE_ID" \
+            --timeout-seconds 60 \
+            --region "$AWS_REGION" \
+            --query Command.CommandId \
+            --output text)
+
+          echo "command_id=$command_id" >> "$GITHUB_OUTPUT"
+
+      - name: Esperar y verificar resultado de SSM
+        env:
+          COMMAND_ID: ${{ steps.ssm.outputs.command_id }}
+        shell: bash
+        run: |
+          show_result() {
+            aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$INSTANCE_ID" \
+              --region "$AWS_REGION" \
+              --query '{Estado:Status,Codigo:ResponseCode,Salida:StandardOutputContent,Errores:StandardErrorContent}' \
+              --output json
+          }
+
+          for attempt in $(seq 1 210); do
+            if status=$(aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$INSTANCE_ID" \
+              --region "$AWS_REGION" \
+              --query Status --output text 2>ssm-status.err); then
+              case "$status" in
+                Success)
+                  show_result
+                  code=$(aws ssm get-command-invocation \
+                    --command-id "$COMMAND_ID" \
+                    --instance-id "$INSTANCE_ID" \
+                    --region "$AWS_REGION" \
+                    --query ResponseCode --output text)
+                  test "$code" = "0"
+                  exit 0
+                  ;;
+                Pending|InProgress|Delayed)
+                  ;;
+                *)
+                  show_result
+                  exit 1
+                  ;;
+              esac
+            else
+              case "$(cat ssm-status.err)" in
+                *InvocationDoesNotExist*) ;;
+                *)
+                  cat ssm-status.err >&2
+                  exit 1
+                  ;;
+              esac
+            fi
+            sleep 5
+          done
+
+          echo "Se agotó la espera del resultado SSM." >&2
+          exit 1
+
+      - name: Comprobar API pública por HTTPS
+        run: |
+          curl --fail --silent --show-error \
+            --retry 3 --retry-delay 2 --max-time 20 \
+            "$PUBLIC_HEALTH_URL" -o public-health.json
+
+          node -e '
+            const fs = require("node:fs");
+            const body = JSON.parse(fs.readFileSync("public-health.json", "utf8"));
+            if (body.estado !== "OK") process.exit(1);
+            console.log(JSON.stringify(body));
+          '

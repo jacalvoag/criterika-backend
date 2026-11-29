@@ -1,19 +1,37 @@
+import type { Server } from 'node:http';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { APPLICATION_SETTINGS } from './config/application-config.module.js';
 import type { ApplicationSettings } from './config/environment.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { abortOnError: false });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    abortOnError: false,
+  });
   app.enableShutdownHooks();
+
   try {
     const settings = app.get<ApplicationSettings>(APPLICATION_SETTINGS);
-    await app.listen(settings.port);
+
+    if (settings.nodeEnv === 'production') {
+      app.set('trust proxy', '127.0.0.1');
+
+      const server = app.getHttpServer() as Server;
+      server.keepAliveTimeout = 5_000;
+      server.headersTimeout = 65_000;
+      server.requestTimeout = 60_000;
+
+      await app.listen(settings.port, '127.0.0.1');
+    } else {
+      await app.listen(settings.port);
+    }
   } catch (error) {
     await app.close();
     throw error;
   }
 }
+
 try {
   await bootstrap();
 } catch {

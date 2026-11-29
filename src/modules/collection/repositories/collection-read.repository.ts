@@ -1,13 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { boundedLimit } from '../../../database/persistence-checks.js';
-import { PersistenceInvariantError } from '../../../database/persistence-values.js';
 import {
   CARD_FIELDS,
   CARD_SOURCE,
   projectCard,
   type CardRow,
 } from './collection-card.reader.js';
+/** The anchor card is not visible to this account (the client's cursor, not corrupted data). */
+export class CollectionPositionError extends Error {
+  constructor() {
+    super('Posición de colección inválida.');
+  }
+}
 @Injectable()
 export class PostgresCollectionReadRepository {
   async getOwned(tx: PoolClient, playerId: string, id: string) {
@@ -25,7 +30,7 @@ export class PostgresCollectionReadRepository {
   ) {
     boundedLimit(limit);
     if (after && !(await this.getOwned(tx, playerId, after.cardId)))
-      throw new PersistenceInvariantError('Posición de colección inválida.');
+      throw new CollectionPositionError();
     const { rows } = await tx.query<CardRow>(
       `SELECT ${CARD_FIELDS} ${CARD_SOURCE} AND ($2::uuid IS NULL OR c.id>$2::uuid) ORDER BY c.id LIMIT $3`,
       [playerId, after?.cardId ?? null, limit + 1],

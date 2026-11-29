@@ -32,11 +32,14 @@ const LIMITS: Record<Operation, number> = {
   profile_update: 20,
   acceptance_list: 60,
   acceptance_create: 20,
+  learning_path: 60,
   audit_list: 60,
   audit_detail: 60,
   maintenance_status: 60,
   dictionary_list: 60,
   dictionary_detail: 60,
+  collection_list: 60,
+  collection_detail: 60,
 };
 
 /**

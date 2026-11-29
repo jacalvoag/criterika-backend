@@ -52,3 +52,7 @@ Los archivos terminados en `v1` conservan su nombre; la revisión puntual del co
 - [Reglas puras de minijuegos](architecture/reglas-minijuegos.md): evaluación y resultado de cada actividad, motivos de rechazo, normalización de texto y generación de tableros para la integración de gameplay.
 
 - [Proyecciones de economía y progreso](architecture/proyecciones-economia-progreso.md): hechos de entrada, salidas y motivos de vidas, racha, economía, recibos, progreso, camino y movimientos de gemas.
+
+## Despliegue y operación
+
+- [Operación en AWS](deployment/aws.md): infraestructura instalada, servicios, configuración privada, despliegue automático, diagnóstico, rollback, retención, evidencias y pendientes funcionales.
