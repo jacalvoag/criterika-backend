@@ -56,6 +56,7 @@ jobs:
           bash -n deploy/deploy-release.sh
           bash -n deploy/activate-release.sh
           shellcheck deploy/package-release.sh deploy/deploy-release.sh deploy/activate-release.sh
+          python3 -c 'import ast,pathlib; ast.parse(pathlib.Path("deploy/prune-releases.py").read_text())'
 
       - name: Compilar y comprobar empaquetado
         run: bash deploy/package-release.sh

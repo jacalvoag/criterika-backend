@@ -70,6 +70,7 @@ allowed = {
     "deploy/systemd/criterika-api.service",
     "deploy/systemd/criterika-registration-worker.service",
     "deploy/systemd/criterika-purge-worker.service",
+    "deploy/prune-releases.py",
 }
 with tarfile.open(sys.argv[1], "r:gz") as archive:
     for member in archive.getmembers():
@@ -117,3 +118,4 @@ if [[ -e "$stage" ]]; then
 fi
 
 bash "$target/deploy/activate-release.sh" "$release_id"
+python3 "$target/deploy/prune-releases.py" --apply
