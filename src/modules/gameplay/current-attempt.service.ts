@@ -8,6 +8,7 @@ import {
   HEARTBEAT_TIMEOUT_MS,
   resolveAttemptHeartbeat,
 } from './attempt-heartbeat.js';
+import { evaluateActivityExecutions } from './activity-executions.js';
 import type { PlayerActiveAttemptReader } from './player-active-attempt.module.js';
 
 export interface CurrentAttemptDependencies {
@@ -53,7 +54,26 @@ export class CurrentAttemptService {
         rows.length < 3 ||
         rows.length > 6 ||
         !executionId ||
-        rows.filter((row) => row.estado === 'EN_EJECUCION').length !== 1
+        rows.filter((row) => row.estado === 'EN_EJECUCION').length !== 1 ||
+        new Set(rows.map((row) => row.actividadId)).size !== rows.length ||
+        rows.some((row, index) => {
+          const history = evaluateActivityExecutions(row.historial);
+          const pending =
+            row.estado === 'PENDIENTE' ||
+            row.estado === 'PENDIENTE_RECUPERACION' ||
+            row.estado === 'EN_EJECUCION';
+          return (
+            row.posicionInicial !== index + 1 ||
+            !history.ok ||
+            history.estado !== row.estado ||
+            pending !== (row.ordenPendiente !== null)
+          );
+        }) ||
+        new Set(
+          rows
+            .filter((row) => row.ordenPendiente !== null)
+            .map((row) => row.ordenPendiente),
+        ).size !== rows.filter((row) => row.ordenPendiente !== null).length
       )
         throw new PersistenceInvariantError('Intento en curso inconsistente.');
       const activities = rows.map((row) => ({
@@ -65,7 +85,11 @@ export class CurrentAttemptService {
         criterio: publicCriteria(row.tipo, row.criterio),
       }));
       const pending = rows
-        .filter((row) => row.ordenPendiente !== null)
+        .filter(
+          (row) =>
+            row.estado === 'PENDIENTE' ||
+            row.estado === 'PENDIENTE_RECUPERACION',
+        )
         .toSorted((a, b) => a.ordenPendiente! - b.ordenPendiente!)
         .map((row) => row.actividadId);
       return {
