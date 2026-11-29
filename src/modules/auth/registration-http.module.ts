@@ -141,14 +141,22 @@ export class RegistrationHttpModule {
             PostgresPlayerProfileRepository,
             PostgresPlayerAccountStateRepository,
             PostgresSessionManagementRepository,
+            IdempotencyStore,
           ],
           useFactory: (
             runner: TransactionRunner,
             profiles: PostgresPlayerProfileRepository,
             states: PostgresPlayerAccountStateRepository,
             management: PostgresSessionManagementRepository,
+            idempotency: IdempotencyStore,
           ) =>
-            new PlayerProfileService({ runner, profiles, states, management }),
+            new PlayerProfileService({
+              runner,
+              profiles,
+              states,
+              management,
+              idempotency,
+            }),
         },
         {
           provide: PlayerAcceptanceAccessService,

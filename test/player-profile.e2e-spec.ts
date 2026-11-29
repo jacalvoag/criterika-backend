@@ -23,11 +23,17 @@ const profile = {
 describe('Perfil propio (HTTP)', () => {
   let app: INestApplication;
   const get = vi.fn();
+  const update = vi.fn();
   const verify = vi.fn();
   const check = vi.fn();
 
   beforeEach(async () => {
     get.mockReset().mockResolvedValue({ kind: 'profile', profile });
+    update.mockReset().mockResolvedValue({
+      kind: 'updated',
+      replayed: false,
+      profile: { ...profile, nombre: 'Ana María', version: 5 },
+    });
     check.mockReset().mockResolvedValue({ allowed: true });
     verify.mockReset().mockResolvedValue({
       ok: true,
@@ -41,7 +47,7 @@ describe('Perfil propio (HTTP)', () => {
     const module = await Test.createTestingModule({
       controllers: [PlayerProfileHttpController],
       providers: [
-        { provide: PlayerProfileService, useValue: { get } },
+        { provide: PlayerProfileService, useValue: { get, update } },
         { provide: REGISTRATION_RATE_LIMITER, useValue: { check } },
         { provide: PlayerSessionVerifier, useValue: { verify } },
         PlayerAuthGuard,
@@ -129,6 +135,190 @@ describe('Perfil propio (HTTP)', () => {
     it('una falla interna es un 500 sanitizado', async () => {
       get.mockRejectedValue(new Error('detalle interno secreto'));
       const r = await read().expect(500);
+      expect(JSON.stringify(r.body)).not.toContain('secreto');
+      expect(r.body.code).toBe('INTERNAL_ERROR');
+    });
+  });
+
+  describe('PATCH /me', () => {
+    const KEY = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const patch = (
+      body: unknown = { nombre: 'Ana María' },
+      headers: Record<string, string | undefined> = {},
+      query = '',
+    ) => {
+      const call = request(app.getHttpServer())
+        .patch(`/api/v1/me${query}`)
+        .set('Authorization', 'Bearer x');
+      const all = { 'Idempotency-Key': KEY, 'If-Match': '"v4"', ...headers };
+      for (const [name, value] of Object.entries(all))
+        if (value !== undefined) call.set(name, value);
+      return call.send(body as object);
+    };
+
+    it('200 con el perfil resultante, su ETag, no-store, correlación y Idempotency-Replayed', async () => {
+      const r = await patch().expect(200);
+      expect(r.body).toMatchObject({ nombre: 'Ana María', version: 5 });
+      expect(r.headers.etag).toBe('"v5"');
+      expect(r.headers['idempotency-replayed']).toBe('false');
+      expect(r.headers['cache-control']).toBe('no-store');
+      expect(r.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+      expect(check).toHaveBeenCalledWith(expect.any(String), 'profile_update');
+    });
+
+    it('un replay conserva el cuerpo y el ETag guardados', async () => {
+      update.mockResolvedValue({
+        kind: 'updated',
+        replayed: true,
+        profile: { ...profile, version: 5 },
+      });
+      const r = await patch().expect(200);
+      expect(r.headers['idempotency-replayed']).toBe('true');
+      expect(r.headers.etag).toBe('"v5"');
+      expect(r.body.version).toBe(5);
+    });
+
+    it('pasa al servicio solo la cuenta verificada, los campos recortados, la versión y la clave', async () => {
+      await patch({ nombre: '  Ana ', apellidos: "O'Brien" }).expect(200);
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({ accountId: 'acc', sessionId: 'cur' }),
+        {
+          changes: { nombre: 'Ana', apellidos: "O'Brien" },
+          expectedVersion: 4n,
+          key: KEY,
+          requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        },
+      );
+    });
+
+    it('Idempotency-Key ausente o inválida: 400 sin ejecutar nada', async () => {
+      const missing = await patch(undefined, {
+        'Idempotency-Key': undefined,
+      }).expect(400);
+      expect(missing.body.code).toBe('IDEMPOTENCY_KEY_REQUIRED');
+      const invalid = await patch(undefined, {
+        'Idempotency-Key': 'no-uuid',
+      }).expect(400);
+      expect(invalid.body.code).toBe('INVALID_REQUEST');
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('If-Match ausente es 428 IF_MATCH_REQUIRED', async () => {
+      const r = await patch(undefined, { 'If-Match': undefined }).expect(428);
+      expect(r.body.code).toBe('IF_MATCH_REQUIRED');
+      expect(r.headers['content-type']).toContain('application/problem+json');
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      '*',
+      'W/"v4"',
+      'v4',
+      '"v0"',
+      '"v04"',
+      '"v4", "v5"',
+      '"v4","v4"',
+      '""',
+      '"v-1"',
+    ])('If-Match %s es 400 INVALID_REQUEST', async (value) => {
+      const r = await patch(undefined, { 'If-Match': value }).expect(400);
+      expect(r.body.code).toBe('INVALID_REQUEST');
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('el If-Match no pierde precisión: una versión mayor que 2^53 llega como bigint exacto', async () => {
+      await patch(undefined, { 'If-Match': '"v9007199254740993"' }).expect(200);
+      expect(update.mock.calls[0][1].expectedVersion).toBe(9007199254740993n);
+    });
+
+    it.each([
+      [{}, 400],
+      [[], 400],
+      [null, 400],
+      ['Ana', 400],
+      [{ nombre: null }, 400],
+      [{ nombre: 5 }, 400],
+      [{ nombre: ['Ana'] }, 400],
+      [{ nombre: { x: 1 } }, 400],
+      [{ nombre: 'Ana', correo: 'a@b.c' }, 400],
+      [{ nombre: 'Ana', fechaNacimiento: '2000-01-01' }, 400],
+      [{ nombre: 'Ana', rol: 'ADMINISTRADOR' }, 400],
+      [{ nombre: 'Ana', version: 9 }, 400],
+      [{ id: 'otra' }, 400],
+      [{ nombre: '' }, 422],
+      [{ nombre: '   ' }, 422],
+      [{ apellidos: 'a'.repeat(121) }, 422],
+      [{ nombre: 'a\u0000b' }, 422],
+    ])('cuerpo %j es %i y no ejecuta la operación', async (body, status) => {
+      const r = await patch(body).expect(status);
+      expect(r.body.code).toBe(
+        status === 400 ? 'INVALID_REQUEST' : 'VALIDATION_FAILED',
+      );
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('acepta 120 caracteres y Unicode válido', async () => {
+      await patch({ nombre: 'a'.repeat(120), apellidos: 'Ñandú 李' }).expect(
+        200,
+      );
+    });
+
+    it('parámetros de consulta no declarados: 400', async () => {
+      const r = await patch(undefined, {}, '?cuenta=otra').expect(400);
+      expect(r.body.code).toBe('INVALID_REQUEST');
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['VERSION_CONFLICT', 412],
+      ['IDEMPOTENCY_KEY_REUSED', 409],
+      ['REQUEST_IN_PROGRESS', 409],
+      ['STATE_CONFLICT', 409],
+      ['AUTHENTICATION_REQUIRED', 401],
+    ])('el rechazo %s se responde %i en problem+json', async (code, status) => {
+      update.mockResolvedValue({ kind: 'rejected', code });
+      const r = await patch().expect(status);
+      expect(r.headers['content-type']).toContain('application/problem+json');
+      expect(r.headers['cache-control']).toBe('no-store');
+      expect(r.body.code).toBe(code);
+      expect(r.headers.etag ?? '').not.toMatch(/^"v/);
+    });
+
+    it('un 401 decidido por el servicio lleva WWW-Authenticate', async () => {
+      update.mockResolvedValue({
+        kind: 'rejected',
+        code: 'AUTHENTICATION_REQUIRED',
+      });
+      const r = await patch().expect(401);
+      expect(r.headers['www-authenticate']).toBe('Bearer');
+    });
+
+    it('401 de la guarda: sin ejecutar nada y con desafío', async () => {
+      verify.mockResolvedValue({
+        ok: false,
+        reason: 'MISSING_CREDENTIALS',
+        code: 'AUTHENTICATION_REQUIRED',
+      });
+      const r = await request(app.getHttpServer())
+        .patch('/api/v1/me')
+        .set('Idempotency-Key', KEY)
+        .set('If-Match', '"v4"')
+        .send({ nombre: 'Ana' })
+        .expect(401);
+      expect(r.headers['www-authenticate']).toBe('Bearer');
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('límite de solicitudes: 429 con Retry-After y sin ejecutar la operación', async () => {
+      check.mockResolvedValue({ allowed: false, retryAfterSeconds: 9 });
+      const r = await patch().expect(429);
+      expect(r.headers['retry-after']).toBe('9');
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('una falla interna es un 500 sanitizado', async () => {
+      update.mockRejectedValue(new Error('detalle interno secreto'));
+      const r = await patch().expect(500);
       expect(JSON.stringify(r.body)).not.toContain('secreto');
       expect(r.body.code).toBe('INTERNAL_ERROR');
     });

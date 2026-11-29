@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { IdempotencyStore } from '../../src/database/idempotency-store.js';
 import { PlayerProfileService } from '../../src/modules/accounts/player-profile.service.js';
 import { PostgresSessionManagementRepository } from '../../src/modules/security/repositories/session-management.repository.js';
 import {
@@ -16,6 +17,7 @@ const service = new PlayerProfileService({
   profiles: h.profiles,
   states: h.states,
   management: new PostgresSessionManagementRepository(),
+  idempotency: new IdempotencyStore(Buffer.alloc(32, 7), Buffer.alloc(32, 8)),
   clock: () => (clockNow ? clockNow() : new Date()),
 });
 const get = async (actor: { accessToken: string }) =>

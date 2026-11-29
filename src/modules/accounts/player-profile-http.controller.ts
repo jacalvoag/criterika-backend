@@ -2,8 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import {
   Controller,
+  Body,
   Get,
+  Headers,
   Inject,
+  Patch,
   Req,
   Res,
   UseFilters,
@@ -25,12 +28,24 @@ import {
   PlayerAuthGuard,
 } from '../security/player-auth.guard.js';
 import type { VerifiedPlayer } from '../security/player-session-verifier.js';
-import { profileEtag } from './player-profile-view.js';
+import { parseRegistrationIdempotencyKey } from '../auth/registration-request.js';
+import {
+  parseProfileChanges,
+  parseProfileIfMatch,
+} from './player-profile-request.js';
+import { profileEtag, type UserProfile } from './player-profile-view.js';
 import { PlayerProfileService } from './player-profile.service.js';
 
 const STATUS = {
   INVALID_REQUEST: 400,
+  IDEMPOTENCY_KEY_REQUIRED: 400,
   AUTHENTICATION_REQUIRED: 401,
+  IDEMPOTENCY_KEY_REUSED: 409,
+  REQUEST_IN_PROGRESS: 409,
+  STATE_CONFLICT: 409,
+  VERSION_CONFLICT: 412,
+  VALIDATION_FAILED: 422,
+  IF_MATCH_REQUIRED: 428,
 } as const;
 
 @Controller('api/v1/me')
@@ -64,13 +79,61 @@ export class PlayerProfileHttpController {
     const result = await this.service.get(player);
     if (result.kind === 'rejected')
       return this.problem(response, requestId, result.code);
-    response.setHeader('ETag', profileEtag(result.profile.version));
-    // end(), not json(): Express would turn a matching If-None-Match into a 304,
-    // and the contract defines no conditional caching for the profile.
+    return this.send(response, result.profile);
+  }
+
+  /**
+   * PATCH /me: nombre and/or apellidos of the verified account. The account,
+   * the session and the idempotent result are handled by the service.
+   */
+  @Patch()
+  async update(
+    @CurrentPlayer() player: VerifiedPlayer,
+    @Req() request: Request,
+    @Res() response: Response,
+    @Headers('idempotency-key') key: unknown,
+    @Headers('if-match') ifMatch: unknown,
+    @Body() body: unknown,
+  ) {
+    const requestId = this.begin(response);
+    const parsedKey = parseRegistrationIdempotencyKey(key);
+    if (!parsedKey.ok)
+      return this.problem(response, requestId, parsedKey.reason);
+    const version = parseProfileIfMatch(ifMatch);
+    if (!version.ok) return this.problem(response, requestId, version.reason);
+    if (requestHasUndeclaredInput(request, [], true))
+      return this.problem(response, requestId, 'INVALID_REQUEST');
+    const changes = parseProfileChanges(body);
+    if (!changes.ok) return this.problem(response, requestId, changes.reason);
+    const limited = await this.limited(
+      request,
+      response,
+      requestId,
+      'profile_update',
+    );
+    if (limited) return limited;
+    const result = await this.service.update(player, {
+      changes: changes.value,
+      expectedVersion: version.value,
+      key: parsedKey.value,
+      requestId,
+    });
+    if (result.kind === 'rejected')
+      return this.problem(response, requestId, result.code);
+    response.setHeader('Idempotency-Replayed', String(result.replayed));
+    return this.send(response, result.profile);
+  }
+
+  /**
+   * end(), not json(): Express would turn a matching If-None-Match into a 304,
+   * and the contract defines no conditional caching for the profile.
+   */
+  private send(response: Response, profile: UserProfile) {
+    response.setHeader('ETag', profileEtag(profile.version));
     return response
       .status(200)
       .type('application/json')
-      .end(JSON.stringify(result.profile));
+      .end(JSON.stringify(profile));
   }
 
   private begin(response: Response): string {

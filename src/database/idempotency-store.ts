@@ -16,7 +16,7 @@ import {
 export interface IdempotencyIdentity {
   cuentaId: string;
   sesionId: string;
-  metodo: 'POST' | 'DELETE';
+  metodo: 'POST' | 'DELETE' | 'PATCH';
   /** Includes resource UUIDs; never a query string, credential or personal filter. */
   ruta: string;
   clave: string;

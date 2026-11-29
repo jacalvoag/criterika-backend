@@ -36,15 +36,20 @@ export function sendAuthResult(
   });
 }
 
-/** No declared body and no query fields beyond the allowed ones, each exactly once. */
+/**
+ * No query fields beyond the allowed ones, each exactly once, and, unless the
+ * route declares a body, no body either.
+ */
 export function requestHasUndeclaredInput(
   request: Request,
   allowed: readonly string[],
+  allowBody = false,
 ): boolean {
   const length = request.headers['content-length'];
   if (
-    (length !== undefined && length !== '0') ||
-    request.headers['transfer-encoding'] !== undefined
+    !allowBody &&
+    ((length !== undefined && length !== '0') ||
+      request.headers['transfer-encoding'] !== undefined)
   )
     return true;
   return Object.entries(request.query).some(
