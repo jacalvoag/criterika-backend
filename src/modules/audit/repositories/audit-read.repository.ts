@@ -11,8 +11,24 @@ export interface AuditFilters {
   administradorId?: string;
   accion?: string;
   recursoTipo?: string;
-  desde?: Date;
-  hasta?: Date;
+  /** A Date has millisecond precision; a canonical string keeps microseconds. */
+  desde?: Date | string;
+  hasta?: Date | string;
+}
+const CANONICAL_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+/** Validated bound as text and as a comparable key, or null when it is not an instant. */
+function bound(value: Date | string | undefined) {
+  if (value === undefined) return { text: null, key: null, valid: true };
+  if (typeof value === 'string') {
+    const valid =
+      CANONICAL_INSTANT.test(value) &&
+      Number.isFinite(Date.parse(value.slice(0, 23) + 'Z'));
+    return { text: value, key: value, valid };
+  }
+  if (!Number.isFinite(value.getTime()))
+    return { text: null, key: null, valid: false };
+  const iso = value.toISOString();
+  return { text: iso, key: iso.slice(0, 23) + '000Z', valid: true };
 }
 export interface AuditEventRecord {
   id: string;
@@ -61,10 +77,12 @@ export class PostgresAuditReadRepository {
   ) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100)
       throw new PersistenceInvariantError('Límite de consulta inválido.');
+    const since = bound(filters.desde),
+      until = bound(filters.hasta);
     if (
-      (filters.desde && !Number.isFinite(filters.desde.getTime())) ||
-      (filters.hasta && !Number.isFinite(filters.hasta.getTime())) ||
-      (filters.desde && filters.hasta && filters.desde > filters.hasta)
+      !since.valid ||
+      !until.valid ||
+      (since.key !== null && until.key !== null && since.key > until.key)
     )
       throw new PersistenceInvariantError('Intervalo de consulta inválido.');
     await requireAdministrativeRead(tx);
@@ -82,8 +100,8 @@ export class PostgresAuditReadRepository {
         filters.administradorId ?? null,
         filters.accion ?? null,
         filters.recursoTipo ?? null,
-        filters.desde ?? null,
-        filters.hasta ?? null,
+        since.text,
+        until.text,
         after?.ocurridoEn ?? null,
         after?.id ?? null,
         limit + 1,

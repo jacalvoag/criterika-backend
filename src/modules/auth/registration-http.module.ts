@@ -37,6 +37,10 @@ import { PlayerProfileService } from '../accounts/player-profile.service.js';
 import { PlayerAcceptancesHttpController } from '../legal/player-acceptances-http.controller.js';
 import { PlayerAcceptancesService } from '../legal/player-acceptances.js';
 import { RegistrationRateLimitGuard } from './registration-rate-limit.guard.js';
+import { AuditHttpController } from '../audit/audit-http.controller.js';
+import { AuditCursorProtection } from '../audit/audit-cursor.js';
+import { AuditQueryService } from '../audit/audit-query.service.js';
+import { PostgresAuditReadRepository } from '../audit/repositories/audit-read.repository.js';
 import { PostgresSessionManagementRepository } from '../security/repositories/session-management.repository.js';
 import { IdempotencyStore } from '../../database/idempotency-store.js';
 import { PlayerLogoutService } from './player-logout.js';
@@ -95,6 +99,7 @@ export class RegistrationHttpModule {
         PlayerSessionsHttpController,
         PlayerProfileHttpController,
         PlayerAcceptancesHttpController,
+        AuditHttpController,
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
@@ -163,6 +168,28 @@ export class RegistrationHttpModule {
             }),
         },
         RegistrationRateLimitGuard,
+        PostgresAuditReadRepository,
+        {
+          provide: AuditCursorProtection,
+          inject: [REGISTRATION_SETTINGS],
+          useFactory: (settings: RegistrationSettings) =>
+            new AuditCursorProtection(settings.idempotencyHmac),
+        },
+        {
+          provide: AuditQueryService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            PostgresAuditReadRepository,
+            AuditCursorProtection,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            audit: PostgresAuditReadRepository,
+            cursors: AuditCursorProtection,
+          ) => new AuditQueryService({ runner, sessions, audit, cursors }),
+        },
         {
           provide: PlayerAcceptancesService,
           inject: [
