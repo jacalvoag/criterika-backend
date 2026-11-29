@@ -1,0 +1,11 @@
+{
+  "version": "0007",
+  "description": "Ejecución reanudable de privacidad",
+  "files": [
+    {
+      "path": "migrations/0007_ejecucion_privacidad/00_trabajos.sql",
+      "sha256": "fcc357a9499c218d9d8008421e4b8fdaa38de2d190994b0b35b2b57e06d10a1e"
+    }
+  ],
+  "checksum": "87733146d5489b584a1799a0305e3782b0ec80e4e903c39102f857e6baa1bc84"
+}
