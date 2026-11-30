@@ -15,7 +15,10 @@ import { PostgresLegalRegistrationRepository } from '../legal/repositories/regis
 import { PlayerAcceptanceAccessService } from '../legal/player-acceptance-access.service.js';
 import { PlayerSecurityModule } from '../security/player-security.module.js';
 import { PostgresSessionManagementRepository } from '../security/repositories/session-management.repository.js';
+import { PostgresCollectionReadRepository } from '../collection/repositories/collection-read.repository.js';
 import { projectReceiptEconomy } from './economy-projection.js';
+import { EvolutionShopController } from './evolution-shop.controller.js';
+import { EvolutionShopService } from './evolution-shop.service.js';
 import { LifeShopController } from './life-shop.controller.js';
 import { LifeShopService } from './life-shop.service.js';
 import { PlayerEconomyRateLimitGuard } from './player-economy-rate-limit.guard.js';
@@ -24,11 +27,13 @@ import {
   PlayerEconomyRateLimiterService,
 } from './player-economy-rate-limiter.js';
 import { PostgresEconomyReadRepository } from './repositories/economy-read.repository.js';
+import { PostgresEvolutionPurchaseRepository } from './repositories/evolution-purchase.repository.js';
 import { PostgresLifePurchaseRepository } from './repositories/life-purchase.repository.js';
 
 /**
- * GET /shop/life-packages, POST /me/life-purchases and
- * GET /me/life-purchases/{purchaseId}. Kept apart from PlayerEconomyModule
+ * GET /shop/life-packages, POST /me/life-purchases,
+ * GET /me/life-purchases/{purchaseId}, POST /collection/cards/{cardId}/evolutions
+ * and GET /me/evolution-purchases/{purchaseId}. Kept apart from PlayerEconomyModule
  * because the purchase needs the registration settings (idempotency keys and
  * legal readers), which PlayerEconomyModule composes without.
  */
@@ -39,7 +44,7 @@ import { PostgresLifePurchaseRepository } from './repositories/life-purchase.rep
     PlayerAccountAccessModule,
     RegistrationInfrastructureModule,
   ],
-  controllers: [LifeShopController],
+  controllers: [LifeShopController, EvolutionShopController],
   providers: [
     PostgresEconomyReadRepository,
     PostgresSessionManagementRepository,
@@ -105,6 +110,42 @@ import { PostgresLifePurchaseRepository } from './repositories/life-purchase.rep
           idempotency,
           purchases,
           economy,
+        }),
+    },
+    PostgresCollectionReadRepository,
+    {
+      provide: PostgresEvolutionPurchaseRepository,
+      useFactory: () =>
+        new PostgresEvolutionPurchaseRepository(projectReceiptEconomy),
+    },
+    {
+      provide: EvolutionShopService,
+      inject: [
+        TransactionRunner,
+        PostgresSessionManagementRepository,
+        PlayerAccountAccessService,
+        PlayerAcceptanceAccessService,
+        IdempotencyStore,
+        PostgresEvolutionPurchaseRepository,
+        PostgresCollectionReadRepository,
+      ],
+      useFactory: (
+        runner: TransactionRunner,
+        management: PostgresSessionManagementRepository,
+        accounts: PlayerAccountAccessService,
+        acceptances: PlayerAcceptanceAccessService,
+        idempotency: IdempotencyStore,
+        purchases: PostgresEvolutionPurchaseRepository,
+        cards: PostgresCollectionReadRepository,
+      ) =>
+        new EvolutionShopService({
+          runner,
+          management,
+          accounts,
+          acceptances,
+          idempotency,
+          purchases,
+          cards,
         }),
     },
   ],

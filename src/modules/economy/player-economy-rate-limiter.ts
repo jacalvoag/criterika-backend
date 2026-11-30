@@ -9,6 +9,8 @@ export type PlayerEconomyRoute =
   | 'life_packages'
   | 'life_purchases'
   | 'life_purchase_receipt'
+  | 'evolution_purchases'
+  | 'evolution_purchase_receipt'
   | 'attempt_heartbeat'
   | 'level_preview'
   | 'attempt_current'
@@ -50,6 +52,9 @@ export const PLAYER_ECONOMY_LIMITS: Readonly<
   life_packages: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
   life_purchases: LIFE_PURCHASE_LIMIT_PER_IP,
   life_purchase_receipt: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  // Spends gems like the life purchase, so it shares its lower limit.
+  evolution_purchases: LIFE_PURCHASE_LIMIT_PER_IP,
+  evolution_purchase_receipt: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
   attempt_heartbeat: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
   level_preview: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
   attempt_current: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
