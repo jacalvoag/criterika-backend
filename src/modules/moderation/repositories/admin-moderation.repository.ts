@@ -141,17 +141,18 @@ export class PostgresAdminModerationRepository {
     id: string,
     at: Date,
   ): Promise<SanctionRow> {
-    const { rows } = await tx.query<SanctionRow>(
-      `WITH changed AS (
-         UPDATE criterika.sanciones SET levantada_en=$2,version=version+1
-         WHERE id=$1 AND levantada_en IS NULL RETURNING id)
-       ${SANCTION} WHERE s.id IN (SELECT id FROM changed)`,
+    const changed = await tx.query(
+      `UPDATE criterika.sanciones SET levantada_en=$2,version=version+1
+       WHERE id=$1 AND levantada_en IS NULL`,
       [id, at],
     );
-    if (rows.length !== 1)
+    if (changed.rowCount !== 1)
       throw new PersistenceInvariantError(
         'Sanción modificada durante el bloqueo.',
       );
+    const { rows } = await tx.query<SanctionRow>(`${SANCTION} WHERE s.id=$1`, [
+      id,
+    ]);
     return rows[0];
   }
 
@@ -221,18 +222,19 @@ export class PostgresAdminModerationRepository {
       at: Date;
     },
   ): Promise<CaseRow> {
-    const { rows } = await tx.query<CaseRow>(
-      `WITH changed AS (
-         UPDATE criterika.casos_revision
-         SET estado='RESUELTO',resultado=$2,motivo_resolucion=$3,resuelto_en=$4,version=version+1
-         WHERE id=$1 AND estado='PENDIENTE' RETURNING id)
-       ${CASE} WHERE c.id IN (SELECT id FROM changed)`,
+    const changed = await tx.query(
+      `UPDATE criterika.casos_revision
+       SET estado='RESUELTO',resultado=$2,motivo_resolucion=$3,resuelto_en=$4,version=version+1
+       WHERE id=$1 AND estado='PENDIENTE'`,
       [input.id, input.resultado, input.motivo, input.at],
     );
-    if (rows.length !== 1)
+    if (changed.rowCount !== 1)
       throw new PersistenceInvariantError(
         'Caso modificado durante el bloqueo.',
       );
+    const { rows } = await tx.query<CaseRow>(`${CASE} WHERE c.id=$1`, [
+      input.id,
+    ]);
     return rows[0];
   }
 }
