@@ -23,6 +23,7 @@ const evidence = JSON.parse(
   ),
 ) as EvidenceFile;
 const MATRIX = `${root}docs/architecture/admin-cobertura.md`;
+const REPORT = `${root}docs/architecture/admin-informe-final.md`;
 const rows = () => coverageRows(openapi, `${root}src`, evidence, AppModule);
 
 describe('cobertura de operaciones administrativas', () => {
@@ -99,5 +100,15 @@ describe('cobertura de operaciones administrativas', () => {
     if (process.env['ADMIN_COVERAGE_UPDATE'] === '1')
       writeFileSync(MATRIX, expected);
     expect(readFileSync(MATRIX, 'utf8')).toBe(expected);
+  });
+
+  it('el informe final lista las mismas operaciones, con el mismo estado y evidencia, que la matriz', () => {
+    const table = (file: string) =>
+      readFileSync(file, 'utf8')
+        .split('\n')
+        .filter((line) => /^\| (GET|POST|PUT|PATCH|DELETE) /.test(line));
+    const matrix = table(MATRIX);
+    expect(matrix).toHaveLength(83);
+    expect(table(REPORT)).toEqual(matrix);
   });
 });
