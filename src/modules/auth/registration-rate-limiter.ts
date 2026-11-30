@@ -96,6 +96,13 @@ const LIMITS: Record<Operation, number> = {
   admin_player_xp_adjust: 20,
   admin_player_life_adjust: 20,
   admin_player_progress_correct: 20,
+  admin_sanction_list: 60,
+  admin_sanction_detail: 60,
+  admin_case_list: 60,
+  admin_case_detail: 60,
+  admin_sanction_create: 20,
+  admin_sanction_revoke: 20,
+  admin_case_resolve: 20,
 };
 
 /**

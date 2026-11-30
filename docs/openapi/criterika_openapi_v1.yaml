@@ -6502,7 +6502,8 @@ paths:
         confirmación. Referencia de caso si existe. No sirve para configurar economía ni retirar una reserva activa.
         Requiere confirmación de identidad en esta sesión dentro de los últimos cinco minutos; si falta: 403 REAUTHENTICATION_REQUIRED.
         Cambio y evidencia administrativa se confirman juntos; autor desde sesión. Si falla auditoría, no confirmar
-        cambio.'
+        cambio. Un ajuste que dejaría la XP acumulada negativa es un conflicto con el estado persistido: 409 STATE_CONFLICT
+        sin cambios ni evidencia; 422 queda para entradas inválidas.'
       x-roles:
       - ADMINISTRADOR
       x-recent-authentication-seconds: 300
@@ -6632,7 +6633,9 @@ paths:
         una sola vez. No editar respuesta histórica ni inventar aprobaciones. Incidencias no reconstruibles se registran
         para revisión, sin SQL manual sin traza. Requiere confirmación de identidad en esta sesión dentro de los
         últimos cinco minutos; si falta: 403 REAUTHENTICATION_REQUIRED. Cambio y evidencia administrativa se confirman
-        juntos; autor desde sesión. Si falla auditoría, no confirmar cambio.'
+        juntos; autor desde sesión. Si falla auditoría, no confirmar cambio. Si el intento no tiene progreso que
+        restaurar es un conflicto con el estado persistido: 409 STATE_CONFLICT sin cambios ni evidencia; 422 queda
+        para entradas inválidas.'
       x-roles:
       - ADMINISTRADOR
       x-recent-authentication-seconds: 300

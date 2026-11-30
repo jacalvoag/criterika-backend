@@ -71,6 +71,10 @@ import { AdminPageCursor } from '../security/admin-page-cursor.js';
 import { AdminUnitHttpController } from '../content/admin-unit-http.controller.js';
 import { AdminPlayerHttpController } from '../accounts/admin-player-http.controller.js';
 import { AdminPlayerService } from '../accounts/admin-player.service.js';
+import { AdminModerationHttpController } from '../moderation/admin-moderation-http.controller.js';
+import { AdminModerationService } from '../moderation/admin-moderation.service.js';
+import { PostgresAdminModerationRepository } from '../moderation/repositories/admin-moderation.repository.js';
+import { PlayerGameLives } from '../economy/player-game-lives.module.js';
 import { classifyPlayerState } from '../accounts/admin-player-state.js';
 import { PostgresAdminPlayerRepository } from '../accounts/repositories/admin-player.repository.js';
 import { PostgresAdminPlayerWriteRepository } from '../accounts/repositories/admin-player-write.repository.js';
@@ -164,6 +168,7 @@ export class RegistrationHttpModule {
         AdminActivityHttpController,
         AdminCardHttpController,
         AdminPlayerHttpController,
+        AdminModerationHttpController,
         AdminLegalHttpController,
         AdminLegalDraftHttpController,
         MaintenanceHttpController,
@@ -449,6 +454,46 @@ export class RegistrationHttpModule {
               ),
             });
           },
+        },
+        PostgresAdminModerationRepository,
+        {
+          provide: AdminModerationService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminModerationRepository,
+            PostgresAdminPlayerWriteRepository,
+            REGISTRATION_SETTINGS,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            moderation: PostgresAdminModerationRepository,
+            writes: PostgresAdminPlayerWriteRepository,
+            settings: RegistrationSettings,
+          ) =>
+            new AdminModerationService({
+              reader: new AdminSnapshotReader({ runner, sessions }),
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              moderation,
+              writes,
+              game: new GameplayRepository(),
+              lives: new PlayerGameLives(new GameEconomyRepository()),
+              sanctionCursors: new AdminPageCursor(
+                settings.idempotencyHmac,
+                'sanctions',
+              ),
+              caseCursors: new AdminPageCursor(
+                settings.idempotencyHmac,
+                'review-cases',
+              ),
+            }),
         },
         PostgresAdminCardRepository,
         {
