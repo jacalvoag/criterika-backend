@@ -74,14 +74,18 @@ export class PrivacyNoticeWorker {
           continue;
         }
         try {
+          // Everything that made it a candidate is decided again under the lock,
+          // with the current time: another worker may have failed it meanwhile.
           const loaded = await client.query<{
             mensaje_envio_cifrado: Buffer;
             correo_destino: string;
             intentos: number;
           }>(
             `SELECT mensaje_envio_cifrado,correo_destino,intentos FROM control_sql.avisos_privacidad
-              WHERE id=$1 AND estado_envio IN ('PENDIENTE','ERROR') AND mensaje_envio_cifrado IS NOT NULL`,
-            [id],
+              WHERE id=$1 AND estado_envio IN ('PENDIENTE','ERROR') AND intentos<$2
+                AND mensaje_envio_cifrado IS NOT NULL
+                AND (reintentar_en IS NULL OR reintentar_en<=$3)`,
+            [id, MAX_ATTEMPTS, clock()],
           );
           const row = loaded.rows[0];
           if (!row) {
