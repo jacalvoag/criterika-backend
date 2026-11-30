@@ -23,7 +23,7 @@ Las respuestas de administración incluyen soluciones; nada de esto se expone a 
 
 ## Validación
 
-Forma incorrecta (campos desconocidos, tipos JSON, identificadores mal formados) es 400. Reglas de contenido (nombre en blanco, palabras repetidas, `criterio.tipo` distinto del contenido, tablero imposible) es 422 con una lista `errors` de `{path, code, message}`. El tipo de una actividad no cambia al editar (`TYPE_MISMATCH`).
+Forma incorrecta (campos desconocidos, tipos JSON, identificadores mal formados) es 400. Reglas de contenido (nombre en blanco, palabras repetidas, `criterio.tipo` distinto del contenido, tablero imposible) es 422 con una lista `errors` de `{path, code, message}`. El tipo de una actividad solo cambia al editar si se envían `contenido` y `criterio` juntos y del mismo tipo; enviar solo uno de otro tipo, o ambos de tipos distintos, es 422 `TYPE_MISMATCH`.
 
 ## Bloqueos y versiones
 

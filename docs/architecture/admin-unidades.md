@@ -9,7 +9,7 @@ Nueve operaciones bajo `/api/v1/admin/units`. Reutilizan los guards administrati
 | `POST /admin/units/order` | Reordena el catálogo completo. Exige `If-Match` con la versión del catálogo. |
 | `GET /admin/units/{unitId}` | Detalle con niveles en orden, carta y advertencias de lo que falta para publicar. |
 | `PATCH /admin/units/{unitId}` | Corrige nombre y descripción. Exige `If-Match` de la unidad. No cambia la versión del catálogo. |
-| `DELETE /admin/units/{unitId}` | Borra un borrador sin uso con sus hijos; programa los medios huérfanos con 24 h de gracia. |
+| `DELETE /admin/units/{unitId}` | Borra un borrador sin uso con sus hijos (antes retira las referencias a tableros aprobados y borra sus generaciones; el orden es referencias, generaciones, actividades, términos de borrador, niveles, etapas, cartas y unidad, todo en la misma transacción); programa los medios huérfanos con 24 h de gracia. |
 | `POST /admin/units/{unitId}/publish` | Publica si cumple las reglas de publicación. Motivo obligatorio. |
 | `POST /admin/units/{unitId}/disable` | Deshabilita una unidad publicada; advierte que la progresión posterior queda bloqueada. |
 | `POST /admin/units/{unitId}/enable` | Vuelve a publicar una unidad deshabilitada, revalidando las reglas. |
