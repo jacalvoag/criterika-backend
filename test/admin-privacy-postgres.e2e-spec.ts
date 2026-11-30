@@ -131,10 +131,10 @@ describe.skipIf(!integrationEnabled)(
       if (tables.length !== 54)
         throw new Error('Preparar la base desechable con migración 0001.');
       const migrated = await operator.query(
-        "SELECT 1 FROM control_sql.migraciones WHERE version='0011'",
+        "SELECT 1 FROM control_sql.migraciones WHERE version='0012'",
       );
       if (!migrated.rowCount)
-        throw new Error('La prueba requiere la migración 0011 aplicada.');
+        throw new Error('La prueba requiere la migración 0012 aplicada.');
       await operator.query(
         'TRUNCATE ' +
           tables
@@ -926,27 +926,6 @@ describe.skipIf(!integrationEnabled)(
         expect((await row(35)).estado).toBe('COMPLETADA');
       });
 
-      it('cancelación: la cola es del rol de mantenimiento, así que 409 y nada cambia', async () => {
-        await seedResolved(36, 'CANCELACION');
-        const r = await execute(36, V(1));
-        expect([r.status, r.body.code]).toEqual([409, 'STATE_CONFLICT']);
-        expect(
-          await count(
-            'SELECT count(*)::int AS n FROM control_sql.trabajos_eliminacion',
-          ),
-        ).toBe(0);
-        expect((await row(36)).estado).toBe('RESUELTA');
-        expect(await tables('comunicaciones_privacidad')).toBe(0);
-        expect(
-          (
-            await one(
-              'SELECT situacion_operativa AS s FROM criterika.cuentas WHERE id=$1',
-              [PLAYER],
-            )
-          ).s,
-        ).toBe('HABILITADA');
-      });
-
       it('acceso: cierra con la constancia de entrega', async () => {
         await seedResolved(38, 'ACCESO');
         const r = await execute(38, V(1));
@@ -1107,13 +1086,324 @@ describe.skipIf(!integrationEnabled)(
           expect(await tables('ejecuciones_privacidad')).toBe(0);
           expect(await keys()).toBe(keysBefore);
         });
+      });
+    });
 
-        it('una cancelación con bloqueo vigente no se ejecuta: el bloqueo protege la cuenta', async () => {
-          await seedResolved(66, 'CANCELACION', { hold: true });
-          const r = await execute(66, V(1));
-          expect(r.status).toBe(409);
-          expect((await row(66)).estado).toBe('RESUELTA');
-          expect(await tables('comunicaciones_privacidad')).toBe(0);
+    describe('cancelación por HTTP con privilegios mínimos', () => {
+      const jobs = () =>
+        count(
+          'SELECT count(*)::int AS n FROM control_sql.trabajos_eliminacion',
+        );
+      const account = () =>
+        one(
+          `SELECT situacion_operativa AS situacion,
+                  (SELECT count(*)::int FROM criterika.sesiones s WHERE s.cuenta_id=c.id AND s.revocada_en IS NULL) AS vivas
+             FROM criterika.cuentas c WHERE c.id=$1`,
+          [PLAYER],
+        );
+      const liveSession = () =>
+        seed(`INSERT INTO criterika.sesiones(id,cuenta_id,refresh_hash,creada_en,expira_en)
+              VALUES ('${randomUUID()}','${PLAYER}',decode(repeat('05',32),'hex'),now()-interval '1 minute',now()+interval '1 hour')`);
+
+      it('encola solo el borrado: restringe la cuenta, revoca sesiones, deja EN_EJECUCION y responde 202', async () => {
+        await seedResolved(36, 'CANCELACION');
+        await liveSession();
+        const r = await execute(36, V(1));
+        expect(r.status, JSON.stringify(r.body)).toBe(202);
+        expect(r.body).toMatchObject({
+          solicitudId: R(36),
+          estado: 'EN_PROCESO',
+          completadaEn: null,
+        });
+        expect(r.body.pasosPendientes).toContain('DATOS_OPERATIVOS');
+        expect((await row(36)).estado).toBe('EN_EJECUCION');
+        expect(await account()).toEqual({
+          situacion: 'CANCELACION_EN_PROCESO',
+          vivas: 0,
+        });
+        const queued = await one(
+          'SELECT solicitud_id,cuenta_id,fase,completada_en FROM control_sql.trabajos_eliminacion',
+        );
+        expect(queued).toEqual({
+          solicitud_id: R(36),
+          cuenta_id: PLAYER,
+          fase: 'REGISTRO',
+          completada_en: null,
+        });
+        expect(await tables('comunicaciones_privacidad')).toBe(1);
+        // Nothing was erased by the API: the account is still there.
+        expect(await accountName()).toBe('Ana');
+      });
+
+      it('el reintento con la misma clave repite la respuesta y otra clave no duplica el trabajo', async () => {
+        await seedResolved(37, 'CANCELACION');
+        const key = KEY();
+        const first = await execute(37, V(1), { key });
+        const replay = await execute(37, V(1), { key });
+        expect([replay.status, replay.headers['idempotency-replayed']]).toEqual(
+          [202, 'true'],
+        );
+        expect(replay.body).toEqual(first.body);
+        const after = await row(37);
+        const other = await execute(37, `"v${after.version}"`);
+        expect([other.status, other.body.code]).toEqual([
+          409,
+          'STATE_CONFLICT',
+        ]);
+        expect(await jobs()).toBe(1);
+        expect(await tables('ejecuciones_privacidad')).toBe(1);
+        expect(await tables('comunicaciones_privacidad')).toBe(1);
+      });
+
+      it('dos ejecuciones simultáneas: una encola y la otra se rechaza, con un solo trabajo', async () => {
+        await seedResolved(47, 'CANCELACION');
+        const results = await Promise.all([
+          execute(47, V(1)),
+          execute(47, V(1)),
+        ]);
+        const statuses = results.map((r) => r.status).sort();
+        expect(statuses[0]).toBe(202);
+        expect([409, 412]).toContain(statuses[1]);
+        expect(await jobs()).toBe(1);
+        expect(await tables('comunicaciones_privacidad')).toBe(1);
+      });
+
+      it('con un bloqueo justificado vigente la cuenta no se toca ni se encola nada', async () => {
+        await seedResolved(66, 'CANCELACION', { hold: true });
+        const r = await execute(66, V(1));
+        expect([r.status, r.body.code]).toEqual([409, 'STATE_CONFLICT']);
+        expect(await jobs()).toBe(0);
+        expect((await row(66)).estado).toBe('RESUELTA');
+        expect(await tables('comunicaciones_privacidad')).toBe(0);
+        expect(await tables('ejecuciones_privacidad')).toBe(0);
+        expect((await account()).situacion).toBe('HABILITADA');
+      });
+
+      it('si falla la auditoría no queda trabajo, restricción ni clave', async () => {
+        await seedResolved(48, 'CANCELACION');
+        await liveSession();
+        const alive = (await account()).vivas;
+        expect(alive).toBeGreaterThan(0);
+        const keysBefore = await keys();
+        const r = await failAudit(() => execute(48, V(1)));
+        expect(r.status).toBeGreaterThanOrEqual(500);
+        expect(await jobs()).toBe(0);
+        expect(await account()).toEqual({
+          situacion: 'HABILITADA',
+          vivas: alive,
+        });
+        expect((await row(48)).estado).toBe('RESUELTA');
+        expect(await tables('controles_eliminacion')).toBe(0);
+        expect(await keys()).toBe(keysBefore);
+      });
+
+      it('sin identidad reciente, versión vieja o expediente de otro tipo no se encola', async () => {
+        await seedResolved(49, 'CANCELACION');
+        await seedResolved(51, 'RECTIFICACION');
+        expect((await execute(49, V(3))).status).toBe(412);
+        await confirmIdentity(adminSession, "now()-interval '10 minutes'");
+        const stale = await execute(49, V(1));
+        expect([stale.status, stale.body.code]).toEqual([
+          403,
+          'REAUTHENTICATION_REQUIRED',
+        ]);
+        expect(await jobs()).toBe(0);
+        await confirmIdentity();
+        const r = await execute(51, V(1));
+        expect(r.status).toBe(202);
+        expect(await jobs()).toBe(0);
+      });
+
+      describe('con el rol de aplicación', () => {
+        let app: Pool;
+        const context = async (
+          client: import('pg').PoolClient,
+          actor: string | null,
+          motivo = 'Operación de prueba autorizada.',
+        ) => {
+          await client.query(
+            "SELECT set_config('criterika.actor_tipo',$1,true)",
+            [actor ? 'ADMINISTRADOR' : ''],
+          );
+          await client.query(
+            "SELECT set_config('criterika.actor_id',$1,true)",
+            [actor ?? ''],
+          );
+          await client.query("SELECT set_config('criterika.motivo',$1,true)", [
+            motivo,
+          ]);
+          await client.query(
+            "SELECT set_config('criterika.request_id',$1,true)",
+            [randomUUID()],
+          );
+        };
+        const call = async (
+          n: number,
+          o: { actor?: string | null; motivo?: string } = {},
+        ) => {
+          const client = await app.connect();
+          try {
+            await client.query('BEGIN');
+            await context(
+              client,
+              o.actor === undefined ? ADMIN : o.actor,
+              o.motivo,
+            );
+            const result = await client.query(
+              'SELECT criterika.encolar_eliminacion_cuenta($1::uuid) AS id',
+              [R(n)],
+            );
+            await client.query('COMMIT');
+            return { id: result.rows[0].id as string };
+          } catch (error) {
+            await client.query('ROLLBACK').catch(() => undefined);
+            return { code: (error as { code?: string }).code ?? 'ERR' };
+          } finally {
+            client.release();
+          }
+        };
+        // Leaves the account as the API prepares it before it calls the function.
+        const restrict = (live = false) =>
+          seed(`UPDATE criterika.cuentas SET situacion_operativa='CANCELACION_EN_PROCESO' WHERE id='${PLAYER}';
+                INSERT INTO criterika.controles_eliminacion(id,sujeto_tecnico_id,clave_control_externo,registrado_en)
+                  VALUES ('${id(0x9100)}','${PLAYER}','${id(0x9100)}',now());
+                ${live ? '' : `UPDATE criterika.sesiones SET revocada_en=now() WHERE cuenta_id='${PLAYER}' AND revocada_en IS NULL;`}`);
+
+        beforeAll(() => {
+          app = new Pool({
+            connectionString: process.env['PERSISTENCE_TEST_URL'],
+            max: 2,
+          });
+        });
+        afterAll(async () => {
+          await app?.end();
+        });
+
+        it('no tiene ningún privilegio sobre la cola ni puede escribirla directamente', async () => {
+          const user = (await app.query('SELECT current_user AS u')).rows[0].u;
+          for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) {
+            const { rows } = await operator.query(
+              'SELECT has_table_privilege($1,$2,$3) AS allowed',
+              [user, 'control_sql.trabajos_eliminacion', privilege],
+            );
+            expect([privilege, rows[0].allowed]).toEqual([privilege, false]);
+          }
+          const client = await app.connect();
+          try {
+            await client.query('BEGIN');
+            await expect(
+              client.query(
+                `INSERT INTO control_sql.trabajos_eliminacion(cuenta_id,control_id,creada_en) VALUES ($1,$2,now())`,
+                [PLAYER, randomUUID()],
+              ),
+            ).rejects.toMatchObject({ code: '42501' });
+          } finally {
+            await client.query('ROLLBACK').catch(() => undefined);
+            client.release();
+          }
+          expect(await jobs()).toBe(0);
+        });
+
+        it('la función solo la ejecuta la aplicación: ni PUBLIC ni mantenimiento', async () => {
+          const { rows } = await operator.query(
+            `SELECT p.prosecdef,pg_get_userbyid(p.proowner) AS owner,p.proconfig,
+                    has_function_privilege('public','criterika.encolar_eliminacion_cuenta(uuid)','EXECUTE') AS publico,
+                    has_function_privilege('criterika_app','criterika.encolar_eliminacion_cuenta(uuid)','EXECUTE') AS app,
+                    has_function_privilege('criterika_maintenance','criterika.encolar_eliminacion_cuenta(uuid)','EXECUTE') AS mantenimiento
+               FROM pg_proc p WHERE p.proname='encolar_eliminacion_cuenta'`,
+          );
+          expect(rows[0]).toMatchObject({
+            prosecdef: true,
+            owner: 'criterika_owner',
+            publico: false,
+            app: true,
+            mantenimiento: false,
+          });
+          expect(rows[0].proconfig).toEqual([
+            'search_path=pg_catalog, pg_temp',
+          ]);
+        });
+
+        it('sin contexto administrativo, con actor fabricado o sin motivo se rechaza', async () => {
+          await seedResolved(52, 'CANCELACION');
+          await restrict();
+          expect(await call(52, { actor: null })).toEqual({ code: '42501' });
+          expect(await call(52, { actor: randomUUID() })).toEqual({
+            code: '42501',
+          });
+          expect(await call(52, { actor: PLAYER })).toEqual({ code: '42501' });
+          expect(await call(52, { motivo: 'corto' })).toEqual({
+            code: '22023',
+          });
+          expect(await jobs()).toBe(0);
+        });
+
+        it('rechaza un expediente ajeno, de otro tipo, sin resolver, sin identidad o inexistente', async () => {
+          await restrict();
+          await seedResolved(53, 'RECTIFICACION');
+          await seedRequest(54, {
+            tipo: 'CANCELACION',
+            estado: 'EN_REVISION',
+            verified: true,
+          });
+          await seedResolved(55, 'CANCELACION', { resultado: 'IMPROCEDENTE' });
+          await seedResolved(56, 'CANCELACION');
+          await seed(
+            `UPDATE criterika.solicitudes_privacidad SET identidad_verificada_en=NULL WHERE id='${R(56)}'`,
+          );
+          await seedRequest(57, {
+            tipo: 'CANCELACION',
+            estado: 'RESUELTA',
+            verified: true,
+            player: null,
+          });
+          for (const n of [53, 54, 55, 56, 57, 99])
+            expect([n, await call(n)]).toEqual([n, { code: '55000' }]);
+          expect(await jobs()).toBe(0);
+        });
+
+        it('rechaza si la cuenta no está restringida, conserva sesiones vivas o hay un bloqueo vigente', async () => {
+          await seedResolved(58, 'CANCELACION');
+          expect(await call(58)).toEqual({ code: '55000' });
+          await liveSession();
+          await restrict(true);
+          expect(await call(58)).toEqual({ code: '55000' });
+          await seedResolved(59, 'CANCELACION', { hold: true });
+          await seed(
+            `UPDATE criterika.sesiones SET revocada_en=now() WHERE cuenta_id='${PLAYER}'`,
+          );
+          expect(await call(59)).toEqual({ code: '55000' });
+          expect(await jobs()).toBe(0);
+        });
+
+        it('encola una sola vez, repite sin duplicar y rechaza otra solicitud de la misma cuenta', async () => {
+          await seedResolved(67, 'CANCELACION');
+          await seedResolved(68, 'CANCELACION');
+          await restrict();
+          const first = await call(67);
+          expect(first).toEqual({ id: expect.any(String) });
+          expect(await call(67)).toEqual(first);
+          expect(await jobs()).toBe(1);
+          expect(await call(68)).toEqual({ code: '55000' });
+          expect(await jobs()).toBe(1);
+        });
+
+        it('una llamada sin confirmar no deja el trabajo', async () => {
+          await seedResolved(69, 'CANCELACION');
+          await restrict();
+          const client = await app.connect();
+          try {
+            await client.query('BEGIN');
+            await context(client, ADMIN);
+            await client.query(
+              'SELECT criterika.encolar_eliminacion_cuenta($1::uuid)',
+              [R(69)],
+            );
+            await client.query('ROLLBACK');
+          } finally {
+            client.release();
+          }
+          expect(await jobs()).toBe(0);
         });
       });
     });
