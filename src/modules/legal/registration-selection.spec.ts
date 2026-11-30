@@ -17,16 +17,29 @@ const selection = {
 };
 
 describe('validateRegistrationLegalSelection', () => {
-  it('acepta las finalidades necesarias y permite finalidades opcionales declaradas', () => {
+  it('acepta exactamente las finalidades necesarias de los documentos aceptados', () => {
     expect(validateRegistrationLegalSelection(selection, current)).toEqual({
       ok: true,
     });
+  });
+
+  it('no consiente finalidades opcionales ni identificadores ajenos con dos casillas', () => {
+    for (const extra of ['opcional', 'ajena'])
+      expect(
+        validateRegistrationLegalSelection(
+          {
+            ...selection,
+            purposeCodes: [...selection.purposeCodes, extra],
+          },
+          current,
+        ),
+      ).toEqual({ ok: false, reason: 'INVALID_PURPOSES' });
     expect(
       validateRegistrationLegalSelection(
-        { ...selection, purposeCodes: [...selection.purposeCodes, 'opcional'] },
+        { ...selection, purposeCodes: ['cuenta'] },
         current,
       ),
-    ).toEqual({ ok: true });
+    ).toEqual({ ok: false, reason: 'INVALID_PURPOSES' });
   });
 
   it('rechaza la falta de documentos vigentes', () => {

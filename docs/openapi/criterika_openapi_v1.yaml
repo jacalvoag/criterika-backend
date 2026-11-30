@@ -8758,8 +8758,12 @@ components:
       - aceptaTerminos
       - reconoceAvisoPresentado
       - consienteFinalidadesIds
-      description: Consentimiento específico a finalidades declaradas. Reconocer presentación del aviso no afirma
-        que se haya leído íntegramente. IP, usuario y fecha los obtiene el servidor.
+      description: "Aceptación del registro con dos casillas (términos y aviso de privacidad). consienteFinalidadesIds
+        debe ser exactamente el conjunto de finalidades necesarias del aviso cuya versión se acepta, tal como las
+        devuelve el documento vigente: el cliente lo deriva de ese documento sin mostrar una casilla por finalidad, y el
+        servidor lo valida contra la versión vigente. Las finalidades opcionales o secundarias no se consienten en este
+        registro y un identificador ajeno se rechaza. Reconocer presentación del aviso no afirma que se haya leído
+        íntegramente. IP, usuario y fecha los obtiene el servidor."
     Acceptance:
       type: object
       additionalProperties: false
