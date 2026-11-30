@@ -69,6 +69,9 @@ import { AdminSnapshotReader } from '../security/admin-snapshot-reader.js';
 import { AdminWriteExecutor } from '../security/admin-write-executor.js';
 import { AdminPageCursor } from '../security/admin-page-cursor.js';
 import { AdminUnitHttpController } from '../content/admin-unit-http.controller.js';
+import { AdminCardHttpController } from '../content/admin-card-http.controller.js';
+import { AdminCardService } from '../content/admin-card.service.js';
+import { PostgresAdminCardRepository } from '../content/repositories/admin-card.repository.js';
 import { AdminActivityHttpController } from '../content/admin-activity-http.controller.js';
 import { AdminActivityService } from '../content/admin-activity.service.js';
 import { AdminLevelHttpController } from '../content/admin-level-http.controller.js';
@@ -149,6 +152,7 @@ export class RegistrationHttpModule {
         AdminUnitHttpController,
         AdminLevelHttpController,
         AdminActivityHttpController,
+        AdminCardHttpController,
         AdminLegalHttpController,
         AdminLegalDraftHttpController,
         MaintenanceHttpController,
@@ -368,6 +372,31 @@ export class RegistrationHttpModule {
         PostgresAdminUnitRepository,
         PostgresAdminLevelRepository,
         PostgresAdminActivityRepository,
+        PostgresAdminCardRepository,
+        {
+          provide: AdminCardService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminCardRepository,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            cards: PostgresAdminCardRepository,
+          ) =>
+            new AdminCardService({
+              reader: new AdminSnapshotReader({ runner, sessions }),
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              cards,
+            }),
+        },
         {
           provide: AdminLevelService,
           inject: [

@@ -86,6 +86,14 @@ export type RateLimitedOperation =
   | 'admin_activity_reorder'
   | 'admin_activity_patch'
   | 'admin_activity_delete'
+  | 'admin_card_unit_detail'
+  | 'admin_card_save'
+  | 'admin_card_detail'
+  | 'admin_card_publish'
+  | 'admin_card_disable'
+  | 'admin_card_enable'
+  | 'admin_evolution_disable'
+  | 'admin_evolution_enable'
   | 'admin_board_generate'
   | 'admin_board_approve';
 
