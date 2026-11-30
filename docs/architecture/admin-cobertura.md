@@ -4,7 +4,7 @@ Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/ope
 
 Para regenerar: `ADMIN_COVERAGE_UPDATE=1 npx vitest run src/operations/admin/admin-coverage.spec.ts`.
 
-Operaciones bajo `/admin`: 83. Con controlador registrado: 64. Pendientes: 19.
+Operaciones bajo `/admin`: 83. Con controlador registrado: 71. Pendientes: 12.
 
 | Método | Ruta relativa a `/api/v1` | Bloque | Estado | Rama / PR | Evidencia |
 | --- | --- | --- | --- | --- | --- |
@@ -67,13 +67,13 @@ Operaciones bajo `/admin`: 83. Con controlador registrado: 64. Pendientes: 19.
 | POST | `/admin/players/{playerId}/xp-adjustments` | A7 | Implementada | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
 | POST | `/admin/players/{playerId}/life-adjustments` | A7 | Implementada | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
 | POST | `/admin/players/{playerId}/progress-corrections` | A7 | Implementada | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
-| GET | `/admin/players/{playerId}/sanctions` | A8 | Pendiente | — | — |
-| POST | `/admin/players/{playerId}/sanctions` | A8 | Pendiente | — | — |
-| GET | `/admin/sanctions/{sanctionId}` | A8 | Pendiente | — | — |
-| POST | `/admin/sanctions/{sanctionId}/revocations` | A8 | Pendiente | — | — |
-| GET | `/admin/review-cases` | A8 | Pendiente | — | — |
-| GET | `/admin/review-cases/{caseId}` | A8 | Pendiente | — | — |
-| POST | `/admin/review-cases/{caseId}/resolutions` | A8 | Pendiente | — | — |
+| GET | `/admin/players/{playerId}/sanctions` | A8 | Implementada | `feat/jose-admin-sanciones-http` | admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md |
+| POST | `/admin/players/{playerId}/sanctions` | A8 | Implementada | `feat/jose-admin-sanciones-http` | admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md |
+| GET | `/admin/sanctions/{sanctionId}` | A8 | Implementada | `feat/jose-admin-sanciones-http` | admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md |
+| POST | `/admin/sanctions/{sanctionId}/revocations` | A8 | Implementada | `feat/jose-admin-sanciones-http` | admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md |
+| GET | `/admin/review-cases` | A8 | Implementada | `feat/jose-admin-sanciones-http` | admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md |
+| GET | `/admin/review-cases/{caseId}` | A8 | Implementada | `feat/jose-admin-sanciones-http` | admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md |
+| POST | `/admin/review-cases/{caseId}/resolutions` | A8 | Implementada | `feat/jose-admin-sanciones-http` | admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md |
 | GET | `/admin/privacy/requests` | A9 | Pendiente | — | — |
 | GET | `/admin/privacy/requests/{requestId}` | A9 | Pendiente | — | — |
 | POST | `/admin/privacy/requests/{requestId}/identity-checks` | A9 | Pendiente | — | — |
