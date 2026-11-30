@@ -8,7 +8,10 @@ import {
 } from '../../operations/privacy/admin-authorization.js';
 import { PersonalExport } from '../../operations/privacy/personal-export.js';
 import type { PrivateObjectReader } from '../../operations/privacy/personal-export.js';
-import { completeCase } from '../../operations/privacy/privacy-cases.js';
+import {
+  completeCase,
+  releaseExpiredHolds,
+} from '../../operations/privacy/privacy-cases.js';
 import { beginCaseExecution } from '../../operations/privacy/privacy-execution.js';
 import type { AdminPageCursor } from '../security/admin-page-cursor.js';
 import type { VerifiedAdmin } from '../security/admin-session-verifier.js';
@@ -698,7 +701,11 @@ export class AdminPrivacyService {
           const opened = await this.open(tx, input.id, input.expectedVersion);
           if (!opened.ok) return opened.outcome;
           const { row } = opened;
-          if (row.estado !== 'RESUELTA') return { kind: 'state_conflict' };
+          const resolved = row.estado === 'RESUELTA';
+          // A case kept open only by a justified hold closes once it lapses.
+          const releasing =
+            row.estado === 'EN_EJECUCION' && row.tipo !== 'CANCELACION';
+          if (!resolved && !releasing) return { kind: 'state_conflict' };
           if (!row.identidadVerificadaEn)
             return { kind: 'rejected', code: 'IDENTITY_NOT_VERIFIED' };
           const resolution = await this.d.privacy.resolutionOf(tx, row.id);
@@ -711,6 +718,17 @@ export class AdminPrivacyService {
           const now = await recheck();
           if (!now)
             return { kind: 'rejected', code: 'REAUTHENTICATION_REQUIRED' };
+          if (releasing) {
+            const released = await releaseExpiredHolds(tx, now, row.id);
+            // Still held: there is nothing to execute and nothing is recorded.
+            if (released.length === 0) return { kind: 'state_conflict' };
+            return {
+              kind: 'saved',
+              value: projectExecution(
+                await this.d.privacy.execution(tx, row.id),
+              ),
+            };
+          }
           try {
             await this.applyResolution(tx, row, resolution, input.motivo, now);
           } catch (error) {
