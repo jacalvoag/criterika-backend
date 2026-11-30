@@ -51,65 +51,65 @@
   "GET /admin/units": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
+    "rama": "feat/jose-admin-unidades-http",
     "pr": null,
-    "evidencia": null
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
   },
   "POST /admin/units": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
+    "rama": "feat/jose-admin-unidades-http",
     "pr": null,
-    "evidencia": null
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
   },
   "POST /admin/units/order": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
+    "rama": "feat/jose-admin-unidades-http",
     "pr": null,
-    "evidencia": null
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
   },
   "GET /admin/units/{unitId}": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
+    "rama": "feat/jose-admin-unidades-http",
     "pr": null,
-    "evidencia": null
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
   },
   "PATCH /admin/units/{unitId}": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
+    "rama": "feat/jose-admin-unidades-http",
     "pr": null,
-    "evidencia": null
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
   },
   "DELETE /admin/units/{unitId}": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
+    "rama": "feat/jose-admin-unidades-http",
     "pr": null,
-    "evidencia": null
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
   },
   "POST /admin/units/{unitId}/publish": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
+    "rama": "feat/jose-admin-unidades-http",
     "pr": null,
-    "evidencia": null
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
   },
   "POST /admin/units/{unitId}/disable": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
+    "rama": "feat/jose-admin-unidades-http",
     "pr": null,
-    "evidencia": null
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
   },
   "POST /admin/units/{unitId}/enable": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
+    "rama": "feat/jose-admin-unidades-http",
     "pr": null,
-    "evidencia": null
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
   },
   "GET /admin/units/{unitId}/levels": {
     "bloque": "A4",

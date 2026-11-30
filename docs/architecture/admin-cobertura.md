@@ -4,7 +4,7 @@ Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/ope
 
 Para regenerar: `ADMIN_COVERAGE_UPDATE=1 npx vitest run src/operations/admin/admin-coverage.spec.ts`.
 
-Operaciones bajo `/admin`: 83. Con controlador registrado: 22. Pendientes: 61.
+Operaciones bajo `/admin`: 83. Con controlador registrado: 31. Pendientes: 52.
 
 | Método | Ruta relativa a `/api/v1` | Bloque | Estado | Rama / PR | Evidencia |
 | --- | --- | --- | --- | --- | --- |
@@ -15,15 +15,15 @@ Operaciones bajo `/admin`: 83. Con controlador registrado: 22. Pendientes: 61.
 | POST | `/admin/auth/logout` | EXISTENTE | Implementada (existente) | — | test/admin-login.e2e-spec; test/admin-session.e2e-spec |
 | GET | `/admin/me` | A1 | Implementada | `feat/jose-admin-identidad-resumen` · https://github.com/jacalvoag/criterika-backend/pull/107 | admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST) |
 | GET | `/admin/dashboard` | A1 | Implementada | `feat/jose-admin-identidad-resumen` · https://github.com/jacalvoag/criterika-backend/pull/107 | admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST) |
-| GET | `/admin/units` | A3 | Pendiente | — | — |
-| POST | `/admin/units` | A3 | Pendiente | — | — |
-| POST | `/admin/units/order` | A3 | Pendiente | — | — |
-| GET | `/admin/units/{unitId}` | A3 | Pendiente | — | — |
-| PATCH | `/admin/units/{unitId}` | A3 | Pendiente | — | — |
-| DELETE | `/admin/units/{unitId}` | A3 | Pendiente | — | — |
-| POST | `/admin/units/{unitId}/publish` | A3 | Pendiente | — | — |
-| POST | `/admin/units/{unitId}/disable` | A3 | Pendiente | — | — |
-| POST | `/admin/units/{unitId}/enable` | A3 | Pendiente | — | — |
+| GET | `/admin/units` | A3 | Implementada | `feat/jose-admin-unidades-http` | admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST) |
+| POST | `/admin/units` | A3 | Implementada | `feat/jose-admin-unidades-http` | admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST) |
+| POST | `/admin/units/order` | A3 | Implementada | `feat/jose-admin-unidades-http` | admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST) |
+| GET | `/admin/units/{unitId}` | A3 | Implementada | `feat/jose-admin-unidades-http` | admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST) |
+| PATCH | `/admin/units/{unitId}` | A3 | Implementada | `feat/jose-admin-unidades-http` | admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST) |
+| DELETE | `/admin/units/{unitId}` | A3 | Implementada | `feat/jose-admin-unidades-http` | admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST) |
+| POST | `/admin/units/{unitId}/publish` | A3 | Implementada | `feat/jose-admin-unidades-http` | admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST) |
+| POST | `/admin/units/{unitId}/disable` | A3 | Implementada | `feat/jose-admin-unidades-http` | admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST) |
+| POST | `/admin/units/{unitId}/enable` | A3 | Implementada | `feat/jose-admin-unidades-http` | admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST) |
 | GET | `/admin/units/{unitId}/levels` | A4 | Pendiente | — | — |
 | POST | `/admin/units/{unitId}/levels` | A4 | Pendiente | — | — |
 | POST | `/admin/units/{unitId}/levels/order` | A4 | Pendiente | — | — |
