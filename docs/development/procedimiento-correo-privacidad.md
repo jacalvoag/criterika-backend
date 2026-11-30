@@ -6,7 +6,7 @@ Fecha de registro: 29 de noviembre de 2026.
 
 - Brevo: configuración para todos los remitentes, logs durante un mes y sin guardar vistas previas nuevas. El operador confirmó guardar y comprobar la persistencia de la configuración.
 - El detalle de un correo de prueba anterior mostraba la vista previa bloqueada por las reglas actuales. Esto no demuestra por sí solo la eliminación del contenido.
-- El operador confirmó ejecutar la limpieza indicada de logs de prueba con códigos o enlaces vencidos.
+- El operador confirmó ejecutar la limpieza indicada de logs de prueba con códigos o enlaces vencidos. Después de actualizar y revisar los logs, confirmó expresamente que los registros eliminados ya no aparecían en Brevo. Queda comprobada su ausencia en la interfaz para esas pruebas; no se infiere la eliminación de otras copias internas del proveedor no observables desde ella.
 - El operador confirmó la limpieza indicada en Gmail, incluida la eliminación definitiva desde Papelera de los mensajes de prueba y la revisión del buzón de soporte por copias o adjuntos que correspondieran.
 - Según la confirmación del coordinador, los tres integrantes del equipo tienen acceso al buzón de soporte. No se presume acceso exclusivo de una persona.
 
@@ -27,4 +27,4 @@ La regla de Brevo no gobierna Gmail. La limpieza manual realizada no equivale a 
 
 Brevo indica que las eliminaciones manuales se procesan por lotes y pueden tardar hasta 72 horas. Si los registros continúan visibles, su desaparición permanece pendiente de comprobación. Fuente: [Brevo, gestión de logs y vistas previas](https://help.brevo.com/hc/en-us/articles/360021533839-Manage-your-transactional-logs-and-email-previews).
 
-El plazo configurado de un mes y la desactivación de vistas previas deben distinguirse de la ausencia final de registros antiguos. No se aprueba ni publica ningún paquete legal mediante este documento y no se crean automatizaciones de correo.
+Para los registros de prueba de esta sesión, el operador ya confirmó su desaparición en la interfaz; no queda pendiente esa comprobación. El plazo configurado de un mes y la desactivación de vistas previas deben distinguirse de la ausencia final de registros antiguos. No se aprueba ni publica ningún paquete legal mediante este documento y no se crean automatizaciones de correo.
