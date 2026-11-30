@@ -31,6 +31,8 @@ Editar `.env` localmente. Para RDS, conservar los valores de la conexión que ya
 | `PRIVACY_RESPONSIBLE_NAME`                     | Nombre real del responsable.                                                                                                                                       |
 | `PRIVACY_CONTACT_EMAIL`                        | Canal real de privacidad.                                                                                                                                          |
 | `PRIVACY_POSTAL_ADDRESS`                       | Domicilio real del responsable.                                                                                                                                    |
+| `PRIVACY_IDENTITY_INSTRUCTIONS`                | Texto real para acreditar identidad en privacidad; sin él, `GET /privacy/help` responde 503.                                                                       |
+| `PRIVACY_RETENTION_POLICY_URL`                 | URL `https` real de la política de conservación; sin ella, `GET /privacy/help` responde 503.                                                                       |
 
 No escribir secretos en comandos compartidos, capturas, incidencias o documentos del repositorio. El transporte verifica TLS y exige STARTTLS en SMTP; no deshabilitar la validación para resolver problemas del proveedor.
 
