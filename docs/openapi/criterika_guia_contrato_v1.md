@@ -149,6 +149,8 @@ Todas las rutas de esta matriz llevan el prefijo `/api/v1`. Los indicadores de c
 | GET | `/me/gem-movements` | Consultar movimientos de gemas propios | JUGADOR |
 | PUT | `/me/password` | Cambiar contraseña y revocar sesiones anteriores | JUGADOR; clave |
 
+`PUT` y `DELETE /me/avatar` y `GET /media/{mediaId}` están implementados para JUGADOR; reglas de acceso, límites, códigos y almacenamiento en `docs/architecture/avatar-medios-http.md`. El acceso administrativo a `/media/{mediaId}` sigue pendiente.
+
 ### Aprendizaje
 
 | Método | Ruta | Operación | Acceso |

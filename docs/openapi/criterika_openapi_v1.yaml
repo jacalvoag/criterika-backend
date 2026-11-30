@@ -1078,8 +1078,15 @@ paths:
       tags:
       - Perfil
       summary: Cargar o reemplazar imagen de perfil
-      description: Imagen opcional, no exige rostro. Máximo 5 MiB y 4096x4096; eliminar metadatos. Reemplazo retira
-        archivo anterior al completar y programa limpieza segura si falla.
+      description: 'Imagen opcional, no exige rostro. Máximo 5 MiB y 4096x4096; eliminar metadatos. Reemplazo retira
+        archivo anterior al completar y programa limpieza segura si falla. El tipo se identifica por contenido
+        (firma y estructura), no por nombre ni Content-Type de la parte: otro contenido es 415 UNSUPPORTED_MEDIA_TYPE;
+        imagen dañada o mayor a 4096x4096 es 422 VALIDATION_FAILED en `archivo`; más de 5 MiB es 413
+        PAYLOAD_TOO_LARGE sin leer el resto del cuerpo (Connection: close). Se guarda la imagen normalizada, sin
+        texto, EXIF/GPS, XMP, ICC ni bytes posteriores al fin de la imagen. La misma clave con el mismo archivo
+        repite la respuesta; con otro archivo es 409 IDEMPOTENCY_KEY_REUSED. Activar o retirar avatar incrementa
+        la versión (ETag) del perfil. Almacenamiento no disponible: 503 SERVICE_UNAVAILABLE con Retry-After.
+        Límite por dirección: 20 por minuto.'
       x-roles:
       - JUGADOR
       parameters:
@@ -1130,7 +1137,9 @@ paths:
       tags:
       - Perfil
       summary: Retirar imagen de perfil
-      description: Retirar imagen de perfil
+      description: 'Retirar imagen de perfil. Sin avatar también responde 204: el estado final es el pedido. El
+        archivo retirado deja de entregarse de inmediato y su binario se elimina después. Límite por dirección:
+        20 por minuto.'
       x-roles:
       - JUGADOR
       parameters:
@@ -3410,7 +3419,11 @@ paths:
       summary: Obtener archivo autorizado
       description: 'Verifica derecho actual por avatar propio, carta/etapa obtenida o gestión administrativa. Evidencia
         de identidad solo para admin autorizado al expediente o titular con sesión de jugador. IDs adivinados no
-        bastan. Archivo no autorizado: 404. No hacer bucket público.'
+        bastan. Archivo no autorizado: 404. No hacer bucket público. Implementado para JUGADOR: avatar vigente
+        propio, imagen base de carta obtenida, imagen de etapa obtenida y evidencia de solicitudes propias; el
+        derecho se revalida después de leer el almacenamiento. Responde los bytes, nunca una URL ni una clave de
+        almacenamiento, con Content-Security-Policy restrictiva. El acceso ADMINISTRADOR aún no está compuesto en
+        esta ruta. Límite por dirección: 240 por minuto.'
       x-roles:
       - JUGADOR
       - ADMINISTRADOR
