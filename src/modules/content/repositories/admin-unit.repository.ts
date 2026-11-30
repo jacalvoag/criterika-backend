@@ -275,6 +275,14 @@ export class PostgresAdminUnitRepository {
       [id],
     );
     try {
+      // The approved generation is referenced with ON DELETE RESTRICT, so the
+      // reference goes first; the unit is an unpublished, unused draft here.
+      await tx.query(
+        `UPDATE criterika.actividades SET generacion_aprobada_id=NULL
+          WHERE generacion_aprobada_id IS NOT NULL AND nivel_id IN
+            (SELECT id FROM criterika.niveles WHERE unidad_id=$1)`,
+        [id],
+      );
       await tx.query(
         `DELETE FROM criterika.generaciones_tablero WHERE actividad_id IN
           (SELECT a.id FROM criterika.actividades a JOIN criterika.niveles n ON n.id=a.nivel_id WHERE n.unidad_id=$1)`,
@@ -298,7 +306,7 @@ export class PostgresAdminUnitRepository {
     } catch (error) {
       // A protection trigger or a reference the checks above could not see.
       const code = (error as { code?: unknown } | null)?.code;
-      if (code === '23503' || code === '55000')
+      if (code === '23503' || code === '23001' || code === '55000')
         return { kind: 'state_conflict' } as const;
       throw error;
     }

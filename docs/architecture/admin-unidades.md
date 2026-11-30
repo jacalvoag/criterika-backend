@@ -9,7 +9,7 @@ Nueve operaciones bajo `/api/v1/admin/units`. Reutilizan los guards administrati
 | `POST /admin/units/order` | Reordena el catálogo completo. Exige `If-Match` con la versión del catálogo. |
 | `GET /admin/units/{unitId}` | Detalle con niveles en orden, carta y advertencias de lo que falta para publicar. |
 | `PATCH /admin/units/{unitId}` | Corrige nombre y descripción. Exige `If-Match` de la unidad. No cambia la versión del catálogo. |
-| `DELETE /admin/units/{unitId}` | Borra un borrador sin uso con sus hijos; programa los medios huérfanos con 24 h de gracia. |
+| `DELETE /admin/units/{unitId}` | Borra un borrador sin uso con sus hijos (antes retira las referencias a tableros aprobados y borra sus generaciones; el orden es referencias, generaciones, actividades, términos de borrador, niveles, etapas, cartas y unidad, todo en la misma transacción); programa los medios huérfanos con 24 h de gracia. |
 | `POST /admin/units/{unitId}/publish` | Publica si cumple las reglas de publicación. Motivo obligatorio. |
 | `POST /admin/units/{unitId}/disable` | Deshabilita una unidad publicada; advierte que la progresión posterior queda bloqueada. |
 | `POST /admin/units/{unitId}/enable` | Vuelve a publicar una unidad deshabilitada, revalidando las reglas. |
@@ -24,7 +24,7 @@ Todas pasan por `AdminWriteExecutor`: bloqueo de cuenta y sesión, reclamo de la
 
 ## Versión del catálogo
 
-Se deriva en SQL con un hash de `(id, orden, estructura_fijada)` ordenado, sin migración. Cambia al crear, borrar o reordenar y no al renombrar. La creación, el reorden y el borrado toman `pg_advisory_xact_lock(hashtext('criterika:catalogo-unidades'))`, de modo que dos reordenaciones con el mismo catálogo producen un 200 y un 412, y las creaciones concurrentes reciben posiciones distintas.
+Se deriva en SQL con un hash de `(id, orden, estructura_fijada)` ordenado, sin migración. Cambia al crear, borrar o reordenar y no al renombrar. La creación y el reorden toman `pg_advisory_xact_lock(hashtext('criterika:catalogo-unidades'))`. El borrado no toma ese bloqueo de catálogo: empieza bloqueando la fila de la unidad con `FOR UPDATE`. Gracias a él, dos reordenaciones con el mismo catálogo producen un 200 y un 412, y las creaciones concurrentes reciben posiciones distintas.
 
 ## Reordenación
 
@@ -40,4 +40,4 @@ La lista debe contener exactamente las unidades del catálogo (`MISSING_IDS`, `U
 - HTTP con guards reales y repositorio simulado: `test/admin-units.e2e-spec.ts`.
 - PostgreSQL desechable (`ADMIN_UNITS_HTTP_TEST=1`, configuración e2e): `test/admin-units-postgres.e2e-spec.ts`, con esperas observadas mediante `pg_blocking_pids`, revocación de sesión durante una espera y datos ficticios sembrados con contexto de mantenimiento.
 
-No ejecutado: RDS, S3, varias instancias ni dispositivo real. Un test de cambio concurrente de la carta no distingue el bloqueo compartido de la carta del resto de protecciones de la base; el bloqueo de niveles sí está cubierto por mutación.
+No ejecutado: RDS, S3, varias instancias ni dispositivo real. La prueba de espera por un cambio de la carta no distingue el bloqueo compartido de la carta (`FOR SHARE` en `lockForTransition`) de otras protecciones de la base: el disparador `proteger_estructura` adquiere el bloqueo de la unidad al modificar contenido hijo, y esa espera puede quedar cubierta por él. Quitar el `FOR SHARE` de la carta no hace fallar la prueba; eso limita lo que demuestra, no indica que la publicación esté desprotegida, y la defensa se conserva. El bloqueo compartido de niveles sí está cubierto por mutación.
