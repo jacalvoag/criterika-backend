@@ -1,0 +1,93 @@
+# Cobertura de operaciones administrativas
+
+Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/openapi/criterika_openapi_v1.yaml`, de los controladores registrados bajo `/api/v1/admin` y de `docs/architecture/admin-cobertura-evidencia.json`. «Definido en OpenAPI» no cuenta como implementado: solo hay «Implementada» cuando existe un controlador registrado, y la evidencia indica qué lo prueba.
+
+Para regenerar: `ADMIN_COVERAGE_UPDATE=1 npx vitest run src/operations/admin/admin-coverage.spec.ts`.
+
+Operaciones bajo `/admin`: 83. Con controlador registrado: 14. Pendientes: 69.
+
+| Método | Ruta relativa a `/api/v1` | Bloque | Estado | Rama / PR | Evidencia |
+| --- | --- | --- | --- | --- | --- |
+| POST | `/admin/auth/challenges` | EXISTENTE | Implementada (existente) | — | test/admin-login.e2e-spec; test/admin-session.e2e-spec |
+| POST | `/admin/auth/challenges/{challengeId}/resend` | EXISTENTE | Implementada (existente) | — | test/admin-login.e2e-spec; test/admin-session.e2e-spec |
+| POST | `/admin/auth/challenges/{challengeId}/verify` | EXISTENTE | Implementada (existente) | — | test/admin-login.e2e-spec; test/admin-session.e2e-spec |
+| POST | `/admin/auth/refresh` | EXISTENTE | Implementada (existente) | — | test/admin-login.e2e-spec; test/admin-session.e2e-spec |
+| POST | `/admin/auth/logout` | EXISTENTE | Implementada (existente) | — | test/admin-login.e2e-spec; test/admin-session.e2e-spec |
+| GET | `/admin/me` | A1 | Implementada | `feat/jose-admin-identidad-resumen` | admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST) |
+| GET | `/admin/dashboard` | A1 | Implementada | `feat/jose-admin-identidad-resumen` | admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST) |
+| GET | `/admin/units` | A3 | Pendiente | — | — |
+| POST | `/admin/units` | A3 | Pendiente | — | — |
+| POST | `/admin/units/order` | A3 | Pendiente | — | — |
+| GET | `/admin/units/{unitId}` | A3 | Pendiente | — | — |
+| PATCH | `/admin/units/{unitId}` | A3 | Pendiente | — | — |
+| DELETE | `/admin/units/{unitId}` | A3 | Pendiente | — | — |
+| POST | `/admin/units/{unitId}/publish` | A3 | Pendiente | — | — |
+| POST | `/admin/units/{unitId}/disable` | A3 | Pendiente | — | — |
+| POST | `/admin/units/{unitId}/enable` | A3 | Pendiente | — | — |
+| GET | `/admin/units/{unitId}/levels` | A4 | Pendiente | — | — |
+| POST | `/admin/units/{unitId}/levels` | A4 | Pendiente | — | — |
+| POST | `/admin/units/{unitId}/levels/order` | A4 | Pendiente | — | — |
+| GET | `/admin/levels/{levelId}` | A4 | Pendiente | — | — |
+| PATCH | `/admin/levels/{levelId}` | A4 | Pendiente | — | — |
+| DELETE | `/admin/levels/{levelId}` | A4 | Pendiente | — | — |
+| POST | `/admin/levels/{levelId}/publish` | A4 | Pendiente | — | — |
+| POST | `/admin/levels/{levelId}/disable` | A4 | Pendiente | — | — |
+| POST | `/admin/levels/{levelId}/enable` | A4 | Pendiente | — | — |
+| GET | `/admin/levels/{levelId}/activities` | A4 | Pendiente | — | — |
+| POST | `/admin/levels/{levelId}/activities` | A4 | Pendiente | — | — |
+| POST | `/admin/levels/{levelId}/activities/order` | A4 | Pendiente | — | — |
+| GET | `/admin/activities/{activityId}` | A4 | Pendiente | — | — |
+| PATCH | `/admin/activities/{activityId}` | A4 | Pendiente | — | — |
+| DELETE | `/admin/activities/{activityId}` | A4 | Pendiente | — | — |
+| POST | `/admin/activities/{activityId}/board-generations` | A4 | Pendiente | — | — |
+| POST | `/admin/activities/{activityId}/board-approval` | A4 | Pendiente | — | — |
+| GET | `/admin/units/{unitId}/card` | A5 | Pendiente | — | — |
+| PUT | `/admin/units/{unitId}/card` | A5 | Pendiente | — | — |
+| GET | `/admin/cards/{cardId}` | A5 | Pendiente | — | — |
+| POST | `/admin/cards/{cardId}/publish` | A5 | Pendiente | — | — |
+| POST | `/admin/cards/{cardId}/disable` | A5 | Pendiente | — | — |
+| POST | `/admin/cards/{cardId}/enable` | A5 | Pendiente | — | — |
+| POST | `/admin/cards/{cardId}/evolutions/{stage}/disable` | A5 | Pendiente | — | — |
+| POST | `/admin/cards/{cardId}/evolutions/{stage}/enable` | A5 | Pendiente | — | — |
+| GET | `/admin/terms` | A2 | Pendiente | — | — |
+| POST | `/admin/terms` | A2 | Pendiente | — | — |
+| GET | `/admin/terms/{termId}` | A2 | Pendiente | — | — |
+| PATCH | `/admin/terms/{termId}` | A2 | Pendiente | — | — |
+| DELETE | `/admin/terms/{termId}` | A2 | Pendiente | — | — |
+| POST | `/admin/terms/{termId}/publish` | A2 | Pendiente | — | — |
+| POST | `/admin/terms/{termId}/disable` | A2 | Pendiente | — | — |
+| POST | `/admin/terms/{termId}/enable` | A2 | Pendiente | — | — |
+| POST | `/admin/media` | A6 | Pendiente | — | — |
+| DELETE | `/admin/media/{mediaId}` | A6 | Pendiente | — | — |
+| GET | `/admin/players` | A7 | Pendiente | — | — |
+| GET | `/admin/players/{playerId}` | A7 | Pendiente | — | — |
+| POST | `/admin/players/{playerId}/personal-data-accesses` | A7 | Pendiente | — | — |
+| GET | `/admin/players/{playerId}/gem-movements` | A7 | Pendiente | — | — |
+| POST | `/admin/players/{playerId}/gem-adjustments` | A7 | Pendiente | — | — |
+| POST | `/admin/players/{playerId}/xp-adjustments` | A7 | Pendiente | — | — |
+| POST | `/admin/players/{playerId}/life-adjustments` | A7 | Pendiente | — | — |
+| POST | `/admin/players/{playerId}/progress-corrections` | A7 | Pendiente | — | — |
+| GET | `/admin/players/{playerId}/sanctions` | A8 | Pendiente | — | — |
+| POST | `/admin/players/{playerId}/sanctions` | A8 | Pendiente | — | — |
+| GET | `/admin/sanctions/{sanctionId}` | A8 | Pendiente | — | — |
+| POST | `/admin/sanctions/{sanctionId}/revocations` | A8 | Pendiente | — | — |
+| GET | `/admin/review-cases` | A8 | Pendiente | — | — |
+| GET | `/admin/review-cases/{caseId}` | A8 | Pendiente | — | — |
+| POST | `/admin/review-cases/{caseId}/resolutions` | A8 | Pendiente | — | — |
+| GET | `/admin/privacy/requests` | A9 | Pendiente | — | — |
+| GET | `/admin/privacy/requests/{requestId}` | A9 | Pendiente | — | — |
+| POST | `/admin/privacy/requests/{requestId}/identity-checks` | A9 | Pendiente | — | — |
+| POST | `/admin/privacy/requests/{requestId}/messages` | A9 | Pendiente | — | — |
+| POST | `/admin/privacy/requests/{requestId}/extensions` | A9 | Pendiente | — | — |
+| POST | `/admin/privacy/requests/{requestId}/resolutions` | A9 | Pendiente | — | — |
+| POST | `/admin/privacy/requests/{requestId}/executions` | A9 | Pendiente | — | — |
+| GET | `/admin/privacy/executions/{privacyExecutionId}` | A9 | Pendiente | — | — |
+| GET | `/admin/privacy/requests/{requestId}/export` | A9 | Pendiente | — | — |
+| GET | `/admin/legal/documents` | A10 | Implementada (existente) | — | test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres) |
+| POST | `/admin/legal/documents` | A10 | Implementada (existente) | — | test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres) |
+| GET | `/admin/legal/documents/{documentVersionId}` | A10 | Implementada (existente) | — | test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres) |
+| PUT | `/admin/legal/documents/{documentVersionId}` | A10 | Implementada (existente) | — | test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres) |
+| POST | `/admin/legal/documents/{documentVersionId}/publish` | A10 | Pendiente | — | — |
+| GET | `/admin/audit-events` | EXISTENTE | Implementada (existente) | — | test/admin-audit-events.e2e-spec; test/admin-audit-events-postgres.e2e-spec |
+| GET | `/admin/audit-events/{auditEventId}` | EXISTENTE | Implementada (existente) | — | test/admin-audit-events.e2e-spec; test/admin-audit-events-postgres.e2e-spec |
+| GET | `/admin/maintenance/status` | EXISTENTE | Implementada (existente) | — | test/admin-maintenance-status.e2e-spec; test/admin-maintenance-postgres.e2e-spec |

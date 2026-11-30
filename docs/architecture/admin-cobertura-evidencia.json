@@ -1,0 +1,583 @@
+{
+  "POST /admin/auth/challenges": {
+    "bloque": "EXISTENTE",
+    "estadoInicial": "EXISTENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec"
+  },
+  "POST /admin/auth/challenges/{challengeId}/resend": {
+    "bloque": "EXISTENTE",
+    "estadoInicial": "EXISTENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec"
+  },
+  "POST /admin/auth/challenges/{challengeId}/verify": {
+    "bloque": "EXISTENTE",
+    "estadoInicial": "EXISTENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec"
+  },
+  "POST /admin/auth/refresh": {
+    "bloque": "EXISTENTE",
+    "estadoInicial": "EXISTENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec"
+  },
+  "POST /admin/auth/logout": {
+    "bloque": "EXISTENTE",
+    "estadoInicial": "EXISTENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec"
+  },
+  "GET /admin/me": {
+    "bloque": "A1",
+    "estadoInicial": "PENDIENTE",
+    "rama": "feat/jose-admin-identidad-resumen",
+    "pr": null,
+    "evidencia": "admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST)"
+  },
+  "GET /admin/dashboard": {
+    "bloque": "A1",
+    "estadoInicial": "PENDIENTE",
+    "rama": "feat/jose-admin-identidad-resumen",
+    "pr": null,
+    "evidencia": "admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST)"
+  },
+  "GET /admin/units": {
+    "bloque": "A3",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/units": {
+    "bloque": "A3",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/units/order": {
+    "bloque": "A3",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/units/{unitId}": {
+    "bloque": "A3",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "PATCH /admin/units/{unitId}": {
+    "bloque": "A3",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "DELETE /admin/units/{unitId}": {
+    "bloque": "A3",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/units/{unitId}/publish": {
+    "bloque": "A3",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/units/{unitId}/disable": {
+    "bloque": "A3",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/units/{unitId}/enable": {
+    "bloque": "A3",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/units/{unitId}/levels": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/units/{unitId}/levels": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/units/{unitId}/levels/order": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/levels/{levelId}": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "PATCH /admin/levels/{levelId}": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "DELETE /admin/levels/{levelId}": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/levels/{levelId}/publish": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/levels/{levelId}/disable": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/levels/{levelId}/enable": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/levels/{levelId}/activities": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/levels/{levelId}/activities": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/levels/{levelId}/activities/order": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/activities/{activityId}": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "PATCH /admin/activities/{activityId}": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "DELETE /admin/activities/{activityId}": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/activities/{activityId}/board-generations": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/activities/{activityId}/board-approval": {
+    "bloque": "A4",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/units/{unitId}/card": {
+    "bloque": "A5",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "PUT /admin/units/{unitId}/card": {
+    "bloque": "A5",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/cards/{cardId}": {
+    "bloque": "A5",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/cards/{cardId}/publish": {
+    "bloque": "A5",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/cards/{cardId}/disable": {
+    "bloque": "A5",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/cards/{cardId}/enable": {
+    "bloque": "A5",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/cards/{cardId}/evolutions/{stage}/disable": {
+    "bloque": "A5",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/cards/{cardId}/evolutions/{stage}/enable": {
+    "bloque": "A5",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/terms": {
+    "bloque": "A2",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/terms": {
+    "bloque": "A2",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/terms/{termId}": {
+    "bloque": "A2",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "PATCH /admin/terms/{termId}": {
+    "bloque": "A2",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "DELETE /admin/terms/{termId}": {
+    "bloque": "A2",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/terms/{termId}/publish": {
+    "bloque": "A2",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/terms/{termId}/disable": {
+    "bloque": "A2",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/terms/{termId}/enable": {
+    "bloque": "A2",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/media": {
+    "bloque": "A6",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "DELETE /admin/media/{mediaId}": {
+    "bloque": "A6",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/players": {
+    "bloque": "A7",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/players/{playerId}": {
+    "bloque": "A7",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/players/{playerId}/personal-data-accesses": {
+    "bloque": "A7",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/players/{playerId}/gem-movements": {
+    "bloque": "A7",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/players/{playerId}/gem-adjustments": {
+    "bloque": "A7",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/players/{playerId}/xp-adjustments": {
+    "bloque": "A7",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/players/{playerId}/life-adjustments": {
+    "bloque": "A7",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/players/{playerId}/progress-corrections": {
+    "bloque": "A7",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/players/{playerId}/sanctions": {
+    "bloque": "A8",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/players/{playerId}/sanctions": {
+    "bloque": "A8",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/sanctions/{sanctionId}": {
+    "bloque": "A8",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/sanctions/{sanctionId}/revocations": {
+    "bloque": "A8",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/review-cases": {
+    "bloque": "A8",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/review-cases/{caseId}": {
+    "bloque": "A8",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/review-cases/{caseId}/resolutions": {
+    "bloque": "A8",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/privacy/requests": {
+    "bloque": "A9",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/privacy/requests/{requestId}": {
+    "bloque": "A9",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/privacy/requests/{requestId}/identity-checks": {
+    "bloque": "A9",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/privacy/requests/{requestId}/messages": {
+    "bloque": "A9",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/privacy/requests/{requestId}/extensions": {
+    "bloque": "A9",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/privacy/requests/{requestId}/resolutions": {
+    "bloque": "A9",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "POST /admin/privacy/requests/{requestId}/executions": {
+    "bloque": "A9",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/privacy/executions/{privacyExecutionId}": {
+    "bloque": "A9",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/privacy/requests/{requestId}/export": {
+    "bloque": "A9",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/legal/documents": {
+    "bloque": "A10",
+    "estadoInicial": "EXISTENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": "test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres)"
+  },
+  "POST /admin/legal/documents": {
+    "bloque": "A10",
+    "estadoInicial": "EXISTENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": "test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres)"
+  },
+  "GET /admin/legal/documents/{documentVersionId}": {
+    "bloque": "A10",
+    "estadoInicial": "EXISTENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": "test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres)"
+  },
+  "PUT /admin/legal/documents/{documentVersionId}": {
+    "bloque": "A10",
+    "estadoInicial": "EXISTENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": "test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres)"
+  },
+  "POST /admin/legal/documents/{documentVersionId}/publish": {
+    "bloque": "A10",
+    "estadoInicial": "PENDIENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": null
+  },
+  "GET /admin/audit-events": {
+    "bloque": "EXISTENTE",
+    "estadoInicial": "EXISTENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": "test/admin-audit-events.e2e-spec; test/admin-audit-events-postgres.e2e-spec"
+  },
+  "GET /admin/audit-events/{auditEventId}": {
+    "bloque": "EXISTENTE",
+    "estadoInicial": "EXISTENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": "test/admin-audit-events.e2e-spec; test/admin-audit-events-postgres.e2e-spec"
+  },
+  "GET /admin/maintenance/status": {
+    "bloque": "EXISTENTE",
+    "estadoInicial": "EXISTENTE",
+    "rama": null,
+    "pr": null,
+    "evidencia": "test/admin-maintenance-status.e2e-spec; test/admin-maintenance-postgres.e2e-spec"
+  }
+}
