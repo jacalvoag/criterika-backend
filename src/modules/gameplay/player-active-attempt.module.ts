@@ -8,6 +8,14 @@ export class PlayerActiveAttemptReader {
   find(tx: PoolClient, playerId: string) {
     return this.repository.findActiveAttempt(tx, playerId);
   }
+
+  activities(tx: PoolClient, attemptId: string) {
+    return this.repository.findAttemptActivities(tx, attemptId);
+  }
+
+  executionId(tx: PoolClient, attemptId: string) {
+    return this.repository.findCurrentExecutionId(tx, attemptId);
+  }
 }
 
 @Module({

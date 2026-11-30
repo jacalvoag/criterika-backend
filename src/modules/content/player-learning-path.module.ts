@@ -27,6 +27,19 @@ export class PlayerLevelPreviewReader {
   find(tx: PoolClient, levelId: string) {
     return this.rows.findPublishedLevelPreview(tx, levelId);
   }
+
+  hasFirstApproval(tx: PoolClient, playerId: string, levelId: string) {
+    return this.rows.hasFirstApproval(tx, playerId, levelId);
+  }
+  lockLevelForStart(tx: PoolClient, levelId: string) {
+    return this.rows.lockLevelForStart(tx, levelId);
+  }
+  findLearningPath(tx: PoolClient, playerId: string) {
+    return this.rows.findLearningPath(tx, playerId);
+  }
+  findPublishedActivities(tx: PoolClient, revisionId: string) {
+    return this.rows.findPublishedActivities(tx, revisionId);
+  }
 }
 
 @Module({

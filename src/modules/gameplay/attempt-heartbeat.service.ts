@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 import { PersistenceInvariantError } from '../../database/persistence-values.js';
 import type { TransactionContext } from '../../database/transaction-runner.js';
 import type { PlayerAccountAccessService } from '../accounts/player-account-access.service.js';
-import { calculateLives, settleReservation } from '../economy/lives.js';
+import { finishReservedAttempt } from './attempt-settlement.js';
 import type { PlayerGameLives } from '../economy/player-game-lives.module.js';
 import type { PlayerLockedSession } from '../security/player-locked-session.module.js';
 import type { VerifiedPlayer } from '../security/player-session-verifier.js';
@@ -79,38 +79,19 @@ export class AttemptHeartbeatService {
             resolution.ultimaComunicacionEn,
           );
         } else if (resolution.resolucion === 'ABANDONADO_POR_TIMEOUT') {
-          if (state.vidasTotales < 1)
-            throw new PersistenceInvariantError(
-              'Reserva de vida inconsistente.',
-            );
-          const finished = await this.d.attempts.finishAttempt(tx, {
-            intentoId: attempt.id,
-            estado: 'ABANDONADO',
-            motivoFinalizacion: 'TIMEOUT',
-            finalizadoEn: resolution.finalizadoEn,
-          });
-          if (!finished)
-            throw new PersistenceInvariantError(
-              'Intento modificado durante el bloqueo.',
-            );
-          const settlement = settleReservation(
+          await finishReservedAttempt(
+            tx,
+            this.d.attempts,
+            this.d.lives,
+            state,
             {
-              totales: state.vidasTotales,
-              reservadas: 1,
-              proximaRegeneracionEn: state.proximaRegeneracionEn,
+              intentoId: attempt.id,
+              estado: 'ABANDONADO',
+              motivoFinalizacion: 'TIMEOUT',
+              finalizadoEn: resolution.finalizadoEn,
             },
-            'ABANDONADO',
-            resolution.finalizadoEn,
+            now,
           );
-          if (!settlement.ok)
-            throw new PersistenceInvariantError(
-              'Reserva de vida inconsistente.',
-            );
-          const effective = calculateLives(settlement.state, now);
-          await this.d.lives.update(tx, player.accountId, {
-            vidasTotales: effective.totales,
-            proximaRegeneracionEn: effective.proximaRegeneracionEn,
-          });
         }
         return {
           kind: 'heartbeat',

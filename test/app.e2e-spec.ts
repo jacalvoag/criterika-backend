@@ -151,6 +151,23 @@ describe('AppController (e2e)', () => {
     expect(r.headers['cache-control']).toBe('no-store');
   });
 
+  it('monta los servicios de intentos con autenticación real', async () => {
+    const http = request(app.getHttpServer());
+    const id = '5a3d816f-a27e-4ebf-8183-cf6071829304';
+    for (const call of [
+      http.get('/api/v1/me/attempts/current'),
+      http.get('/api/v1/me/attempts'),
+      http.get(`/api/v1/attempts/${id}`),
+      http.get(`/api/v1/attempts/${id}/execution`),
+      http.post(`/api/v1/levels/${id}/attempts`),
+      http.post(`/api/v1/attempts/${id}/abandonments`),
+      http.post(`/api/v1/attempts/${id}/executions/${id}/answers`),
+    ]) {
+      const response = await call.expect(401);
+      expect(response.headers['cache-control']).toBe('no-store');
+    }
+  });
+
   it('compone las dos rutas de auditoría administrativa con sus guardas reales', async () => {
     for (const path of [
       '/api/v1/admin/audit-events',
