@@ -27,7 +27,7 @@ En `/etc/criterika/maintenance.env`, de acceso restringido, configurar:
 - `PRIVACY_RDS_INSTANCE_ID`: instancia de origen bajo control del proyecto. `PRIVACY_RUNNING_DB_INSTANCE_ID`: instancia conectada; normalmente la misma, diferente en el ensayo aislado.
 - `PRIVACY_ORIGIN_DB_RESOURCE_ID`: `DbiResourceId` real del origen, obtenido con `describe-db-instances`. Impide inicializar el registro desde un clon restaurado.
 - `PRIVACY_INSTALLATION_ID`: UUID de `SELECT instalacion_id FROM control_sql.puerta_restauracion`. Es un identificador, no una contraseña.
-- `PRIVACY_S3_BUCKET`, `PRIVACY_S3_PREFIX=privacy/`: archivos personales privados, incluidos avatares/evidencias. Separar del bucket de releases.
+- `PRIVACY_S3_BUCKET`, `PRIVACY_S3_PREFIX=privacy/`: archivos personales privados, incluidos avatares/evidencias y los medios administrativos (`<prefijo>media/`). Separar del bucket de releases. La API también necesita estas variables y `AWS_REGION` para cargar medios (ver `docs/architecture/admin-medios.md`).
 - `PRIVACY_LEDGER_BUCKET`: bucket privado exclusivo del registro externo; **nunca habilitar versionado** en este bucket. No reutilizar el de archivos ni el de releases. El objeto fijo es `ledger/deletions-v1.json`.
 - `PRIVACY_LEDGER_HMAC_KEY_BASE64`: 32 bytes aleatorios independientes; no reutilizar claves de registro/JWT. Generar y guardar de forma privada. Conservar una copia de recuperación fuera de SQL con acceso restringido. Perder esta clave impide acreditar restauraciones; no inicializar otro registro para ocultarlo.
 - `PRIVACY_BACKUP_EXPORT_BUCKET`, `PRIVACY_BACKUP_EXPORT_PREFIX=backups/`: exportaciones nativas RDS administradas. No guardar copias sin registrar en otros prefijos/buckets/regiones.
