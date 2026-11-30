@@ -103,7 +103,14 @@ export type RateLimitedOperation =
   | 'admin_player_gem_adjust'
   | 'admin_player_xp_adjust'
   | 'admin_player_life_adjust'
-  | 'admin_player_progress_correct';
+  | 'admin_player_progress_correct'
+  | 'admin_sanction_list'
+  | 'admin_sanction_detail'
+  | 'admin_case_list'
+  | 'admin_case_detail'
+  | 'admin_sanction_create'
+  | 'admin_sanction_revoke'
+  | 'admin_case_resolve';
 
 export const REGISTRATION_RATE_LIMITER = Symbol('REGISTRATION_RATE_LIMITER');
 
