@@ -439,11 +439,20 @@ export async function releaseExpiredHolds(
   for (const row of rows) await completeCase(tx, row.id, at);
   return rows.map((row) => row.id);
 }
+/**
+ * Restricts the account and enqueues its erasure. The operator inserts the job
+ * with the maintenance role; the API role has no privilege on the queue, so
+ * the administrative API (`through: 'API'`) enqueues with the definer function
+ * `criterika.encolar_eliminacion_cuenta`, which re-checks the case, the hold
+ * and the restriction of the account, and records the erasure control, before
+ * it inserts anything.
+ */
 export async function enqueueCancellation(
   tx: PoolClient,
   accountId: string,
   requestId: string | null,
   at: Date,
+  through: 'MAINTENANCE' | 'API' = 'MAINTENANCE',
 ) {
   await assertErasureAllowed(tx, accountId, at);
   const account = (
@@ -470,15 +479,23 @@ export async function enqueueCancellation(
       motivoFinalizacion: 'PRIVACIDAD',
       finalizadoEn: at,
     });
-  const control = randomUUID();
-  await tx.query(
-    `INSERT INTO criterika.controles_eliminacion(id,sujeto_tecnico_id,clave_control_externo,registrado_en) VALUES($1::uuid,$2,$1::uuid::text,$3) ON CONFLICT(sujeto_tecnico_id) DO NOTHING`,
-    [control, accountId, at],
-  );
-  const { rows } = await tx.query(
-    `INSERT INTO control_sql.trabajos_eliminacion(cuenta_id,solicitud_id,control_id,creada_en) SELECT $1,$2,id,$3 FROM criterika.controles_eliminacion WHERE sujeto_tecnico_id=$1 ON CONFLICT(cuenta_id) DO UPDATE SET cuenta_id=EXCLUDED.cuenta_id RETURNING id`,
-    [accountId, requestId, at],
-  );
+  if (through === 'MAINTENANCE') {
+    const control = randomUUID();
+    await tx.query(
+      `INSERT INTO criterika.controles_eliminacion(id,sujeto_tecnico_id,clave_control_externo,registrado_en) VALUES($1::uuid,$2,$1::uuid::text,$3) ON CONFLICT(sujeto_tecnico_id) DO NOTHING`,
+      [control, accountId, at],
+    );
+  }
+  const { rows } =
+    through === 'API'
+      ? await tx.query<{ id: string }>(
+          'SELECT criterika.encolar_eliminacion_cuenta($1::uuid) AS id',
+          [requestId],
+        )
+      : await tx.query(
+          `INSERT INTO control_sql.trabajos_eliminacion(cuenta_id,solicitud_id,control_id,creada_en) SELECT $1,$2,id,$3 FROM criterika.controles_eliminacion WHERE sujeto_tecnico_id=$1 ON CONFLICT(cuenta_id) DO UPDATE SET cuenta_id=EXCLUDED.cuenta_id RETURNING id`,
+          [accountId, requestId, at],
+        );
   if (requestId) await beginCaseExecution(tx, requestId, at);
   if (requestId)
     await tx.query(

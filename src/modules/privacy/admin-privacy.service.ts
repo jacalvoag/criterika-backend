@@ -10,6 +10,7 @@ import { PersonalExport } from '../../operations/privacy/personal-export.js';
 import type { PrivateObjectReader } from '../../operations/privacy/personal-export.js';
 import {
   completeCase,
+  enqueueCancellation,
   releaseExpiredHolds,
 } from '../../operations/privacy/privacy-cases.js';
 import { beginCaseExecution } from '../../operations/privacy/privacy-execution.js';
@@ -712,9 +713,6 @@ export class AdminPrivacyService {
           // A rejected case has nothing to execute.
           if (!resolution || resolution.resultado === 'IMPROCEDENTE')
             return { kind: 'state_conflict' };
-          // The erasure queue belongs to the maintenance role: the API role has
-          // no privilege on it, so a cancellation is executed by the operator.
-          if (row.tipo === 'CANCELACION') return { kind: 'state_conflict' };
           const now = await recheck();
           if (!now)
             return { kind: 'rejected', code: 'REAUTHENTICATION_REQUIRED' };
@@ -746,8 +744,8 @@ export class AdminPrivacyService {
   /**
    * The approved actions of a resolution, with the same rules the operator
    * uses: notification evidence first, then what the kind of case requires.
-   * Access closes here (its `motivo` records the delivery). A cancellation is not
-   * executed here: its queue is maintenance-only.
+   * Access closes here (its `motivo` records the delivery). A cancellation only
+   * enqueues its erasure, through the definer function of migration 0012.
    */
   private async applyResolution(
     tx: PoolClient,
@@ -766,6 +764,18 @@ export class AdminPrivacyService {
     );
     if (request.tipo === 'ACCESO') {
       await completeCase(tx, request.id, at);
+      return;
+    }
+    if (request.tipo === 'CANCELACION') {
+      // Only the enqueueing is the API's: the physical erasure stays with
+      // maintenance, which closes the case when the job completes.
+      await enqueueCancellation(
+        tx,
+        request.titularCuentaId as string,
+        request.id,
+        at,
+        'API',
+      );
       return;
     }
     if (request.tipo === 'RECTIFICACION') {
