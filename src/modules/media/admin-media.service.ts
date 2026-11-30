@@ -83,8 +83,11 @@ export class AdminMediaService {
    * 1. A `REGISTRADO` row with the object key is committed. It is the durable
    *    intent: whatever happens next, the retention cycle finds the object
    *    through it (a crash, a PUT whose answer was lost, a failed cleanup).
-   * 2. With the idempotency key claimed, the object is written and the row
-   *    activated in one transaction; a replay never writes a second binary.
+   * 2. With the idempotency key claimed, in one transaction: the reservation
+   *    is locked and checked (still `REGISTRADO`, same key; the sweep skips a
+   *    locked row), authorization is checked again, the object is written and
+   *    the row activated. If maintenance already took the reservation nothing
+   *    is written. A replay never writes a second binary.
    * 3. Unless the upload was confirmed, the reservation is handed to the
    *    retention cycle. That update only touches `REGISTRADO`, so it cannot
    *    retire a file whose COMMIT succeeded without us hearing about it.
@@ -139,6 +142,20 @@ export class AdminMediaService {
           },
           status: 201,
           run: async (tx) => {
+            // The reservation is held from here to the commit: the sweep skips
+            // it, and if maintenance already took it nothing is written.
+            if (!(await this.d.media.lockReservation(tx, id, objectKey)))
+              return { kind: 'state_conflict' };
+            // The wait for that lock can be long: authorize again with a new clock.
+            if (
+              !(await administratorStillAuthorized(
+                tx,
+                admin,
+                this.d.sessions,
+                this.clock,
+              ))
+            )
+              return { kind: 'rejected', code: 'AUTHENTICATION_REQUIRED' };
             try {
               await storage.put(
                 objectKey,

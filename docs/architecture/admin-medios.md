@@ -14,7 +14,14 @@ Nada de esto devuelve URL ni sirve el binario: los medios son privados y las car
 1. Antes de reclamar la clave: forma multipart (un archivo `archivo`, un campo `uso` de `CARTA_BASE`, `EVOLUCION` o `ILUSTRACION_UNIDAD`; cualquier otro campo o archivo, 400; `uso` fuera del conjunto, 422; contenido no multipart, 415; más de 5 MiB, 413).
 2. `MediaImageProcessor` (`sharp`) decide el tipo por los bytes, no por el nombre ni el tipo declarado. Solo PNG, JPEG y WebP. Se decodifica y se vuelve a codificar, de modo que EXIF, XMP, ICC, comentarios y bytes sobrantes no se conservan; la orientación EXIF se aplica antes. Se rechaza animado, corrupto o con más de 4096 por lado (422), y se limita el número de píxeles de entrada y la concurrencia (2 a la vez, 15 s por imagen). Los errores del decodificador nunca salen: solo un código estable (`MEDIA_CORRUPT`, `MEDIA_ANIMATED`, `MEDIA_DIMENSIONS`, `MEDIA_TYPE_UNSUPPORTED`, `MEDIA_TOO_LARGE`, `MEDIA_EMPTY`).
 3. Se confirma una fila `archivos` en estado `REGISTRADO` con la clave del objeto (`<prefijo>media/<uuid>`): es la intención durable. Las cartas exigen `ACTIVO`, así que nadie puede referenciarla. Si en ese momento la sesión ya no es válida, 401 sin efectos.
-4. Con la clave idempotente reclamada, en una sola transacción: se escribe el binario (solo creación) y la fila pasa a `ACTIVO`. Una repetición con la misma clave no escribe otro binario; con otro archivo o uso es 409 `IDEMPOTENCY_KEY_REUSED`.
+4. Con la clave idempotente reclamada, en una sola transacción y en este orden:
+   1. se bloquea la reserva (`id`, clave del objeto, estado `REGISTRADO`, `FOR UPDATE`). El barrido de retención toma filas con `FOR UPDATE SKIP LOCKED`, así que mientras la carga la tiene bloqueada el barrido la omite. Si mantenimiento ya la programó o borró, no se encuentra y la respuesta es 409 `STATE_CONFLICT` sin ninguna llamada al almacenamiento;
+   2. se vuelve a autorizar al administrador con un reloj nuevo, porque la espera por la fila puede ser larga: una sesión vencida da 401 sin escritura y la reserva queda recuperable por la compensación o el barrido;
+   3. se escribe el binario (solo creación);
+   4. la fila pasa a `ACTIVO`;
+   5. el COMMIT libera el bloqueo.
+
+   Una repetición con la misma clave no escribe otro binario; con otro archivo o uso es 409 `IDEMPOTENCY_KEY_REUSED`. Una repetición con la misma clave no escribe otro binario; con otro archivo o uso es 409 `IDEMPOTENCY_KEY_REUSED`.
 5. Si la carga no quedó confirmada (rechazo, sesión vencida, fallo del almacenamiento o de la auditoría, repetición, acuse del COMMIT perdido), la reserva pasa a `PENDIENTE_BORRADO` con 5 minutos de margen, más que el tiempo máximo del PUT. Esa actualización solo afecta a `REGISTRADO`: nunca retira un archivo cuyo COMMIT sí se confirmó aunque la respuesta se haya perdido. El ciclo de retención borra el binario si existe y marca la fila `BORRADO`.
 6. Si la compensación misma falla o el proceso cae, la reserva queda `REGISTRADO` y el barrido (abajo) la toma pasada una hora. Por eso un objeto escrito siempre tiene una fila que lo localiza.
 

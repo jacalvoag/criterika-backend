@@ -61,6 +61,26 @@ export class PostgresAdminMediaRepository {
     );
   }
 
+  /**
+   * Locks the reservation this upload is about to write for. The retention
+   * sweep takes rows with FOR UPDATE SKIP LOCKED, so while this lock is held
+   * the sweep skips it; if the sweep or an abandon already changed the row, it
+   * is no longer `REGISTRADO` (or its key was cleared) and nothing is found.
+   */
+  async lockReservation(
+    tx: PoolClient,
+    id: string,
+    objectKey: string,
+  ): Promise<boolean> {
+    const { rowCount } = await tx.query(
+      `SELECT 1 FROM criterika.archivos
+       WHERE id=$1 AND clave_objeto=$2 AND estado='REGISTRADO'
+       FOR UPDATE`,
+      [id, objectKey],
+    );
+    return rowCount === 1;
+  }
+
   /** Makes a reserved file usable. Null when it is no longer `REGISTRADO`. */
   async activate(tx: PoolClient, id: string): Promise<MediaRow | null> {
     const { rows } = await tx.query<InsertedRow>(
