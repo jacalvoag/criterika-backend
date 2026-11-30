@@ -62,6 +62,10 @@ import { AdminLegalDraftHttpController } from '../legal/admin-legal-draft-http.c
 import { AdminLegalDraftService } from '../legal/admin-legal-draft.service.js';
 import { PostgresLegalDraftRepository } from '../legal/repositories/legal-draft.repository.js';
 import { PostgresAdminLegalReadRepository } from '../legal/repositories/admin-legal-read.repository.js';
+import { AdminOverviewHttpController } from '../admin/admin-overview-http.controller.js';
+import { AdminOverviewService } from '../admin/admin-overview.service.js';
+import { PostgresAdminOverviewRepository } from '../admin/repositories/admin-overview.repository.js';
+import { AdminSnapshotReader } from '../security/admin-snapshot-reader.js';
 import { AuditHttpController } from '../audit/audit-http.controller.js';
 import { AuditCursorProtection } from '../audit/audit-cursor.js';
 import { AuditQueryService } from '../audit/audit-query.service.js';
@@ -125,6 +129,7 @@ export class RegistrationHttpModule {
         PlayerProfileHttpController,
         PlayerAcceptancesHttpController,
         AuditHttpController,
+        AdminOverviewHttpController,
         AdminLegalHttpController,
         AdminLegalDraftHttpController,
         MaintenanceHttpController,
@@ -340,6 +345,24 @@ export class RegistrationHttpModule {
             sessions: PostgresSessionAccessRepository,
             maintenance: PostgresMaintenanceReadRepository,
           ) => new MaintenanceQueryService({ runner, sessions, maintenance }),
+        },
+        PostgresAdminOverviewRepository,
+        {
+          provide: AdminOverviewService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            PostgresAdminOverviewRepository,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            overview: PostgresAdminOverviewRepository,
+          ) =>
+            new AdminOverviewService({
+              reader: new AdminSnapshotReader({ runner, sessions }),
+              overview,
+            }),
         },
         {
           provide: AuditCursorProtection,

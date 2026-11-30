@@ -48,6 +48,8 @@ export type RateLimitedOperation =
   | 'audit_list'
   | 'audit_detail'
   | 'maintenance_status'
+  | 'admin_me'
+  | 'admin_dashboard'
   | 'dictionary_list'
   | 'dictionary_detail'
   | 'collection_list'
