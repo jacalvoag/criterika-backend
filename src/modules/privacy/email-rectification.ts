@@ -175,6 +175,9 @@ export class EmailRectification {
       [challenge.cuenta_id],
     );
     if (!account.rowCount) return 'INVALID';
+    // The wait for the account can cross the expiry too: decide again, with a new clock.
+    const applied = clock();
+    if (+challenge.expira_en <= +applied) return 'INVALID';
     const taken = await tx.query(
       'SELECT 1 FROM criterika.cuentas WHERE correo_normalizado=$1 AND id<>$2',
       [challenge.correo_destino, challenge.cuenta_id],
@@ -182,17 +185,17 @@ export class EmailRectification {
     if (taken.rowCount) return 'CONFLICT';
     await tx.query(
       `UPDATE criterika.cuentas SET correo_normalizado=$2,correo_presentacion=$2,correo_confirmado_en=$3,version=version+1 WHERE id=$1`,
-      [challenge.cuenta_id, challenge.correo_destino, at],
+      [challenge.cuenta_id, challenge.correo_destino, applied],
     );
     await tx.query(
       'UPDATE criterika.sesiones SET revocada_en=COALESCE(revocada_en,$2) WHERE cuenta_id=$1',
-      [challenge.cuenta_id, at],
+      [challenge.cuenta_id, applied],
     );
     // Codes mailed to the old address must not outlive it.
     await tx.query(
       `UPDATE criterika.desafios_verificacion SET usado_en=$2,mensaje_envio_cifrado=NULL
         WHERE cuenta_id=$1 AND finalidad='RECUPERACION' AND usado_en IS NULL`,
-      [challenge.cuenta_id, at],
+      [challenge.cuenta_id, applied],
     );
     await tx.query(
       'UPDATE criterika.desafios_verificacion SET usado_en=transaction_timestamp(),mensaje_envio_cifrado=NULL WHERE id=$1',
@@ -202,7 +205,7 @@ export class EmailRectification {
     await tx.query('SELECT criterika.registrar_confirmacion_correo($1::uuid)', [
       challenge.solicitud,
     ]);
-    await completeCase(tx, challenge.solicitud, at);
+    await completeCase(tx, challenge.solicitud, applied);
     return 'CONFIRMED';
   }
 }
