@@ -1,6 +1,9 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { completeCase } from '../../operations/privacy/privacy-cases.js';
+import {
+  completeCase,
+  unconfirmedEmail,
+} from '../../operations/privacy/privacy-cases.js';
 
 /** Lifetime of the token that confirms a rectified address. */
 export const EMAIL_RECTIFICATION_TTL_MS = 10 * 60 * 1000;
@@ -22,10 +25,10 @@ export interface EmailRectificationProtection {
 }
 
 export interface PendingEmailConfirmation {
-  id: string;
+  accountId: string;
+  email: string;
   expiresAt: Date;
   expired: boolean;
-  sent: 'PENDIENTE' | 'ENVIADO' | 'ERROR';
 }
 
 export type EmailConfirmation = 'CONFIRMED' | 'INVALID' | 'CONFLICT';
@@ -42,30 +45,24 @@ export type EmailConfirmation = 'CONFIRMED' | 'INVALID' | 'CONFLICT';
 export class EmailRectification {
   constructor(private readonly protection: EmailRectificationProtection) {}
 
-  /** The newest confirmation of a case that has not been used. */
+  /**
+   * Whether the approved address of a case is still unconfirmed. It is decided
+   * by the account (see `unconfirmedEmail`), not by the token: a token cleaned
+   * up after it expired leaves the case pending and ready to be issued again.
+   * `expired` is true when no live token remains.
+   */
   async pending(
     tx: PoolClient,
     requestId: string,
     at: Date,
   ): Promise<PendingEmailConfirmation | null> {
-    const { rows } = await tx.query<{
-      id: string;
-      expira_en: Date;
-      usado_en: Date | null;
-      estado_envio: PendingEmailConfirmation['sent'];
-    }>(
-      `SELECT id,expira_en,usado_en,estado_envio FROM criterika.desafios_verificacion
-        WHERE solicitud_privacidad_id=$1 AND finalidad='RECTIFICACION_CORREO'
-        ORDER BY creado_en DESC,id DESC LIMIT 1`,
-      [requestId],
-    );
-    const latest = rows[0];
-    if (!latest || latest.usado_en) return null;
+    const waiting = await unconfirmedEmail(tx, requestId, at);
+    if (!waiting) return null;
     return {
-      id: latest.id,
-      expiresAt: latest.expira_en,
-      expired: +latest.expira_en <= +at,
-      sent: latest.estado_envio,
+      accountId: waiting.accountId,
+      email: waiting.email,
+      expiresAt: waiting.until,
+      expired: +waiting.until <= +at,
     };
   }
 
@@ -178,6 +175,9 @@ export class EmailRectification {
       [challenge.cuenta_id],
     );
     if (!account.rowCount) return 'INVALID';
+    // The wait for the account can cross the expiry too: decide again, with a new clock.
+    const applied = clock();
+    if (+challenge.expira_en <= +applied) return 'INVALID';
     const taken = await tx.query(
       'SELECT 1 FROM criterika.cuentas WHERE correo_normalizado=$1 AND id<>$2',
       [challenge.correo_destino, challenge.cuenta_id],
@@ -185,17 +185,17 @@ export class EmailRectification {
     if (taken.rowCount) return 'CONFLICT';
     await tx.query(
       `UPDATE criterika.cuentas SET correo_normalizado=$2,correo_presentacion=$2,correo_confirmado_en=$3,version=version+1 WHERE id=$1`,
-      [challenge.cuenta_id, challenge.correo_destino, at],
+      [challenge.cuenta_id, challenge.correo_destino, applied],
     );
     await tx.query(
       'UPDATE criterika.sesiones SET revocada_en=COALESCE(revocada_en,$2) WHERE cuenta_id=$1',
-      [challenge.cuenta_id, at],
+      [challenge.cuenta_id, applied],
     );
     // Codes mailed to the old address must not outlive it.
     await tx.query(
       `UPDATE criterika.desafios_verificacion SET usado_en=$2,mensaje_envio_cifrado=NULL
         WHERE cuenta_id=$1 AND finalidad='RECUPERACION' AND usado_en IS NULL`,
-      [challenge.cuenta_id, at],
+      [challenge.cuenta_id, applied],
     );
     await tx.query(
       'UPDATE criterika.desafios_verificacion SET usado_en=transaction_timestamp(),mensaje_envio_cifrado=NULL WHERE id=$1',
@@ -205,7 +205,7 @@ export class EmailRectification {
     await tx.query('SELECT criterika.registrar_confirmacion_correo($1::uuid)', [
       challenge.solicitud,
     ]);
-    await completeCase(tx, challenge.solicitud, at);
+    await completeCase(tx, challenge.solicitud, applied);
     return 'CONFIRMED';
   }
 }
