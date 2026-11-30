@@ -20,7 +20,7 @@ export interface SensitiveWriteSpec<T> {
   requestId: string;
   motivo: string;
   fingerprint: unknown;
-  status: 200 | 201;
+  status: 200 | 201 | 202;
   /**
    * `recheck` gives a new instant, or null once the confirmation of identity
    * is no longer recent: call it after every wait (a lock) of the operation.

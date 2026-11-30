@@ -50,7 +50,7 @@ export interface AdminWriteSpec<T> {
   /** Everything that defines the intention: body and preconditions. */
   fingerprint: unknown;
   /** Status confirmed on success; 204 confirms no body. */
-  status: 200 | 201 | 204;
+  status: 200 | 201 | 202 | 204;
   run(tx: PoolClient): Promise<WriteOutcome<T>>;
   /** Policy of recent identity for sensitive operations; see AdminWriteOperation. */
   recentIdentity?(tx: PoolClient, clock: () => Date): Promise<boolean>;
