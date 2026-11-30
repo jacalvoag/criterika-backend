@@ -37,6 +37,7 @@ export const ADMIN_PROBLEM_STATUS = {
   VALIDATION_FAILED: 422,
   IF_MATCH_REQUIRED: 428,
   SERVICE_UNAVAILABLE: 503,
+  LEGAL_CONFIGURATION_MISSING: 503,
 } as const;
 export type AdminProblemCode = keyof typeof ADMIN_PROBLEM_STATUS;
 
@@ -55,6 +56,7 @@ const _covered: Record<AdminWriteRejectionCode, true> = {
   LIFE_CAP_EXCEEDED: true,
   MEDIA_IN_USE: true,
   IDENTITY_NOT_VERIFIED: true,
+  LEGAL_CONFIGURATION_MISSING: true,
 };
 void _covered;
 
