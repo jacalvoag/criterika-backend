@@ -13,7 +13,6 @@ import { RegistrationPlayerSessionsService } from '../src/modules/security/regis
 const integrationEnabled = process.env['ADMIN_TERMS_HTTP_TEST'] === '1';
 const ADMIN = '00000000-0000-4000-8000-000000000001';
 const PLAYER = '00000000-0000-4000-8000-0000000000c1';
-const PLAYER_2 = '00000000-0000-4000-8000-0000000000c2';
 const id = (n: number) =>
   '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 
