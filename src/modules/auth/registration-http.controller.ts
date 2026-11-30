@@ -53,7 +53,15 @@ export type RateLimitedOperation =
   | 'dictionary_list'
   | 'dictionary_detail'
   | 'collection_list'
-  | 'collection_detail';
+  | 'collection_detail'
+  | 'admin_term_list'
+  | 'admin_term_detail'
+  | 'admin_term_create'
+  | 'admin_term_patch'
+  | 'admin_term_publish'
+  | 'admin_term_disable'
+  | 'admin_term_enable'
+  | 'admin_term_delete';
 
 export const REGISTRATION_RATE_LIMITER = Symbol('REGISTRATION_RATE_LIMITER');
 

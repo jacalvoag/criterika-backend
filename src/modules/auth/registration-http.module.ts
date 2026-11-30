@@ -66,6 +66,12 @@ import { AdminOverviewHttpController } from '../admin/admin-overview-http.contro
 import { AdminOverviewService } from '../admin/admin-overview.service.js';
 import { PostgresAdminOverviewRepository } from '../admin/repositories/admin-overview.repository.js';
 import { AdminSnapshotReader } from '../security/admin-snapshot-reader.js';
+import { AdminWriteExecutor } from '../security/admin-write-executor.js';
+import { AdminPageCursor } from '../security/admin-page-cursor.js';
+import { AdminTermHttpController } from '../dictionary/admin-term-http.controller.js';
+import { AdminTermService } from '../dictionary/admin-term.service.js';
+import { PostgresAdminTermReadRepository } from '../dictionary/repositories/admin-term-read.repository.js';
+import { PostgresAdminTermWriteRepository } from '../dictionary/repositories/admin-term-write.repository.js';
 import { AuditHttpController } from '../audit/audit-http.controller.js';
 import { AuditCursorProtection } from '../audit/audit-cursor.js';
 import { AuditQueryService } from '../audit/audit-query.service.js';
@@ -130,6 +136,7 @@ export class RegistrationHttpModule {
         PlayerAcceptancesHttpController,
         AuditHttpController,
         AdminOverviewHttpController,
+        AdminTermHttpController,
         AdminLegalHttpController,
         AdminLegalDraftHttpController,
         MaintenanceHttpController,
@@ -345,6 +352,38 @@ export class RegistrationHttpModule {
             sessions: PostgresSessionAccessRepository,
             maintenance: PostgresMaintenanceReadRepository,
           ) => new MaintenanceQueryService({ runner, sessions, maintenance }),
+        },
+        PostgresAdminTermReadRepository,
+        PostgresAdminTermWriteRepository,
+        {
+          provide: AdminTermService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminTermReadRepository,
+            PostgresAdminTermWriteRepository,
+            REGISTRATION_SETTINGS,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            reads: PostgresAdminTermReadRepository,
+            writes: PostgresAdminTermWriteRepository,
+            settings: RegistrationSettings,
+          ) =>
+            new AdminTermService({
+              reader: new AdminSnapshotReader({ runner, sessions }),
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              reads,
+              writes,
+              cursors: new AdminPageCursor(settings.idempotencyHmac, 'terms'),
+            }),
         },
         PostgresAdminOverviewRepository,
         {

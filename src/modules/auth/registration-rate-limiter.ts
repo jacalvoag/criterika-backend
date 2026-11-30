@@ -46,6 +46,14 @@ const LIMITS: Record<Operation, number> = {
   dictionary_detail: 60,
   collection_list: 60,
   collection_detail: 60,
+  admin_term_list: 60,
+  admin_term_detail: 60,
+  admin_term_create: 20,
+  admin_term_patch: 20,
+  admin_term_publish: 20,
+  admin_term_disable: 20,
+  admin_term_enable: 20,
+  admin_term_delete: 20,
 };
 
 /**

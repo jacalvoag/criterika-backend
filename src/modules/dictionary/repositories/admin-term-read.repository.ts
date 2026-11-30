@@ -8,12 +8,14 @@ interface Row extends TermDraft {
   id: string;
   estado: 'BORRADOR' | 'PUBLICADO' | 'DESHABILITADO';
   version: string;
+  tieneCambiosSinPublicar: boolean;
 }
-export const TERM_FIELDS = `id,nombre_borrador AS nombre,categoria_borrador AS categoria,definicion_borrador AS definicion,ejemplo_borrador AS ejemplo,fuente_borrador AS "fuenteUrl",estado,version::text`;
+export const TERM_FIELDS = `id,nombre_borrador AS nombre,categoria_borrador AS categoria,definicion_borrador AS definicion,ejemplo_borrador AS ejemplo,fuente_borrador AS "fuenteUrl",estado,version::text,(nombre_publicado IS NULL OR (nombre_borrador,categoria_borrador,definicion_borrador,ejemplo_borrador,fuente_borrador) IS DISTINCT FROM (nombre_publicado,categoria_publicada,definicion_publicada,ejemplo_publicado,fuente_publicada)) AS "tieneCambiosSinPublicar"`;
 export const termSnapshot = (row: Row) => ({
   ...row,
   version: BigInt(row.version),
 });
+export type AdminTermSnapshot = ReturnType<typeof termSnapshot>;
 export async function loadAdminTerm(tx: PoolClient, id: string) {
   const { rows } = await tx.query<Row>(
     `SELECT ${TERM_FIELDS} FROM criterika.terminos WHERE id=$1`,

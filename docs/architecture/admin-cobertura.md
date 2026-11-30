@@ -4,7 +4,7 @@ Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/ope
 
 Para regenerar: `ADMIN_COVERAGE_UPDATE=1 npx vitest run src/operations/admin/admin-coverage.spec.ts`.
 
-Operaciones bajo `/admin`: 83. Con controlador registrado: 14. Pendientes: 69.
+Operaciones bajo `/admin`: 83. Con controlador registrado: 22. Pendientes: 61.
 
 | Método | Ruta relativa a `/api/v1` | Bloque | Estado | Rama / PR | Evidencia |
 | --- | --- | --- | --- | --- | --- |
@@ -49,14 +49,14 @@ Operaciones bajo `/admin`: 83. Con controlador registrado: 14. Pendientes: 69.
 | POST | `/admin/cards/{cardId}/enable` | A5 | Pendiente | — | — |
 | POST | `/admin/cards/{cardId}/evolutions/{stage}/disable` | A5 | Pendiente | — | — |
 | POST | `/admin/cards/{cardId}/evolutions/{stage}/enable` | A5 | Pendiente | — | — |
-| GET | `/admin/terms` | A2 | Pendiente | — | — |
-| POST | `/admin/terms` | A2 | Pendiente | — | — |
-| GET | `/admin/terms/{termId}` | A2 | Pendiente | — | — |
-| PATCH | `/admin/terms/{termId}` | A2 | Pendiente | — | — |
-| DELETE | `/admin/terms/{termId}` | A2 | Pendiente | — | — |
-| POST | `/admin/terms/{termId}/publish` | A2 | Pendiente | — | — |
-| POST | `/admin/terms/{termId}/disable` | A2 | Pendiente | — | — |
-| POST | `/admin/terms/{termId}/enable` | A2 | Pendiente | — | — |
+| GET | `/admin/terms` | A2 | Implementada | `feat/jose-admin-diccionario-http` · https://github.com/jacalvoag/criterika-backend/pull/109 | admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST) |
+| POST | `/admin/terms` | A2 | Implementada | `feat/jose-admin-diccionario-http` · https://github.com/jacalvoag/criterika-backend/pull/109 | admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST) |
+| GET | `/admin/terms/{termId}` | A2 | Implementada | `feat/jose-admin-diccionario-http` · https://github.com/jacalvoag/criterika-backend/pull/109 | admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST) |
+| PATCH | `/admin/terms/{termId}` | A2 | Implementada | `feat/jose-admin-diccionario-http` · https://github.com/jacalvoag/criterika-backend/pull/109 | admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST) |
+| DELETE | `/admin/terms/{termId}` | A2 | Implementada | `feat/jose-admin-diccionario-http` · https://github.com/jacalvoag/criterika-backend/pull/109 | admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST) |
+| POST | `/admin/terms/{termId}/publish` | A2 | Implementada | `feat/jose-admin-diccionario-http` · https://github.com/jacalvoag/criterika-backend/pull/109 | admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST) |
+| POST | `/admin/terms/{termId}/disable` | A2 | Implementada | `feat/jose-admin-diccionario-http` · https://github.com/jacalvoag/criterika-backend/pull/109 | admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST) |
+| POST | `/admin/terms/{termId}/enable` | A2 | Implementada | `feat/jose-admin-diccionario-http` · https://github.com/jacalvoag/criterika-backend/pull/109 | admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST) |
 | POST | `/admin/media` | A6 | Pendiente | — | — |
 | DELETE | `/admin/media/{mediaId}` | A6 | Pendiente | — | — |
 | GET | `/admin/players` | A7 | Pendiente | — | — |

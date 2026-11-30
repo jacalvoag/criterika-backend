@@ -289,58 +289,58 @@
   "GET /admin/terms": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-diccionario-http",
+    "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
   },
   "POST /admin/terms": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-diccionario-http",
+    "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
   },
   "GET /admin/terms/{termId}": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-diccionario-http",
+    "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
   },
   "PATCH /admin/terms/{termId}": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-diccionario-http",
+    "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
   },
   "DELETE /admin/terms/{termId}": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-diccionario-http",
+    "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
   },
   "POST /admin/terms/{termId}/publish": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-diccionario-http",
+    "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
   },
   "POST /admin/terms/{termId}/disable": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-diccionario-http",
+    "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
   },
   "POST /admin/terms/{termId}/enable": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-diccionario-http",
+    "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
   },
   "POST /admin/media": {
     "bloque": "A6",
