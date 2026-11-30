@@ -19,7 +19,6 @@ const PLAYER = '5a3d816f-a27e-4ebf-8183-cf6071829304';
 const CASE = '6b4e927a-b38f-4fc0-9294-d07182930415';
 const KEY = '0192f3a4-7b5c-7d3e-9a1b-2c3d4e5f6a7b';
 const MOTIVO = 'Motivo suficiente del caso.';
-const economy = { gemas: 10, xp: 5 };
 const verified = (
   permissions: string[],
   identityConfirmedAt: Date | null = new Date(),

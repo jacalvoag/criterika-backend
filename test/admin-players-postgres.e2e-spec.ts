@@ -465,7 +465,7 @@ describe.skipIf(!integrationEnabled)(
             }),
           ),
         );
-        expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+        expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 409]);
         expect(results.find((r) => r.status === 409)!.body.code).toBe(
           'INSUFFICIENT_GEMS',
         );
@@ -546,6 +546,129 @@ describe.skipIf(!integrationEnabled)(
         expect(await ledger()).toBe(0);
         expect(await state()).toMatchObject({ gemas: 100 });
       }, 20000);
+
+      /** Waits (observed in the server) on `sql`, lets the window run out and releases. */
+      const expireWhileWaiting = async (
+        lockSql: string,
+        lockParams: unknown[],
+        send: () => Promise<request.Response>,
+        expireWindow: boolean,
+      ) => {
+        const lock = await holder(lockSql, lockParams);
+        try {
+          const pending = send().then((r) => r);
+          await waitUntilBlocked();
+          // The waiting write shares the session row: the five minutes run out by themselves.
+          if (expireWindow)
+            await new Promise((resolve) => setTimeout(resolve, 2500));
+          await lock.release();
+          return await pending;
+        } finally {
+          await lock.release(false).catch(() => undefined);
+        }
+      };
+      const nearExpiry = () =>
+        confirmIdentity(adminSession, "now()-interval '4 minutes 58 seconds'");
+      const evidence = async () => ({
+        audits: await audits(),
+        keys: await keys(),
+        ledger: await ledger(),
+        corrections: await corrections(),
+        approvals: await count(
+          'SELECT count(*)::int AS n FROM criterika.aprobaciones_nivel',
+        ),
+        cards: await count(
+          'SELECT count(*)::int AS n FROM criterika.cartas_obtenidas',
+        ),
+        terms: await count(
+          'SELECT count(*)::int AS n FROM criterika.terminos_desbloqueados',
+        ),
+      });
+
+      describe('repetición del acceso a datos personales', () => {
+        const accessBody = { motivo: MOTIVO, solicitudPrivacidadId: null };
+        const original = async () => {
+          await confirmIdentity();
+          const key = KEY();
+          const first = await post(`/${PLAYER}/personal-data-accesses`, {
+            key,
+            body: accessBody,
+          }).expect(200);
+          return { key, first };
+        };
+        const replayWithKeyLocked = (key: string, expire: boolean) =>
+          expireWhileWaiting(
+            'SELECT id FROM criterika.controles_idempotencia FOR UPDATE',
+            [],
+            () =>
+              post(`/${PLAYER}/personal-data-accesses`, {
+                key,
+                body: accessBody,
+              }),
+            expire,
+          );
+
+        it('la ventana vence mientras la repetición espera la clave: 403, sin perfil y la evidencia previa intacta', async () => {
+          const { key } = await original();
+          const before = await evidence();
+          await nearExpiry();
+          const r = await replayWithKeyLocked(key, true);
+          expect([r.status, r.body.code]).toEqual([
+            403,
+            'REAUTHENTICATION_REQUIRED',
+          ]);
+          expect(JSON.stringify(r.body)).not.toMatch(/Ana|Prueba|example/);
+          expect(r.headers['idempotency-replayed']).toBeUndefined();
+          expect(await evidence()).toEqual(before);
+        }, 20000);
+
+        it('control positivo: con la confirmación vigente la misma espera devuelve la respuesta original', async () => {
+          const { key, first } = await original();
+          const before = await evidence();
+          const r = await replayWithKeyLocked(key, false);
+          expect(r.status).toBe(200);
+          expect(r.headers['idempotency-replayed']).toBe('true');
+          expect(r.body).toEqual(first.body);
+          expect(await evidence()).toEqual(before);
+        });
+      });
+
+      describe('corrección de progreso nueva', () => {
+        const correction = (key = KEY()) =>
+          post(`/${PLAYER}/progress-corrections`, {
+            key,
+            body: { intentoAprobadoId: id(0x400), motivo: MOTIVO },
+          });
+        const withAttemptLocked = (expire: boolean) =>
+          expireWhileWaiting(
+            'SELECT id FROM criterika.intentos_nivel WHERE id=$1 FOR UPDATE',
+            [id(0x400)],
+            () => correction(),
+            expire,
+          );
+
+        it('la ventana vence mientras se espera el intento: 403 y no queda aprobación, recompensa, carta, término, corrección, movimiento, auditoría ni clave', async () => {
+          await seedAttempt(0x400);
+          const before = await evidence();
+          await nearExpiry();
+          const r = await withAttemptLocked(true);
+          expect([r.status, r.body.code]).toEqual([
+            403,
+            'REAUTHENTICATION_REQUIRED',
+          ]);
+          expect(await evidence()).toEqual(before);
+          expect(await state()).toMatchObject({ gemas: 100, xp: 50 });
+        }, 20000);
+
+        it('control positivo: con la confirmación vigente la misma espera confirma la corrección', async () => {
+          await seedAttempt(0x400);
+          await confirmIdentity();
+          const r = await withAttemptLocked(false);
+          expect(r.status, JSON.stringify(r.body)).toBe(201);
+          expect(await corrections()).toBe(1);
+          expect(await state()).toMatchObject({ gemas: 250, xp: 150 });
+        });
+      });
 
       it('sesión revocada mientras la escritura espera: 401 y sin efectos', async () => {
         const extra = await issueAdmin();
