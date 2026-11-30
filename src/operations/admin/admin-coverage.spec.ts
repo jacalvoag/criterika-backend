@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { AppModule } from '../../app.module.js';
 import {
+  closureDeclared,
   composedAdminOperations,
   contractOperations,
   coverageMarkdown,
@@ -23,6 +24,7 @@ const evidence = JSON.parse(
   ),
 ) as EvidenceFile;
 const MATRIX = `${root}docs/architecture/admin-cobertura.md`;
+const REPORT = `${root}docs/architecture/admin-informe-final.md`;
 const rows = () => coverageRows(openapi, `${root}src`, evidence, AppModule);
 
 describe('cobertura de operaciones administrativas', () => {
@@ -99,5 +101,63 @@ describe('cobertura de operaciones administrativas', () => {
     if (process.env['ADMIN_COVERAGE_UPDATE'] === '1')
       writeFileSync(MATRIX, expected);
     expect(readFileSync(MATRIX, 'utf8')).toBe(expected);
+  });
+
+  it('el cumplimiento parcial nombra sus dependencias y el completo no inventa pendientes ocultos', () => {
+    for (const r of rows()) {
+      const e = r.evidence!;
+      if (e.cumplimiento === 'PARCIAL')
+        expect(
+          e.dependencias.length,
+          `${r.key} es parcial sin dependencias`,
+        ).toBeGreaterThan(0);
+      for (const d of e.dependencias)
+        expect(d.trim().length).toBeGreaterThan(5);
+    }
+  });
+
+  it('los estados de integración y aceptación no se adelantan a la ruta ni entre sí', () => {
+    for (const r of rows()) {
+      const e = r.evidence!;
+      expect(['COMPLETO', 'PARCIAL'], `${r.key} sin cumplimiento`).toContain(
+        e.cumplimiento,
+      );
+      if (!r.registered)
+        expect(
+          e.integracion,
+          `${r.key} sin controlador pero con integración`,
+        ).toBe('NO_VERIFICADO');
+      if (e.aceptacionOperativa === 'ACEPTADA')
+        expect(e.integracion, `${r.key} aceptada sin estar desplegada`).toBe(
+          'DESPLEGADO',
+        );
+      if (e.integracion === 'PR_ABIERTO')
+        expect(
+          [e.rama, e.pr],
+          `${r.key} con PR abierto sin rama o PR`,
+        ).not.toContain(null);
+      if (e.integracion === 'PR_ABIERTO')
+        expect(e.aceptacionOperativa, `${r.key}`).toBe('PENDIENTE');
+      if (e.cumplimiento === 'PARCIAL')
+        expect(e.aceptacionOperativa, `${r.key} parcial aceptada`).not.toBe(
+          'ACEPTADA',
+        );
+    }
+  });
+
+  it('el informe declara el cierre solo si todas las operaciones están aceptadas', () => {
+    const report = readFileSync(REPORT, 'utf8');
+    const closed = closureDeclared(rows());
+    expect(report.includes('No se declara el cierre')).toBe(!closed);
+  });
+
+  it('el informe final lista las mismas operaciones, con el mismo estado y evidencia, que la matriz', () => {
+    const table = (file: string) =>
+      readFileSync(file, 'utf8')
+        .split('\n')
+        .filter((line) => /^\| (GET|POST|PUT|PATCH|DELETE) /.test(line));
+    const matrix = table(MATRIX);
+    expect(matrix).toHaveLength(83);
+    expect(table(REPORT)).toEqual(matrix);
   });
 });

@@ -4,580 +4,929 @@
     "estadoInicial": "EXISTENTE",
     "rama": null,
     "pr": null,
-    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec"
+    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "EXISTENTE",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/auth/challenges/{challengeId}/resend": {
     "bloque": "EXISTENTE",
     "estadoInicial": "EXISTENTE",
     "rama": null,
     "pr": null,
-    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec"
+    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "EXISTENTE",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/auth/challenges/{challengeId}/verify": {
     "bloque": "EXISTENTE",
     "estadoInicial": "EXISTENTE",
     "rama": null,
     "pr": null,
-    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec"
+    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "EXISTENTE",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/auth/refresh": {
     "bloque": "EXISTENTE",
     "estadoInicial": "EXISTENTE",
     "rama": null,
     "pr": null,
-    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec"
+    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "EXISTENTE",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/auth/logout": {
     "bloque": "EXISTENTE",
     "estadoInicial": "EXISTENTE",
     "rama": null,
     "pr": null,
-    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec"
+    "evidencia": "test/admin-login.e2e-spec; test/admin-session.e2e-spec",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "EXISTENTE",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/me": {
     "bloque": "A1",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-identidad-resumen",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/107",
-    "evidencia": "admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST)"
+    "evidencia": "admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/dashboard": {
     "bloque": "A1",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-identidad-resumen",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/107",
-    "evidencia": "admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST)"
+    "evidencia": "admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/units": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-unidades-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/110",
-    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/units": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-unidades-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/110",
-    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/units/order": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-unidades-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/110",
-    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/units/{unitId}": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-unidades-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/110",
-    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "PATCH /admin/units/{unitId}": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-unidades-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/110",
-    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "DELETE /admin/units/{unitId}": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-unidades-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/110",
-    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/units/{unitId}/publish": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-unidades-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/110",
-    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/units/{unitId}/disable": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-unidades-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/110",
-    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/units/{unitId}/enable": {
     "bloque": "A3",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-unidades-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/110",
-    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)"
+    "evidencia": "admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/units/{unitId}/levels": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/units/{unitId}/levels": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/units/{unitId}/levels/order": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/levels/{levelId}": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "PATCH /admin/levels/{levelId}": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "DELETE /admin/levels/{levelId}": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/levels/{levelId}/publish": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/levels/{levelId}/disable": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/levels/{levelId}/enable": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/levels/{levelId}/activities": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/levels/{levelId}/activities": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/levels/{levelId}/activities/order": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/activities/{activityId}": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "PATCH /admin/activities/{activityId}": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "DELETE /admin/activities/{activityId}": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/activities/{activityId}/board-generations": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/activities/{activityId}/board-approval": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
     "pr": 111,
-    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
+    "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/units/{unitId}/card": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-cartas-http",
     "pr": 112,
-    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "PUT /admin/units/{unitId}/card": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-cartas-http",
     "pr": 112,
-    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/cards/{cardId}": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-cartas-http",
     "pr": 112,
-    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/cards/{cardId}/publish": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-cartas-http",
     "pr": 112,
-    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/cards/{cardId}/disable": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-cartas-http",
     "pr": 112,
-    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/cards/{cardId}/enable": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-cartas-http",
     "pr": 112,
-    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/cards/{cardId}/evolutions/{stage}/disable": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-cartas-http",
     "pr": 112,
-    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/cards/{cardId}/evolutions/{stage}/enable": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-cartas-http",
     "pr": 112,
-    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/terms": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-diccionario-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
-    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/terms": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-diccionario-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
-    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/terms/{termId}": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-diccionario-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
-    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "PATCH /admin/terms/{termId}": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-diccionario-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
-    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "DELETE /admin/terms/{termId}": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-diccionario-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
-    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/terms/{termId}/publish": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-diccionario-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
-    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/terms/{termId}/disable": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-diccionario-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
-    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/terms/{termId}/enable": {
     "bloque": "A2",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-diccionario-http",
     "pr": "https://github.com/jacalvoag/criterika-backend/pull/109",
-    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)"
+    "evidencia": "admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/media": {
     "bloque": "A6",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-medios-http",
     "pr": 116,
-    "evidencia": "media-image-processor.spec; admin-media.service.spec; s3-object-storage.spec; integral-retention.service.spec; deploy/privacy/iam-policy.spec; test/admin-media-postgres.e2e-spec; docs/architecture/admin-medios.md"
+    "evidencia": "media-image-processor.spec; admin-media.service.spec; s3-object-storage.spec; integral-retention.service.spec; deploy/privacy/iam-policy.spec; test/admin-media-postgres.e2e-spec; docs/architecture/admin-medios.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "DESPLEGADO",
+    "aceptacionOperativa": "ACEPTADA"
   },
   "DELETE /admin/media/{mediaId}": {
     "bloque": "A6",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-medios-http",
     "pr": 116,
-    "evidencia": "media-image-processor.spec; admin-media.service.spec; s3-object-storage.spec; integral-retention.service.spec; deploy/privacy/iam-policy.spec; test/admin-media-postgres.e2e-spec; docs/architecture/admin-medios.md"
+    "evidencia": "media-image-processor.spec; admin-media.service.spec; s3-object-storage.spec; integral-retention.service.spec; deploy/privacy/iam-policy.spec; test/admin-media-postgres.e2e-spec; docs/architecture/admin-medios.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "DESPLEGADO",
+    "aceptacionOperativa": "ACEPTADA"
   },
   "GET /admin/players": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-jugadores-http",
     "pr": 113,
-    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/players/{playerId}": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-jugadores-http",
     "pr": 113,
-    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/players/{playerId}/personal-data-accesses": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-jugadores-http",
     "pr": 113,
-    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/players/{playerId}/gem-movements": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-jugadores-http",
     "pr": 113,
-    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/players/{playerId}/gem-adjustments": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-jugadores-http",
     "pr": 113,
-    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/players/{playerId}/xp-adjustments": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-jugadores-http",
     "pr": 113,
-    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/players/{playerId}/life-adjustments": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-jugadores-http",
     "pr": 113,
-    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/players/{playerId}/progress-corrections": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-jugadores-http",
     "pr": 113,
-    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/players/{playerId}/sanctions": {
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
     "pr": 115,
-    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
+    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/players/{playerId}/sanctions": {
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
     "pr": 115,
-    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
+    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/sanctions/{sanctionId}": {
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
     "pr": 115,
-    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
+    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/sanctions/{sanctionId}/revocations": {
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
     "pr": 115,
-    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
+    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/review-cases": {
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
     "pr": 115,
-    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
+    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/review-cases/{caseId}": {
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
     "pr": 115,
-    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
+    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/review-cases/{caseId}/resolutions": {
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
     "pr": 115,
-    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
+    "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "NO_VERIFICADO",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/privacy/requests": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-privacidad-http",
     "pr": 118,
-    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
+    "evidencia": "admin-privacy-request.spec; privacy-notice-worker.spec; security-mail-protection.spec; database/tests/ejecucion-privacidad.integration; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md (ADMIN_PRIVACY_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": ["Migración 0014 (avisos) sin aplicar en RDS"],
+    "integracion": "PR_ABIERTO",
+    "aceptacionOperativa": "PENDIENTE"
   },
   "GET /admin/privacy/requests/{requestId}": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-privacidad-http",
     "pr": 118,
-    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
+    "evidencia": "admin-privacy-request.spec; privacy-notice-worker.spec; security-mail-protection.spec; database/tests/ejecucion-privacidad.integration; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md (ADMIN_PRIVACY_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": ["Migración 0014 (avisos) sin aplicar en RDS"],
+    "integracion": "PR_ABIERTO",
+    "aceptacionOperativa": "PENDIENTE"
   },
   "POST /admin/privacy/requests/{requestId}/identity-checks": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-privacidad-http",
     "pr": 118,
-    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
+    "evidencia": "admin-privacy-request.spec; privacy-notice-worker.spec; security-mail-protection.spec; database/tests/ejecucion-privacidad.integration; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md (ADMIN_PRIVACY_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": ["Migración 0014 (avisos) sin aplicar en RDS"],
+    "integracion": "PR_ABIERTO",
+    "aceptacionOperativa": "PENDIENTE"
   },
   "POST /admin/privacy/requests/{requestId}/messages": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-privacidad-http",
     "pr": 118,
-    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
+    "evidencia": "admin-privacy-request.spec; privacy-notice-worker.spec; security-mail-protection.spec; database/tests/ejecucion-privacidad.integration; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md (ADMIN_PRIVACY_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [
+      "Migración 0014 (avisos) sin aplicar en RDS",
+      "Recepción real del aviso por correo no verificada (SMTP)"
+    ],
+    "integracion": "PR_ABIERTO",
+    "aceptacionOperativa": "PENDIENTE"
   },
   "POST /admin/privacy/requests/{requestId}/extensions": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-privacidad-http",
     "pr": 118,
-    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
+    "evidencia": "admin-privacy-request.spec; privacy-notice-worker.spec; security-mail-protection.spec; database/tests/ejecucion-privacidad.integration; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md (ADMIN_PRIVACY_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [
+      "Migración 0014 (avisos) sin aplicar en RDS",
+      "Recepción real del aviso por correo no verificada (SMTP)"
+    ],
+    "integracion": "PR_ABIERTO",
+    "aceptacionOperativa": "PENDIENTE"
   },
   "POST /admin/privacy/requests/{requestId}/resolutions": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-privacidad-http",
     "pr": 118,
-    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
+    "evidencia": "admin-privacy-request.spec; privacy-notice-worker.spec; security-mail-protection.spec; database/tests/ejecucion-privacidad.integration; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md (ADMIN_PRIVACY_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [
+      "Migración 0014 (avisos) sin aplicar en RDS",
+      "Recepción real del aviso por correo no verificada (SMTP)"
+    ],
+    "integracion": "PR_ABIERTO",
+    "aceptacionOperativa": "PENDIENTE"
   },
   "POST /admin/privacy/requests/{requestId}/executions": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-privacidad-http",
     "pr": 118,
-    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
+    "evidencia": "admin-privacy-request.spec; privacy-notice-worker.spec; security-mail-protection.spec; database/tests/ejecucion-privacidad.integration; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md (ADMIN_PRIVACY_HTTP_TEST)",
+    "cumplimiento": "PARCIAL",
+    "dependencias": [
+      "Migraciones 0012, 0013 y 0014 sin aplicar en RDS",
+      "Recepción real del correo con el token no verificada (SMTP)",
+      "El flujo del operador sigue rechazando la rectificación de correo",
+      "El borrado físico de una cancelación lo ejecuta el operador"
+    ],
+    "integracion": "PR_ABIERTO",
+    "aceptacionOperativa": "PENDIENTE"
   },
   "GET /admin/privacy/executions/{privacyExecutionId}": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-privacidad-http",
     "pr": 118,
-    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
+    "evidencia": "admin-privacy-request.spec; privacy-notice-worker.spec; security-mail-protection.spec; database/tests/ejecucion-privacidad.integration; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md (ADMIN_PRIVACY_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": ["Migración 0014 (avisos) sin aplicar en RDS"],
+    "integracion": "PR_ABIERTO",
+    "aceptacionOperativa": "PENDIENTE"
   },
   "GET /admin/privacy/requests/{requestId}/export": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-privacidad-http",
     "pr": 118,
-    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
+    "evidencia": "admin-privacy-request.spec; privacy-notice-worker.spec; security-mail-protection.spec; database/tests/ejecucion-privacidad.integration; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md (ADMIN_PRIVACY_HTTP_TEST)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [
+      "Migración 0014 (avisos) sin aplicar en RDS",
+      "Exportación con binarios en S3 real no verificada"
+    ],
+    "integracion": "PR_ABIERTO",
+    "aceptacionOperativa": "PENDIENTE"
   },
   "GET /admin/legal/documents": {
     "bloque": "A10",
     "estadoInicial": "EXISTENTE",
     "rama": null,
     "pr": null,
-    "evidencia": "test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres)"
+    "evidencia": "test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "EXISTENTE",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/legal/documents": {
     "bloque": "A10",
     "estadoInicial": "EXISTENTE",
     "rama": null,
     "pr": null,
-    "evidencia": "test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres)"
+    "evidencia": "test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "EXISTENTE",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/legal/documents/{documentVersionId}": {
     "bloque": "A10",
     "estadoInicial": "EXISTENTE",
     "rama": null,
     "pr": null,
-    "evidencia": "test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres)"
+    "evidencia": "test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "EXISTENTE",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "PUT /admin/legal/documents/{documentVersionId}": {
     "bloque": "A10",
     "estadoInicial": "EXISTENTE",
     "rama": null,
     "pr": null,
-    "evidencia": "test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres)"
+    "evidencia": "test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres)",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "EXISTENTE",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "POST /admin/legal/documents/{documentVersionId}/publish": {
     "bloque": "A10",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-publicacion-legal-http",
     "pr": 119,
-    "evidencia": "test/admin-legal-publication-postgres.e2e-spec; docs/architecture/admin-publicacion-legal.md"
+    "evidencia": "test/admin-legal-publication-postgres.e2e-spec; docs/architecture/admin-publicacion-legal.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "PR_ABIERTO",
+    "aceptacionOperativa": "PENDIENTE"
   },
   "GET /admin/audit-events": {
     "bloque": "EXISTENTE",
     "estadoInicial": "EXISTENTE",
     "rama": null,
     "pr": null,
-    "evidencia": "test/admin-audit-events.e2e-spec; test/admin-audit-events-postgres.e2e-spec"
+    "evidencia": "test/admin-audit-events.e2e-spec; test/admin-audit-events-postgres.e2e-spec",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "EXISTENTE",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/audit-events/{auditEventId}": {
     "bloque": "EXISTENTE",
     "estadoInicial": "EXISTENTE",
     "rama": null,
     "pr": null,
-    "evidencia": "test/admin-audit-events.e2e-spec; test/admin-audit-events-postgres.e2e-spec"
+    "evidencia": "test/admin-audit-events.e2e-spec; test/admin-audit-events-postgres.e2e-spec",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "EXISTENTE",
+    "aceptacionOperativa": "NO_VERIFICADA"
   },
   "GET /admin/maintenance/status": {
     "bloque": "EXISTENTE",
     "estadoInicial": "EXISTENTE",
     "rama": null,
     "pr": null,
-    "evidencia": "test/admin-maintenance-status.e2e-spec; test/admin-maintenance-postgres.e2e-spec"
+    "evidencia": "test/admin-maintenance-status.e2e-spec; test/admin-maintenance-postgres.e2e-spec",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "EXISTENTE",
+    "aceptacionOperativa": "NO_VERIFICADA"
   }
 }
