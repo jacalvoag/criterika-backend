@@ -38,14 +38,14 @@
     "bloque": "A1",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-identidad-resumen",
-    "pr": null,
+    "pr": "https://github.com/jacalvoag/criterika-backend/pull/107",
     "evidencia": "admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST)"
   },
   "GET /admin/dashboard": {
     "bloque": "A1",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-identidad-resumen",
-    "pr": null,
+    "pr": "https://github.com/jacalvoag/criterika-backend/pull/107",
     "evidencia": "admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST)"
   },
   "GET /admin/units": {

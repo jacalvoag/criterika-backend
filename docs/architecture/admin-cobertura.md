@@ -13,8 +13,8 @@ Operaciones bajo `/admin`: 83. Con controlador registrado: 14. Pendientes: 69.
 | POST | `/admin/auth/challenges/{challengeId}/verify` | EXISTENTE | Implementada (existente) | — | test/admin-login.e2e-spec; test/admin-session.e2e-spec |
 | POST | `/admin/auth/refresh` | EXISTENTE | Implementada (existente) | — | test/admin-login.e2e-spec; test/admin-session.e2e-spec |
 | POST | `/admin/auth/logout` | EXISTENTE | Implementada (existente) | — | test/admin-login.e2e-spec; test/admin-session.e2e-spec |
-| GET | `/admin/me` | A1 | Implementada | `feat/jose-admin-identidad-resumen` | admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST) |
-| GET | `/admin/dashboard` | A1 | Implementada | `feat/jose-admin-identidad-resumen` | admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST) |
+| GET | `/admin/me` | A1 | Implementada | `feat/jose-admin-identidad-resumen` · https://github.com/jacalvoag/criterika-backend/pull/107 | admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST) |
+| GET | `/admin/dashboard` | A1 | Implementada | `feat/jose-admin-identidad-resumen` · https://github.com/jacalvoag/criterika-backend/pull/107 | admin-overview.service.spec; test/admin-overview.e2e-spec; test/admin-overview-postgres.e2e-spec (ADMIN_OVERVIEW_HTTP_TEST) |
 | GET | `/admin/units` | A3 | Pendiente | — | — |
 | POST | `/admin/units` | A3 | Pendiente | — | — |
 | POST | `/admin/units/order` | A3 | Pendiente | — | — |
