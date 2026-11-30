@@ -1,0 +1,11 @@
+{
+  "version": "0014",
+  "description": "Tareas durables de aviso por correo de privacidad",
+  "files": [
+    {
+      "path": "migrations/0014_avisos_privacidad/00_avisos.sql",
+      "sha256": "c9ea7fcf6a8003a2ef457c6f37582a73590841dc0285211db3455628e9677fe0"
+    }
+  ],
+  "checksum": "ad156380394a8084406f98b8daf3e69c98dfeb4476aec44287e2122b4252e43a"
+}

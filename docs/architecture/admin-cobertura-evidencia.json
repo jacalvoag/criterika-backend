@@ -464,65 +464,65 @@
   "GET /admin/privacy/requests": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-privacidad-http",
+    "pr": 118,
+    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
   },
   "GET /admin/privacy/requests/{requestId}": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-privacidad-http",
+    "pr": 118,
+    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
   },
   "POST /admin/privacy/requests/{requestId}/identity-checks": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-privacidad-http",
+    "pr": 118,
+    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
   },
   "POST /admin/privacy/requests/{requestId}/messages": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-privacidad-http",
+    "pr": 118,
+    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
   },
   "POST /admin/privacy/requests/{requestId}/extensions": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-privacidad-http",
+    "pr": 118,
+    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
   },
   "POST /admin/privacy/requests/{requestId}/resolutions": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-privacidad-http",
+    "pr": 118,
+    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
   },
   "POST /admin/privacy/requests/{requestId}/executions": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-privacidad-http",
+    "pr": 118,
+    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
   },
   "GET /admin/privacy/executions/{privacyExecutionId}": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-privacidad-http",
+    "pr": 118,
+    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
   },
   "GET /admin/privacy/requests/{requestId}/export": {
     "bloque": "A9",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-privacidad-http",
+    "pr": 118,
+    "evidencia": "admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md"
   },
   "GET /admin/legal/documents": {
     "bloque": "A10",

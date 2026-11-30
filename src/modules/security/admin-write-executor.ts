@@ -19,7 +19,8 @@ export type AdminWriteRejectionCode =
   | 'REAUTHENTICATION_REQUIRED'
   | 'INSUFFICIENT_GEMS'
   | 'LIFE_CAP_EXCEEDED'
-  | 'MEDIA_IN_USE';
+  | 'MEDIA_IN_USE'
+  | 'IDENTITY_NOT_VERIFIED';
 
 /**
  * Thrown by `persist` (or by the executor) to reject the operation. It is an

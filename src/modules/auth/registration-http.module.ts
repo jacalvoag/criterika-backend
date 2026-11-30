@@ -80,6 +80,14 @@ import {
 import { MediaImageProcessor } from '../media/media-image-processor.js';
 import { PostgresAdminMediaRepository } from '../media/repositories/admin-media.repository.js';
 import type { WritableObjectStorage } from '../system/object-storage.port.js';
+import { AdminPrivacyHttpController } from '../privacy/admin-privacy-http.controller.js';
+import { EmailConfirmationApplication } from '../privacy/email-confirmation-application.js';
+import { EmailConfirmationHttpController } from '../privacy/email-confirmation-http.controller.js';
+import { EmailRectification } from '../privacy/email-rectification.js';
+import { PrivacyNotices } from '../privacy/privacy-notices.js';
+import { AdminPrivacyService } from '../privacy/admin-privacy.service.js';
+import { PostgresAdminPrivacyRepository } from '../privacy/repositories/admin-privacy.repository.js';
+import { privateDocumentReader } from '../privacy/private-document-reader.js';
 import { privacyStorage } from '../../infrastructure/storage/storage-settings.js';
 import { AdminModerationService } from '../moderation/admin-moderation.service.js';
 import { PostgresAdminModerationRepository } from '../moderation/repositories/admin-moderation.repository.js';
@@ -179,6 +187,7 @@ export class RegistrationHttpModule {
         AdminPlayerHttpController,
         AdminModerationHttpController,
         AdminMediaHttpController,
+        AdminPrivacyHttpController,
         AdminLegalHttpController,
         AdminLegalDraftHttpController,
         MaintenanceHttpController,
@@ -188,6 +197,7 @@ export class RegistrationHttpModule {
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
+        EmailConfirmationHttpController,
         AdminLoginHttpController,
         AdminSessionHttpController,
       ],
@@ -502,6 +512,46 @@ export class RegistrationHttpModule {
               caseCursors: new AdminPageCursor(
                 settings.idempotencyHmac,
                 'review-cases',
+              ),
+            }),
+        },
+        PostgresAdminPrivacyRepository,
+        {
+          provide: AdminPrivacyService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminPrivacyRepository,
+            PostgresAdminPlayerWriteRepository,
+            REGISTRATION_SETTINGS,
+            SecurityMailProtection,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            privacy: PostgresAdminPrivacyRepository,
+            writes: PostgresAdminPlayerWriteRepository,
+            settings: RegistrationSettings,
+            protection: SecurityMailProtection,
+          ) =>
+            new AdminPrivacyService({
+              reader: new AdminSnapshotReader({ runner, sessions }),
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              runner,
+              privacy,
+              identity: writes,
+              objects: privateDocumentReader(process.env),
+              emails: new EmailRectification(protection),
+              notices: new PrivacyNotices(protection),
+              requestCursors: new AdminPageCursor(
+                settings.idempotencyHmac,
+                'privacy-requests',
               ),
             }),
         },
@@ -956,6 +1006,24 @@ export class RegistrationHttpModule {
             new PasswordRecoveryApplication({
               recovery,
               passwords,
+              idempotency,
+              unitOfWork,
+            }),
+        },
+        {
+          provide: EmailConfirmationApplication,
+          inject: [
+            SecurityMailProtection,
+            PublicRegistrationIdempotency,
+            RegistrationUnitOfWork,
+          ],
+          useFactory: (
+            protection: SecurityMailProtection,
+            idempotency: PublicRegistrationIdempotency,
+            unitOfWork: RegistrationUnitOfWork,
+          ) =>
+            new EmailConfirmationApplication({
+              emails: new EmailRectification(protection),
               idempotency,
               unitOfWork,
             }),

@@ -4,7 +4,7 @@ Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/ope
 
 Para regenerar: `ADMIN_COVERAGE_UPDATE=1 npx vitest run src/operations/admin/admin-coverage.spec.ts`.
 
-Operaciones bajo `/admin`: 83. Con controlador registrado: 73. Pendientes: 10.
+Operaciones bajo `/admin`: 83. Con controlador registrado: 82. Pendientes: 1.
 
 | Método | Ruta relativa a `/api/v1` | Bloque | Estado | Rama / PR | Evidencia |
 | --- | --- | --- | --- | --- | --- |
@@ -74,15 +74,15 @@ Operaciones bajo `/admin`: 83. Con controlador registrado: 73. Pendientes: 10.
 | GET | `/admin/review-cases` | A8 | Implementada | `feat/jose-admin-sanciones-http` · 115 | admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md |
 | GET | `/admin/review-cases/{caseId}` | A8 | Implementada | `feat/jose-admin-sanciones-http` · 115 | admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md |
 | POST | `/admin/review-cases/{caseId}/resolutions` | A8 | Implementada | `feat/jose-admin-sanciones-http` · 115 | admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md |
-| GET | `/admin/privacy/requests` | A9 | Pendiente | — | — |
-| GET | `/admin/privacy/requests/{requestId}` | A9 | Pendiente | — | — |
-| POST | `/admin/privacy/requests/{requestId}/identity-checks` | A9 | Pendiente | — | — |
-| POST | `/admin/privacy/requests/{requestId}/messages` | A9 | Pendiente | — | — |
-| POST | `/admin/privacy/requests/{requestId}/extensions` | A9 | Pendiente | — | — |
-| POST | `/admin/privacy/requests/{requestId}/resolutions` | A9 | Pendiente | — | — |
-| POST | `/admin/privacy/requests/{requestId}/executions` | A9 | Pendiente | — | — |
-| GET | `/admin/privacy/executions/{privacyExecutionId}` | A9 | Pendiente | — | — |
-| GET | `/admin/privacy/requests/{requestId}/export` | A9 | Pendiente | — | — |
+| GET | `/admin/privacy/requests` | A9 | Implementada | `feat/jose-admin-privacidad-http` · 118 | admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md |
+| GET | `/admin/privacy/requests/{requestId}` | A9 | Implementada | `feat/jose-admin-privacidad-http` · 118 | admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md |
+| POST | `/admin/privacy/requests/{requestId}/identity-checks` | A9 | Implementada | `feat/jose-admin-privacidad-http` · 118 | admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md |
+| POST | `/admin/privacy/requests/{requestId}/messages` | A9 | Implementada | `feat/jose-admin-privacidad-http` · 118 | admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md |
+| POST | `/admin/privacy/requests/{requestId}/extensions` | A9 | Implementada | `feat/jose-admin-privacidad-http` · 118 | admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md |
+| POST | `/admin/privacy/requests/{requestId}/resolutions` | A9 | Implementada | `feat/jose-admin-privacidad-http` · 118 | admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md |
+| POST | `/admin/privacy/requests/{requestId}/executions` | A9 | Implementada | `feat/jose-admin-privacidad-http` · 118 | admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md |
+| GET | `/admin/privacy/executions/{privacyExecutionId}` | A9 | Implementada | `feat/jose-admin-privacidad-http` · 118 | admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md |
+| GET | `/admin/privacy/requests/{requestId}/export` | A9 | Implementada | `feat/jose-admin-privacidad-http` · 118 | admin-privacy-request.spec; test/admin-privacy-postgres.e2e-spec; docs/architecture/admin-privacidad.md |
 | GET | `/admin/legal/documents` | A10 | Implementada (existente) | — | test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres) |
 | POST | `/admin/legal/documents` | A10 | Implementada (existente) | — | test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres) |
 | GET | `/admin/legal/documents/{documentVersionId}` | A10 | Implementada (existente) | — | test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres) |
