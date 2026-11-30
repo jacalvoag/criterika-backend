@@ -61,9 +61,17 @@ El límite por correo normalizado se aplica sobre la cuenta, no sobre el texto d
 
 El registro muestra exactamente dos casillas (términos y aviso de privacidad), sin marcar. Las finalidades necesarias se derivan de los documentos vigentes aceptados (`documento_finalidades` y `finalidades.necesaria`), sin identificadores fijos. El servidor exige las versiones vigentes y exactamente las finalidades necesarias de esas versiones; las opcionales no se consienten y los identificadores ajenos se rechazan. Se conservan cuenta, versiones, finalidades, fecha e IP determinada por el servidor, y el control de cambio de versión sigue vigente.
 
+## Reloj ante esperas de bloqueo
+
+El proveedor de tiempo de la unidad de trabajo se propaga como función hasta el repositorio; nunca se congela en un `Date` antes de las esperas.
+
+- Emisión: `createRecoveryCode` lee el reloj después de obtener el bloqueo de la cuenta. `creado_en`, `expira_en`, `reenvio_disponible_en` y la ventana de límites salen de ese instante. El mensaje cifrado se sella con una función que recibe la expiración que se va a persistir, de modo que el vencimiento del correo coincide exactamente con el de SQL.
+- Confirmación: `resetWithCode` lee el reloj después del bloqueo de la cuenta y de nuevo después del `SELECT ... FOR UPDATE` del desafío, que también puede esperar. Con ese segundo instante revalida uso, fallos y vencimiento sobre la fila bloqueada; un código cuya expiración es igual o anterior a ese instante se rechaza sin contar fallo ni consumirlo.
+- No hay tolerancia añadida ni se redujo la vigencia de 10 minutos.
+
 ## Pruebas
 
-Unitarias de política, protección, trabajador, servicio y aplicación; `test/password-recovery.e2e-spec.ts`; `database/tests/recuperacion-contrasena.integration.ts` (26 casos en PostgreSQL desechable: ceros a la izquierda, correo distinto, quinto fallo, vencido, usado, reenviado antes y después de 60 s, tope por hora, enumeración, dos confirmaciones simultáneas, fallos simultáneos, repetición idempotente, cuerpo cambiado, sesiones revocadas, administrador, composición con el trabajador y proveedor simulado) y `database/tests/contrasenas.integration.ts` (repositorio).
+Unitarias de política, protección, trabajador, servicio y aplicación; `test/password-recovery.e2e-spec.ts`; `database/tests/recuperacion-contrasena.integration.ts` (33 casos en PostgreSQL desechable, incluidas esperas reales de bloqueo de cuenta y de desafío observadas con `pg_blocking_pids`, frontera exacta de expiración y emisión tras espera: ceros a la izquierda, correo distinto, quinto fallo, vencido, usado, reenviado antes y después de 60 s, tope por hora, enumeración, dos confirmaciones simultáneas, fallos simultáneos, repetición idempotente, cuerpo cambiado, sesiones revocadas, administrador, composición con el trabajador y proveedor simulado) y `database/tests/contrasenas.integration.ts` (repositorio).
 
 ## Límites
 
