@@ -33,8 +33,8 @@ Los resultados de las pruebas están en este informe, no en la matriz. «No veri
 | TypeScript, `nest build` | correctos |
 | oxlint `--type-aware` | solo las dos advertencias previas de `admin-auth.guard.spec.ts` |
 | Pruebas unitarias | 2206 aprobadas (182 archivos) |
-| Pruebas con aplicación real y PostgreSQL local (las 25 banderas, una por una, en serie) | 385 aprobadas en 25 archivos con base; el resto de las pruebas e2e sin base: 998 aprobadas, 387 omitidas por bandera. Sin fallos |
-| Persistencia (`vitest.config.persistence.ts`) | 856 de 857 aprobadas; falla `restauracion-privacidad` |
+| Pruebas con aplicación real y PostgreSQL local (las 25 banderas, una por una, en serie) | 390 aprobadas en 25 archivos con base (privacidad: 82); el resto de las pruebas e2e sin base: 998 aprobadas, 392 omitidas por bandera. Sin fallos. En CI las pruebas con PostgreSQL de privacidad se omiten |
+| Persistencia (`vitest.config.persistence.ts`) | 856 de 857 aprobadas; falla `restauracion-privacidad`. En una primera ejecución falló además, de forma intermitente, `consulta-documentos-legales-admin-http` (aislada: 18/18; segunda ejecución completa sin ese fallo); la causa no se investigó |
 
 La prueba `restauracion-privacidad` sigue fallando por el entorno: el servidor PostgreSQL local es 18.6 y el único `pg_dump` disponible es 16.15 (`pg_dump: error: aborting because of server version mismatch`). No hay cliente 18 instalable aquí. No se marcó como aprobada; debe repetirse donde `pg_dump` coincida con el servidor.
 
@@ -47,6 +47,16 @@ La prueba `restauracion-privacidad` sigue fallando por el entorno: el servidor P
 | R3, cierre de improcedentes | `f143e2d`, `09a8553` | e2e: 6 pruebas (repetición, versión, identidad vencida, reversión) | aprobadas | recepción real de la constancia |
 | R4, rectificación de correo | `ae978ae`, `94b828f`, `eaa8c11`, `d63e019` (migración 0013) | e2e: destino ocupado, token incorrecto, usado o vencido, espera que cruza el vencimiento, respuesta perdida, concurrencia, auditoría que falla, reemisión | aprobadas; quitar la unicidad o la vigencia rompe pruebas | recepción real del correo; el flujo del operador sigue rechazando `CORREO`; coordinar con P5 de Rafael, que no está publicado ni definido |
 | R5, avisos por correo | `6df47cd`, `822f789`, `989710b`, `56224ea`, `b7a5515` (migración 0014) | e2e: proveedor caído, reintento diferido, respuesta perdida, repetición, atomicidad, fugas, agotamiento, privilegios; unitarias del cuerpo sellado | aprobadas; cambiar el tipo de aviso o ignorar el retroceso rompe pruebas | recepción real por el titular; un proveedor sin deduplicación puede duplicar un envío tras una respuesta perdida; el operador no encola avisos |
+
+## Segunda revisión (H1 a H3)
+
+| Hallazgo | Commits (A9) | Pruebas | Resultado | Límites no verificados |
+| --- | --- | --- | --- | --- |
+| H1, limpieza del desafío pierde la confirmación pendiente | `fd19ef1` | e2e: ejecución, token vencido, limpieza real con rol de mantenimiento, reejecución con otra clave que reemite, confirmación (correo, sesiones, cierre); y con bloqueo vencido sin cerrar el caso | fallaban sin el arreglo; aprobadas con él | la limpieza se ejecutó con el repositorio real y un login de mantenimiento local, no con la tarea programada ni RDS |
+| H2, el token vence esperando la cuenta | `3e5f717` | e2e: cuenta bloqueada desde otra conexión hasta después del vencimiento; 401 sin cambio, consumo ni cierre | fallaba sin el arreglo; aprobada con él | multiinstancia |
+| H3, candidatos obsoletos del emisor | `ec1bb23` | e2e: dos workers con el mismo candidato; reintento futuro respetado; desde nueve intentos sin undécima llamada | fallaban sin el arreglo; aprobadas con él | proveedor SMTP real |
+
+Pruebas: `4d4dec1`. Al escribirlas se vio que la prueba anterior de espera por la fila del desafío no esperaba de verdad (la petición `supertest` se envía al esperarla, no al crearla): ahora arranca antes de liberar el bloqueo y sigue aprobando.
 
 ## Pendientes que impiden declarar el cierre
 
