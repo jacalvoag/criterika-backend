@@ -24,7 +24,7 @@ Todas pasan por `AdminWriteExecutor`: bloqueo de cuenta y sesión, reclamo de la
 
 ## Versión del catálogo
 
-Se deriva en SQL con un hash de `(id, orden, estructura_fijada)` ordenado, sin migración. Cambia al crear, borrar o reordenar y no al renombrar. La creación, el reorden y el borrado toman `pg_advisory_xact_lock(hashtext('criterika:catalogo-unidades'))`, de modo que dos reordenaciones con el mismo catálogo producen un 200 y un 412, y las creaciones concurrentes reciben posiciones distintas.
+Se deriva en SQL con un hash de `(id, orden, estructura_fijada)` ordenado, sin migración. Cambia al crear, borrar o reordenar y no al renombrar. La creación y el reorden toman `pg_advisory_xact_lock(hashtext('criterika:catalogo-unidades'))`. El borrado no toma ese bloqueo de catálogo: empieza bloqueando la fila de la unidad con `FOR UPDATE`. Gracias a él, dos reordenaciones con el mismo catálogo producen un 200 y un 412, y las creaciones concurrentes reciben posiciones distintas.
 
 ## Reordenación
 
@@ -40,4 +40,4 @@ La lista debe contener exactamente las unidades del catálogo (`MISSING_IDS`, `U
 - HTTP con guards reales y repositorio simulado: `test/admin-units.e2e-spec.ts`.
 - PostgreSQL desechable (`ADMIN_UNITS_HTTP_TEST=1`, configuración e2e): `test/admin-units-postgres.e2e-spec.ts`, con esperas observadas mediante `pg_blocking_pids`, revocación de sesión durante una espera y datos ficticios sembrados con contexto de mantenimiento.
 
-No ejecutado: RDS, S3, varias instancias ni dispositivo real. Un test de cambio concurrente de la carta no distingue el bloqueo compartido de la carta del resto de protecciones de la base; el bloqueo de niveles sí está cubierto por mutación.
+No ejecutado: RDS, S3, varias instancias ni dispositivo real. La prueba de espera por un cambio de la carta no distingue el bloqueo compartido de la carta (`FOR SHARE` en `lockForTransition`) de otras protecciones de la base: el disparador `proteger_estructura` adquiere el bloqueo de la unidad al modificar contenido hijo, y esa espera puede quedar cubierta por él. Quitar el `FOR SHARE` de la carta no hace fallar la prueba; eso limita lo que demuestra, no indica que la publicación esté desprotegida, y la defensa se conserva. El bloqueo compartido de niveles sí está cubierto por mutación.
