@@ -24,6 +24,7 @@ function build(storage = true) {
     purgeClosedCases: vi.fn().mockResolvedValue(0),
     purgeArcoChallenges: vi.fn().mockResolvedValue(0),
     scheduleAttachments: vi.fn().mockResolvedValue(0),
+    sweepUnusedMedia: vi.fn().mockResolvedValue(0),
     cleanupAttachments: vi.fn().mockResolvedValue(0),
     pending: vi.fn().mockResolvedValue(0),
   };
@@ -91,4 +92,45 @@ it('la conservación justificada pendiente se distingue de un error', async () =
     pendientes: 2,
     codigoError: null,
   });
+});
+it('barre los medios sin uso antes del borrado físico y suma lo barrido', async () => {
+  const { service, repository, files } = build();
+  repository.sweepUnusedMedia.mockResolvedValue(3);
+  const order: string[] = [];
+  repository.sweepUnusedMedia.mockImplementation(async () => {
+    order.push('barrido');
+    return 3;
+  });
+  files.cycle.mockImplementation(async () => {
+    order.push('borrado');
+    return {
+      deleted: 3,
+      alreadyAbsent: 0,
+      held: 0,
+      partial: false,
+      failures: [],
+    };
+  });
+  const result = await service.cycle(20);
+  expect(result.media).toBe(3);
+  expect(order).toEqual(['barrido', 'borrado']);
+});
+it('un fallo del barrido de medios deja la tarea en error y no la da por completa', async () => {
+  const { service, status, repository } = build();
+  repository.sweepUnusedMedia.mockRejectedValue(new Error('detalle interno'));
+  const result = await service.cycle(20);
+  expect(result.failures).toContain('RETENTION_MEDIA_FAILED');
+  expect(result.partial).toBe(true);
+  expect(status.record.mock.calls[0]![2]).toMatchObject({
+    estado: 'ERROR',
+    codigoError: 'RETENTION_MEDIA_FAILED',
+  });
+  expect(JSON.stringify(status.record.mock.calls)).not.toContain(
+    'detalle interno',
+  );
+});
+it('con un lote completo de medios queda pendiente para otro ciclo', async () => {
+  const { service, repository } = build();
+  repository.sweepUnusedMedia.mockResolvedValue(20);
+  expect((await service.cycle(20)).partial).toBe(true);
 });

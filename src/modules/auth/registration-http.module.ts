@@ -72,6 +72,15 @@ import { AdminUnitHttpController } from '../content/admin-unit-http.controller.j
 import { AdminPlayerHttpController } from '../accounts/admin-player-http.controller.js';
 import { AdminPlayerService } from '../accounts/admin-player.service.js';
 import { AdminModerationHttpController } from '../moderation/admin-moderation-http.controller.js';
+import { AdminMediaHttpController } from '../media/admin-media-http.controller.js';
+import {
+  AdminMediaService,
+  MEDIA_OBJECT_STORAGE,
+} from '../media/admin-media.service.js';
+import { MediaImageProcessor } from '../media/media-image-processor.js';
+import { PostgresAdminMediaRepository } from '../media/repositories/admin-media.repository.js';
+import type { WritableObjectStorage } from '../system/object-storage.port.js';
+import { privacyStorage } from '../../infrastructure/storage/storage-settings.js';
 import { AdminModerationService } from '../moderation/admin-moderation.service.js';
 import { PostgresAdminModerationRepository } from '../moderation/repositories/admin-moderation.repository.js';
 import { PlayerGameLives } from '../economy/player-game-lives.module.js';
@@ -169,6 +178,7 @@ export class RegistrationHttpModule {
         AdminCardHttpController,
         AdminPlayerHttpController,
         AdminModerationHttpController,
+        AdminMediaHttpController,
         AdminLegalHttpController,
         AdminLegalDraftHttpController,
         MaintenanceHttpController,
@@ -493,6 +503,40 @@ export class RegistrationHttpModule {
                 settings.idempotencyHmac,
                 'review-cases',
               ),
+            }),
+        },
+        PostgresAdminMediaRepository,
+        {
+          provide: MEDIA_OBJECT_STORAGE,
+          useFactory: () => privacyStorage(process.env) ?? null,
+        },
+        {
+          provide: AdminMediaService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminMediaRepository,
+            MEDIA_OBJECT_STORAGE,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            media: PostgresAdminMediaRepository,
+            storage: WritableObjectStorage | null,
+          ) =>
+            new AdminMediaService({
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              runner,
+              sessions,
+              media,
+              processor: new MediaImageProcessor(),
+              storage: storage ?? undefined,
             }),
         },
         PostgresAdminCardRepository,

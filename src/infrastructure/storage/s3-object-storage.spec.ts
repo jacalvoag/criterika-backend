@@ -49,3 +49,35 @@ describe('Borrado S3 con versiones', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('Escritura S3 privada', () => {
+  it('crea el objeto solo si no existe y sin pasar bytes por argv', async () => {
+    const call = vi.fn().mockResolvedValue({});
+    await new S3ObjectStorage({ call }, bucket, 'privacy/').put(
+      'privacy/media/a',
+      Buffer.from('contenido'),
+      'image/png',
+    );
+    const args = call.mock.calls[0]![2] as string[];
+    expect(args).toEqual(
+      expect.arrayContaining([
+        '--if-none-match',
+        '*',
+        '--content-type',
+        'image/png',
+      ]),
+    );
+    expect(args.join(' ')).not.toContain('contenido');
+  });
+  it('rechaza claves fuera del prefijo y tipos mal formados antes de llamar a AWS', async () => {
+    const call = vi.fn();
+    const storage = new S3ObjectStorage({ call }, bucket, 'privacy/');
+    await expect(
+      storage.put('otro/a', Buffer.alloc(1), 'image/png'),
+    ).rejects.toThrow();
+    await expect(
+      storage.put('privacy/a', Buffer.alloc(1), 'x; y'),
+    ).rejects.toThrow();
+    expect(call).not.toHaveBeenCalled();
+  });
+});

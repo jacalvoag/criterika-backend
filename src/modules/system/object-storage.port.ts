@@ -10,3 +10,16 @@ export interface ObjectStorage {
     signal?: AbortSignal,
   ): Promise<'DELETED' | 'ABSENT'>;
 }
+
+/** Private write of an opaque, immutable object; the bytes are never logged. */
+export interface WritableObjectStorage extends ObjectStorage {
+  /** Prefix every key must start with. */
+  readonly prefix: string;
+  /** Creates the object and fails when the key already exists. */
+  put(
+    objectKey: string,
+    body: Buffer,
+    contentType: string,
+    signal?: AbortSignal,
+  ): Promise<void>;
+}
