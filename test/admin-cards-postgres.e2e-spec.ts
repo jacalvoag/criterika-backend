@@ -67,20 +67,6 @@ describe.skipIf(!integrationEnabled)(
           [id(n)],
         )
       ).v as string;
-    const levelVersion = async (levelId: string) =>
-      (
-        await one(
-          'SELECT version::text AS v FROM criterika.niveles WHERE id=$1',
-          [levelId],
-        )
-      ).v as string;
-    const activityVersion = async (activityId: string) =>
-      (
-        await one(
-          'SELECT version::text AS v FROM criterika.actividades WHERE id=$1',
-          [activityId],
-        )
-      ).v as string;
     const seed = async (sql: string) => {
       const client = await operator.connect();
       try {
@@ -98,13 +84,6 @@ describe.skipIf(!integrationEnabled)(
         client.release();
       }
     };
-    const cardVersion = async (cardId: string) =>
-      (
-        await one(
-          'SELECT version::text AS v FROM criterika.cartas WHERE id=$1',
-          [cardId],
-        )
-      ).v as string;
     const reset = () =>
       seed(`DELETE FROM criterika.etapas_carta; DELETE FROM criterika.cartas;
             DELETE FROM criterika.niveles; DELETE FROM criterika.unidades; DELETE FROM criterika.archivos;`);
