@@ -29,6 +29,15 @@ export type SecurityMailPayload =
       expiresAt: Date;
     };
 
+/** Body of a privacy notice. It names the case, never its private text or any secret. */
+export interface PrivacyNoticePayload {
+  tipo: 'MENSAJE' | 'AMPLIACION' | 'RESOLUCION';
+  destinationEmail: string;
+  folio: string;
+  /** Resolution result or the new deadline; both are already visible to the holder. */
+  detalle: string | null;
+}
+
 /**
  * Secrets of the account security mails. The verifier key stays outside the
  * database and is separated by domain from the registration codes; the mail is
@@ -123,6 +132,32 @@ export class SecurityMailProtection {
       .update('\0')
       .update(token)
       .digest();
+  }
+
+  /** Seals the content-free body of a privacy notice, bound to its task id. */
+  protectNotice(id: string, payload: PrivacyNoticePayload): Uint8Array {
+    return this.box.seal(
+      JSON.stringify(payload),
+      'privacy-notice:' + id.toLowerCase(),
+    );
+  }
+
+  recoverNotice(id: string, sealed: Uint8Array): PrivacyNoticePayload {
+    try {
+      const v = JSON.parse(
+        this.box.open(sealed, 'privacy-notice:' + id.toLowerCase()),
+      ) as Record<string, unknown>;
+      if (
+        !['MENSAJE', 'AMPLIACION', 'RESOLUCION'].includes(String(v.tipo)) ||
+        typeof v.destinationEmail !== 'string' ||
+        typeof v.folio !== 'string' ||
+        (v.detalle !== null && typeof v.detalle !== 'string')
+      )
+        throw new Error();
+      return v as unknown as PrivacyNoticePayload;
+    } catch {
+      throw new Error('Aviso no recuperable.');
+    }
   }
 
   protectMail(payload: SecurityMailPayload): Uint8Array {
