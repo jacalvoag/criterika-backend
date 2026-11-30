@@ -625,7 +625,8 @@ it('vuelve a evaluar el vencimiento después de esperar el bloqueo de cuenta', a
     await blocker.query('COMMIT');
     released = true;
     expect(await attempt).toBe(false);
-    expect(clock).toHaveBeenCalledOnce();
+    // Once after the account lock and once after the challenge lock.
+    expect(clock).toHaveBeenCalledTimes(2);
     expect(
       (
         await operator.query(

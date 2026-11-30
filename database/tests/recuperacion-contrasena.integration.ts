@@ -475,3 +475,163 @@ describe('envío del correo (proveedor simulado, sin envíos reales)', () => {
     expect((await challenges())[0].mensaje_envio_cifrado).toBeNull();
   });
 });
+
+describe('reloj vivo ante esperas reales de PostgreSQL', () => {
+  let now = new Date();
+  /** Same service and repositories, with the unit of work driven by the test clock. */
+  const timedApp = new PasswordRecoveryApplication({
+    recovery: service,
+    passwords: h.passwords,
+    idempotency: h.idempotency,
+    unitOfWork: {
+      execute: (i: never, f: never, w: never, _c: unknown, r: never) =>
+        h.unitOfWork.execute(i, f, w, () => now, r),
+    } as never,
+  });
+  const timedRequest = () => timedApp.request({ correo: EMAIL }, randomUUID());
+  const timedReset = (code: string) =>
+    timedApp.reset(
+      { correo: EMAIL, codigo: code, nuevaContrasena: NEW },
+      randomUUID(),
+    );
+  /** Holds a row lock in another transaction until `release` is called. */
+  const holdLock = async (sql: string, params: unknown[]) => {
+    const client = await h.operator.connect();
+    await client.query('BEGIN');
+    await client.query(sql, params);
+    return async () => {
+      await client.query('COMMIT');
+      client.release();
+    };
+  };
+  /** Waits for a real lock wait, observed through pg_blocking_pids, not for a fixed pause. */
+  const waitUntilBlocked = async () => {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const { rows } = await h.operator.query<{ blocked: string }>(
+        `SELECT count(*)::text AS blocked FROM pg_stat_activity
+         WHERE datname=current_database() AND cardinality(pg_blocking_pids(pid))>0`,
+      );
+      if (Number(rows[0].blocked) > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error('La operación nunca quedó esperando un bloqueo.');
+  };
+  const lockAccount = () =>
+    holdLock('SELECT id FROM criterika.cuentas WHERE id=$1 FOR UPDATE', [
+      PLAYER_ID,
+    ]);
+  const lockChallenge = () =>
+    holdLock(
+      "SELECT id FROM criterika.desafios_verificacion WHERE finalidad='RECUPERACION' FOR UPDATE",
+      [],
+    );
+  /** Issues a code at the current real time and returns its persisted expiry. */
+  const issued = async () => {
+    now = new Date();
+    expect((await timedRequest()).status).toBe(202);
+    const row = (await challenges())[0];
+    return { code: await codeOf(), expires: row.expira_en };
+  };
+  const untouched = async () => {
+    expect(await loginStatus(EMAIL, PASSWORD)).toBe(200);
+    expect(await loginStatus(EMAIL, NEW)).toBe(401);
+    expect(await failures()).toMatchObject({
+      intentos_fallidos: 0,
+      usado_en: null,
+    });
+  };
+
+  it('un código que vence mientras se espera el bloqueo de la cuenta se rechaza sin cambiar nada', async () => {
+    const { code, expires } = await issued();
+    now = new Date(expires.getTime() - 1000);
+    const release = await lockAccount();
+    try {
+      const pending = timedReset(code);
+      await waitUntilBlocked();
+      now = new Date(expires.getTime() + 1000);
+      await release();
+      expect(await pending).toMatchObject({ status: 401 });
+    } finally {
+      await release().catch(() => undefined);
+    }
+    await untouched();
+  });
+
+  it('control positivo: con la misma espera y el reloj aún vigente el código se acepta', async () => {
+    const { code, expires } = await issued();
+    now = new Date(expires.getTime() - 5000);
+    const release = await lockAccount();
+    const pending = timedReset(code);
+    await waitUntilBlocked();
+    now = new Date(expires.getTime() - 1000);
+    await release();
+    expect(await pending).toMatchObject({ status: 204 });
+    expect(await loginStatus(EMAIL, NEW)).toBe(200);
+  });
+
+  it('un código que vence mientras se espera el bloqueo del desafío se rechaza', async () => {
+    const { code, expires } = await issued();
+    now = new Date(expires.getTime() - 1000);
+    const release = await lockChallenge();
+    try {
+      const pending = timedReset(code);
+      await waitUntilBlocked();
+      now = new Date(expires.getTime() + 1000);
+      await release();
+      expect(await pending).toMatchObject({ status: 401 });
+    } finally {
+      await release().catch(() => undefined);
+    }
+    await untouched();
+  });
+
+  it.each([
+    ['en el instante exacto de expiración', 0, 401],
+    ['un milisegundo antes', -1, 204],
+  ])('tras esperar el desafío, %s', async (_name, offset, status) => {
+    const { code, expires } = await issued();
+    now = new Date(expires.getTime() - 1000);
+    const release = await lockChallenge();
+    const pending = timedReset(code);
+    await waitUntilBlocked();
+    now = new Date(expires.getTime() + offset);
+    await release();
+    expect(await pending).toMatchObject({ status });
+  });
+
+  it('la emisión tras una espera usa el instante fresco y el correo lleva el vencimiento persistido', async () => {
+    now = new Date();
+    const before = now;
+    const release = await lockAccount();
+    const pending = timedRequest();
+    await waitUntilBlocked();
+    now = new Date(before.getTime() + 5 * 60_000);
+    await release();
+    expect((await pending).status).toBe(202);
+    const [row] = await challenges();
+    const created = row.creado_en.getTime();
+    expect(created).toBe(now.getTime());
+    expect(row.expira_en.getTime()).toBe(created + 600_000);
+    const payload = protection.recoverMail(row.id, row.mensaje_envio_cifrado!);
+    if (payload.kind !== 'RECOVERY_CODE') throw new Error('tipo');
+    expect(payload.expiresAt.getTime()).toBe(row.expira_en.getTime());
+    const next = await h.operator.query(
+      'SELECT reenvio_disponible_en FROM criterika.desafios_verificacion WHERE id=$1',
+      [row.id],
+    );
+    expect(next.rows[0].reenvio_disponible_en.getTime()).toBe(created + 60_000);
+  });
+
+  it('el límite de reenvío se mide con el instante posterior a la espera', async () => {
+    now = new Date();
+    await timedRequest();
+    const first = now;
+    const release = await lockAccount();
+    const pending = timedRequest();
+    await waitUntilBlocked();
+    now = new Date(first.getTime() + 61_000);
+    await release();
+    await pending;
+    expect(await challenges()).toHaveLength(2);
+  });
+});
