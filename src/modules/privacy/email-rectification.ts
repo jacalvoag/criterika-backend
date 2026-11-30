@@ -47,8 +47,9 @@ export class EmailRectification {
 
   /**
    * Whether the approved address of a case is still unconfirmed. It is decided
-   * by the account (see `unconfirmedEmail`), not by the token: a token cleaned
-   * up after it expired leaves the case pending and ready to be issued again.
+   * by the confirmation recorded on the case (see `unconfirmedEmail`), not by
+   * the account or the token: a token cleaned up unused leaves the case pending
+   * and ready to be issued again; a confirmed one stays confirmed.
    * `expired` is true when no live token remains.
    */
   async pending(
@@ -205,6 +206,14 @@ export class EmailRectification {
     await tx.query('SELECT criterika.registrar_confirmacion_correo($1::uuid)', [
       challenge.solicitud,
     ]);
+    // The confirmation outlives the token and later changes of the account.
+    await tx.query(
+      `UPDATE criterika.pasos_ejecucion_privacidad p
+          SET evidencia_minima=p.evidencia_minima||'{"correoConfirmado":true}'::jsonb
+         FROM criterika.ejecuciones_privacidad e
+        WHERE e.id=p.ejecucion_id AND e.solicitud_id=$1 AND p.tipo='DATOS_OPERATIVOS'`,
+      [challenge.solicitud],
+    );
     await completeCase(tx, challenge.solicitud, applied);
     return 'CONFIRMED';
   }

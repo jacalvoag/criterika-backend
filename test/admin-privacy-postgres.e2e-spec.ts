@@ -1845,6 +1845,61 @@ describe.skipIf(!integrationEnabled)(
           expect((await row(100)).estado).toBe('COMPLETADA');
         });
 
+        it('revision independiente: un correo confirmado en A no vuelve a quedar pendiente tras confirmar B', async () => {
+          const firstAddress = 'primero.revision@example.invalid';
+          const secondAddress = 'segundo.revision@example.invalid';
+          await seedResolved(110, 'RECTIFICACION', {
+            rect: [{ campo: 'correo', valor: firstAddress }],
+            hold: true,
+          });
+          const a = await execute(110, V(1));
+          expect(a.status, JSON.stringify(a.body)).toBe(202);
+          expect((await confirmEmail(await tokenOf(110))).status).toBe(204);
+          expect((await accountMail()).correo).toBe(firstAddress);
+          expect((await row(110)).estado).toBe('EN_EJECUCION');
+          const operationalStep = () =>
+            one(
+              `SELECT p.estado,p.completado_en FROM criterika.pasos_ejecucion_privacidad p
+             JOIN criterika.ejecuciones_privacidad e ON e.id=p.ejecucion_id
+             WHERE e.solicitud_id=$1 AND p.tipo='DATOS_OPERATIVOS'`,
+              [R(110)],
+            );
+          expect((await operationalStep()).estado).toBe('COMPLETADO');
+          await seedResolved(111, 'RECTIFICACION', {
+            rect: [{ campo: 'correo', valor: secondAddress }],
+          });
+          const b = await execute(111, V(1));
+          expect(b.status, JSON.stringify(b.body)).toBe(202);
+          expect((await confirmEmail(await tokenOf(111))).status).toBe(204);
+          expect((await row(111)).estado).toBe('COMPLETADA');
+          expect((await accountMail()).correo).toBe(secondAddress);
+          await seed(`UPDATE criterika.desafios_verificacion
+            SET creado_en=now()-interval '5 hours',expira_en=now()-interval '4 hours',usado_en=now()-interval '3 hours'
+            WHERE solicitud_privacidad_id='${R(110)}';
+            UPDATE criterika.resoluciones_privacidad SET bloqueo_hasta=now()-interval '2 hours'
+            WHERE solicitud_id='${R(110)}'`);
+          expect(await purge()).toBe(1);
+          expect(await challenge(110)).toBeUndefined();
+          const resumed = await execute(110, V((await row(110)).version));
+          const result = {
+            status: resumed.status,
+            requestState: (await row(110)).estado,
+            pendingSteps: resumed.body.pasosPendientes,
+            operationalStep: (await operationalStep()).estado,
+            accountEmail: (await accountMail()).correo,
+            reissuedForA: Boolean(await challenge(110)),
+          };
+          console.log('REVISION_DOS_EXPEDIENTES', JSON.stringify(result));
+          expect(result).toMatchObject({
+            status: 202,
+            requestState: 'COMPLETADA',
+            pendingSteps: [],
+            operationalStep: 'COMPLETADO',
+            accountEmail: secondAddress,
+            reissuedForA: false,
+          });
+        });
+
         it('con bloqueo, su vencimiento no cierra el caso sin confirmar el correo', async () => {
           await seedResolved(101, 'RECTIFICACION', { rect, hold: true });
           const first = await execute(101, V(1));

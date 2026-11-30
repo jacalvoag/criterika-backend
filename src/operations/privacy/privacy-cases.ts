@@ -372,8 +372,12 @@ async function lockCase(tx: PoolClient, id: string): Promise<PrivacyCase> {
  * resolution) and the case closes.
  */
 /**
- * The approved address of a rectification that its account does not hold yet.
- * Null when the case approved none, or the account already holds it. `until`
+ * The approved address of a rectification that the holder has not confirmed.
+ * The confirmation is a durable fact of the case, recorded on its operational
+ * step (`correoConfirmado`) in the transaction that applies the change. It is
+ * not deduced from the account, which later cases may change, nor from the
+ * token, which retention deletes. Null when the case approved no address or
+ * its confirmation is recorded. `until`
  * is the expiry of the newest live confirmation token, or `at` when there is
  * none (never issued, expired, or cleaned up): then it can be issued again.
  */
@@ -396,7 +400,11 @@ export async function unconfirmedEmail(
        JOIN criterika.cuentas c ON c.id=s.titular_cuenta_id
        CROSS JOIN LATERAL (SELECT e->>'valor' AS valor FROM jsonb_array_elements(r.rectificaciones_aprobadas) e
                             WHERE e->>'campo'='correo' LIMIT 1) a
-      WHERE s.id=$1 AND s.tipo='RECTIFICACION' AND c.correo_normalizado<>lower(a.valor)`,
+      WHERE s.id=$1 AND s.tipo='RECTIFICACION'
+        AND NOT EXISTS (SELECT 1 FROM criterika.pasos_ejecucion_privacidad p
+                         JOIN criterika.ejecuciones_privacidad e ON e.id=p.ejecucion_id
+                        WHERE e.solicitud_id=s.id AND p.tipo='DATOS_OPERATIVOS'
+                          AND p.evidencia_minima->>'correoConfirmado'='true')`,
     [requestId, at],
   );
   const row = rows[0];
@@ -425,7 +433,7 @@ export async function completeCase(
   if (execution) {
     await tx.query(
       `UPDATE criterika.pasos_ejecucion_privacidad SET estado='COMPLETADO',completado_en=$2,
-         evidencia_minima=jsonb_build_object('aplica',tipo='DATOS_OPERATIVOS' OR (tipo='BLOQUEO_JUSTIFICADO' AND $3::boolean)),codigo_error=NULL
+         evidencia_minima=(evidencia_minima-'espera')||jsonb_build_object('aplica',tipo='DATOS_OPERATIVOS' OR (tipo='BLOQUEO_JUSTIFICADO' AND $3::boolean)),codigo_error=NULL
        WHERE ejecucion_id=$1 AND NOT (tipo='BLOQUEO_JUSTIFICADO' AND $4::boolean) AND NOT (tipo='DATOS_OPERATIVOS' AND $5::boolean)`,
       [execution, at, hold?.until != null, held, awaiting !== null],
     );
