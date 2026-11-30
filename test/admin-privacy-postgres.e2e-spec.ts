@@ -6,6 +6,9 @@ import { Pool } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { TransactionRunner } from '../src/database/transaction-runner.js';
+import { SecurityMailProtection } from '../src/infrastructure/registration/security-mail-protection.js';
+import { SecurityMailWorker } from '../src/infrastructure/registration/security-mail-worker.js';
+import { PostgresSecurityMailRepository } from '../src/modules/auth/repositories/security-mail.repository.js';
 import { REGISTRATION_RATE_LIMITER } from '../src/modules/auth/registration-http.controller.js';
 import { AdminSessionsService } from '../src/modules/security/admin-sessions.service.js';
 import { RegistrationPlayerSessionsService } from '../src/modules/security/registration-player-sessions.service.js';
@@ -98,7 +101,8 @@ describe.skipIf(!integrationEnabled)(
         DELETE FROM criterika.auditoria_sujetos; DELETE FROM criterika.eventos_auditoria;
         DELETE FROM criterika.estados_jugador WHERE cuenta_id<>'${PLAYER}';
         DELETE FROM criterika.cuentas WHERE rol='JUGADOR' AND id<>'${PLAYER}';
-        UPDATE criterika.cuentas SET nombre='Ana',situacion_operativa='HABILITADA' WHERE id='${PLAYER}';
+        UPDATE criterika.cuentas SET nombre='Ana',situacion_operativa='HABILITADA',correo_normalizado='ana.prueba@example.invalid',correo_presentacion='ana.prueba@example.invalid',correo_confirmado_en=now() WHERE id='${PLAYER}';
+        DELETE FROM criterika.desafios_verificacion;
         UPDATE criterika.estados_jugador SET gemas_saldo=100,xp_total=50,vidas_totales=5,proxima_regeneracion_en=NULL
          WHERE cuenta_id='${PLAYER}'`);
     const confirmIdentity = (session = adminSession, at = 'now()') =>
@@ -131,10 +135,10 @@ describe.skipIf(!integrationEnabled)(
       if (tables.length !== 54)
         throw new Error('Preparar la base desechable con migración 0001.');
       const migrated = await operator.query(
-        "SELECT 1 FROM control_sql.migraciones WHERE version='0012'",
+        "SELECT 1 FROM control_sql.migraciones WHERE version='0013'",
       );
       if (!migrated.rowCount)
-        throw new Error('La prueba requiere la migración 0012 aplicada.');
+        throw new Error('La prueba requiere la migración 0013 aplicada.');
       await operator.query(
         'TRUNCATE ' +
           tables
@@ -1535,6 +1539,323 @@ describe.skipIf(!integrationEnabled)(
           }
           expect(await jobs()).toBe(0);
         });
+      });
+    });
+
+    describe('rectificación de correo con confirmación del nuevo destino', () => {
+      const NEW = 'nuevo.correo@example.invalid';
+      const rect = [
+        { campo: 'nombre', valor: 'Ana María' },
+        { campo: 'correo', valor: NEW },
+      ];
+      const confirmRoute = '/api/v1/privacy/email-confirmations';
+      const confirmEmail = (token: string, key = KEY()) =>
+        request(app.getHttpServer())
+          .post(confirmRoute)
+          .set('Idempotency-Key', key)
+          .send({ token });
+      const challenge = (n: number) =>
+        one(
+          `SELECT id,estado_envio AS envio,usado_en AS usado,intentos_fallidos::int AS intentos,expira_en AS expira,
+                  mensaje_envio_cifrado AS sellado,correo_destino AS destino,desafio_padre_id AS padre
+             FROM criterika.desafios_verificacion WHERE solicitud_privacidad_id=$1 AND finalidad='RECTIFICACION_CORREO'
+            ORDER BY creado_en DESC,id DESC LIMIT 1`,
+          [R(n)],
+        );
+      const tokenOf = async (n: number) => {
+        const c = await challenge(n);
+        return (
+          app
+            .get(SecurityMailProtection)
+            .recoverMail(c.id, c.sellado) as unknown as { token: string }
+        ).token;
+      };
+      const accountMail = () =>
+        one(
+          `SELECT correo_normalizado AS correo,correo_confirmado_en AS confirmado,version::int AS version FROM criterika.cuentas WHERE id=$1`,
+          [PLAYER],
+        );
+      const prepared = async (n: number) => {
+        await seedResolved(n, 'RECTIFICACION', { rect });
+        return execute(n, V(1));
+      };
+      const sessions = () =>
+        count(
+          'SELECT count(*)::int AS n FROM criterika.sesiones WHERE cuenta_id=$1 AND revocada_en IS NULL',
+          [PLAYER],
+        );
+
+      it('la resolución acepta el correo solicitado y rechaza uno inválido, no solicitado u ocupado', async () => {
+        await seedRequest(80, {
+          estado: 'EN_REVISION',
+          verified: true,
+          rect: [{ campo: 'correo', valor: NEW }],
+        });
+        const bad = await resolution(80, V(1), {
+          rectificacionesAprobadas: [{ campo: 'CORREO', valor: 'sin-arroba' }],
+        });
+        expect(bad.status).toBe(422);
+        const other = await resolution(80, V(1), {
+          rectificacionesAprobadas: [
+            { campo: 'CORREO', valor: 'otro@example.invalid' },
+          ],
+        });
+        expect(other.body.errors[0].code).toBe('CORRECTION_NOT_REQUESTED');
+        await seed(`INSERT INTO criterika.cuentas(id,rol,correo_normalizado,correo_presentacion,contrasena_hash,nombre,apellidos,fecha_nacimiento,correo_confirmado_en)
+          VALUES ('${id(0x9200)}','JUGADOR','${NEW}','${NEW}','$argon2id$ficticio','Otra','Persona','2000-01-01',now());
+          INSERT INTO criterika.estados_jugador(cuenta_id) VALUES ('${id(0x9200)}')`);
+        const taken = await resolution(80, V(1), {
+          rectificacionesAprobadas: [{ campo: 'CORREO', valor: NEW }],
+        });
+        expect([taken.status, taken.body.errors[0].code]).toEqual([
+          422,
+          'EMAIL_IN_USE',
+        ]);
+        await seed(
+          `DELETE FROM criterika.estados_jugador WHERE cuenta_id='${id(0x9200)}'; DELETE FROM criterika.cuentas WHERE id='${id(0x9200)}'`,
+        );
+        const ok = await resolution(80, V(1), {
+          rectificacionesAprobadas: [{ campo: 'CORREO', valor: NEW }],
+        });
+        expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+      });
+
+      it('ejecutar no cambia el correo: aplica lo demás, deja el paso pendiente y emite el token al nuevo destino', async () => {
+        const r = await prepared(81);
+        expect(r.status, JSON.stringify(r.body)).toBe(202);
+        expect(r.body).toMatchObject({
+          estado: 'EN_PROCESO',
+          completadaEn: null,
+          pasosPendientes: ['DATOS_OPERATIVOS'],
+        });
+        expect(await accountName()).toBe('Ana María');
+        const mail = await accountMail();
+        expect(mail.correo).toBe('ana.prueba@example.invalid');
+        expect((await row(81)).estado).toBe('EN_EJECUCION');
+        const c = await challenge(81);
+        expect([c.destino, c.envio, c.usado, c.intentos]).toEqual([
+          NEW,
+          'PENDIENTE',
+          null,
+          0,
+        ]);
+        expect(+c.expira - Date.now()).toBeGreaterThan(9 * 60_000);
+        expect(+c.expira - Date.now()).toBeLessThanOrEqual(10 * 60_000);
+        expect(c.sellado).not.toBeNull();
+        // The audit trail never holds the token.
+        expect(
+          await count(
+            `SELECT count(*)::int AS n FROM criterika.eventos_auditoria WHERE motivo LIKE '%' || $1 || '%' OR cambios_permitidos::text LIKE '%' || $1 || '%'`,
+            [await tokenOf(81)],
+          ),
+        ).toBe(0);
+      });
+
+      it('el token confirma una vez: cambia el correo, revoca sesiones y cierra el caso', async () => {
+        await prepared(82);
+        await seed(`INSERT INTO criterika.sesiones(id,cuenta_id,refresh_hash,creada_en,expira_en)
+          VALUES ('${randomUUID()}','${PLAYER}',decode(repeat('06',32),'hex'),now()-interval '1 minute',now()+interval '1 hour')`);
+        const sessionsBefore = await sessions();
+        expect(sessionsBefore).toBeGreaterThan(0);
+        const token = await tokenOf(82);
+        const key = KEY();
+        const done = await confirmEmail(token, key);
+        expect(done.status, JSON.stringify(done.body)).toBe(204);
+        const mail = await accountMail();
+        expect(mail.correo).toBe(NEW);
+        expect(mail.confirmado).not.toBeNull();
+        expect(await sessions()).toBe(0);
+        expect((await row(82)).estado).toBe('COMPLETADA');
+        const used = await challenge(82);
+        expect(used.usado).not.toBeNull();
+        expect(used.sellado).toBeNull();
+        // A lost response: the same key repeats it without another effect.
+        const version = mail.version;
+        const replay = await confirmEmail(token, key);
+        expect([replay.status, replay.headers['idempotency-replayed']]).toEqual(
+          [204, 'true'],
+        );
+        expect((await accountMail()).version).toBe(version);
+        // Another key with the used token is the same generic failure.
+        const again = await confirmEmail(token);
+        expect([again.status, again.body.code]).toEqual([401, 'CODE_INVALID']);
+        const audit = await one(
+          `SELECT actor_tipo,administrador_id,accion,motivo,cambios_permitidos::text AS cambios,
+                  (SELECT count(*)::int FROM criterika.auditoria_sujetos s WHERE s.evento_id=e.id AND s.cuenta_id=$1) AS sujeto
+             FROM criterika.eventos_auditoria e WHERE accion='CONFIRMACION_CORREO'`,
+          [PLAYER],
+        );
+        expect([audit.actor_tipo, audit.administrador_id]).toEqual([
+          'SISTEMA',
+          null,
+        ]);
+        expect(audit.sujeto).toBe(1);
+        expect(audit.motivo).toContain(R(82));
+        expect(audit.motivo).toContain(ADMIN);
+        // Neither the old nor the new address, nor the token, is in the trail.
+        expect(audit.motivo + audit.cambios).not.toContain('example.invalid');
+        expect(audit.motivo + audit.cambios).not.toContain(token);
+      });
+
+      it('un token incorrecto cuenta como intento y al quinto invalida el desafío', async () => {
+        await prepared(83);
+        const good = await tokenOf(83);
+        const c = await challenge(83);
+        const wrong = `${c.id}.${'A'.repeat(43)}`;
+        for (let i = 1; i <= 5; i++) {
+          const r = await confirmEmail(wrong);
+          expect([r.status, r.body.code]).toEqual([401, 'CODE_INVALID']);
+          expect((await challenge(83)).intentos).toBe(i);
+        }
+        expect((await confirmEmail(good)).status).toBe(401);
+        expect((await accountMail()).correo).toBe('ana.prueba@example.invalid');
+        for (const token of ['x'.repeat(31), 'x'.repeat(4097), `${id(1)}.zz`]) {
+          const r = await confirmEmail(token);
+          expect(r.status).toBeGreaterThanOrEqual(400);
+        }
+      });
+
+      it('un token vencido no cambia nada', async () => {
+        await prepared(84);
+        const token = await tokenOf(84);
+        await seed(
+          `UPDATE criterika.desafios_verificacion SET expira_en=now()-interval '1 second' WHERE solicitud_privacidad_id='${R(84)}'`,
+        );
+        const r = await confirmEmail(token);
+        expect([r.status, r.body.code]).toEqual([401, 'CODE_INVALID']);
+        expect((await accountMail()).correo).toBe('ana.prueba@example.invalid');
+        expect((await row(84)).estado).toBe('EN_EJECUCION');
+      });
+
+      it('un token que vence mientras espera el bloqueo de su fila se trata como vencido', async () => {
+        await prepared(85);
+        const token = await tokenOf(85);
+        await seed(
+          `UPDATE criterika.desafios_verificacion SET expira_en=now()+interval '1500 milliseconds' WHERE solicitud_privacidad_id='${R(85)}'`,
+        );
+        const blocker = await operator.connect();
+        try {
+          await blocker.query('BEGIN');
+          await blocker.query(
+            `SELECT 1 FROM criterika.desafios_verificacion WHERE solicitud_privacidad_id=$1 FOR UPDATE`,
+            [R(85)],
+          );
+          const pending = confirmEmail(token);
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          await blocker.query('COMMIT');
+          const r = await pending;
+          expect([r.status, r.body.code]).toEqual([401, 'CODE_INVALID']);
+        } finally {
+          await blocker.query('ROLLBACK').catch(() => undefined);
+          blocker.release();
+        }
+        expect((await accountMail()).correo).toBe('ana.prueba@example.invalid');
+      });
+
+      it('si otra cuenta ocupó el destino, 409 y no cambia nada ni se consume el token', async () => {
+        await prepared(86);
+        const token = await tokenOf(86);
+        await seed(`INSERT INTO criterika.cuentas(id,rol,correo_normalizado,correo_presentacion,contrasena_hash,nombre,apellidos,fecha_nacimiento,correo_confirmado_en)
+          VALUES ('${id(0x9201)}','JUGADOR','${NEW}','${NEW}','$argon2id$ficticio','Otra','Persona','2000-01-01',now());
+          INSERT INTO criterika.estados_jugador(cuenta_id) VALUES ('${id(0x9201)}')`);
+        const r = await confirmEmail(token);
+        expect([r.status, r.body.code]).toEqual([409, 'STATE_CONFLICT']);
+        expect((await accountMail()).correo).toBe('ana.prueba@example.invalid');
+        expect((await challenge(86)).usado).toBeNull();
+        expect((await row(86)).estado).toBe('EN_EJECUCION');
+        await seed(
+          `DELETE FROM criterika.estados_jugador WHERE cuenta_id='${id(0x9201)}'; DELETE FROM criterika.cuentas WHERE id='${id(0x9201)}'`,
+        );
+      });
+
+      it('dos confirmaciones simultáneas: una aplica el cambio y la otra falla sin efecto doble', async () => {
+        await prepared(87);
+        const token = await tokenOf(87);
+        const results = await Promise.all([
+          confirmEmail(token),
+          confirmEmail(token),
+        ]);
+        expect(results.map((r) => r.status).sort()).toEqual([204, 401]);
+        expect((await accountMail()).correo).toBe(NEW);
+        expect(
+          await count(
+            "SELECT count(*)::int AS n FROM criterika.eventos_auditoria WHERE accion='CONFIRMACION_CORREO'",
+          ),
+        ).toBe(1);
+      });
+
+      it('si falla la auditoría la confirmación no deja cambio ni token usado ni clave', async () => {
+        await prepared(88);
+        const token = await tokenOf(88);
+        const keysBefore = await keys();
+        const r = await failAudit(() => confirmEmail(token));
+        expect(r.status).toBeGreaterThanOrEqual(500);
+        expect((await accountMail()).correo).toBe('ana.prueba@example.invalid');
+        expect((await challenge(88)).usado).toBeNull();
+        expect((await row(88)).estado).toBe('EN_EJECUCION');
+        expect(await keys()).toBe(keysBefore);
+        expect((await confirmEmail(token)).status).toBe(204);
+      });
+
+      it('con el token vigente repetir la ejecución es 409; vencido, emite otro y anula el anterior', async () => {
+        await prepared(89);
+        const first = await challenge(89);
+        const version = (await row(89)).version;
+        const stillValid = await execute(89, `"v${version}"`);
+        expect([stillValid.status, stillValid.body.code]).toEqual([
+          409,
+          'STATE_CONFLICT',
+        ]);
+        const oldToken = await tokenOf(89);
+        await seed(
+          `UPDATE criterika.desafios_verificacion SET expira_en=now()-interval '1 second' WHERE id='${first.id}'`,
+        );
+        const reissued = await execute(89, `"v${version}"`);
+        expect(reissued.status, JSON.stringify(reissued.body)).toBe(202);
+        const second = await challenge(89);
+        expect(second.id).not.toBe(first.id);
+        expect(second.padre).toBe(first.id);
+        expect((await confirmEmail(oldToken)).status).toBe(401);
+        const fresh = await tokenOf(89);
+        expect((await confirmEmail(fresh)).status).toBe(204);
+        expect((await row(89)).estado).toBe('COMPLETADA');
+      });
+
+      it('el correo viaja sellado y se envía por el emisor: error del proveedor deja pendiente y reintenta sin duplicar', async () => {
+        await prepared(90);
+        const sent: { to: string; text: string; key: string }[] = [];
+        let fail = true;
+        const worker = new SecurityMailWorker(
+          operator,
+          new PostgresSecurityMailRepository(),
+          app.get(SecurityMailProtection),
+          {
+            send: async (message: any) => {
+              if (fail) throw new Error('proveedor no disponible');
+              sent.push({
+                to: message.to,
+                text: message.text,
+                key: message.idempotencyKey,
+              });
+            },
+          } as never,
+        );
+        expect(await worker.drain()).toMatchObject({ failed: 1, sent: 0 });
+        expect((await challenge(90)).envio).toBe('ERROR');
+        expect((await challenge(90)).sellado).not.toBeNull();
+        expect((await row(90)).estado).toBe('EN_EJECUCION');
+        fail = false;
+        expect(await worker.drain()).toMatchObject({ failed: 0, sent: 1 });
+        const sentRow = await challenge(90);
+        expect([sentRow.envio, sentRow.sellado]).toEqual(['ENVIADO', null]);
+        expect(sent).toHaveLength(1);
+        expect(sent[0]!.to).toBe(NEW);
+        expect(sent[0]!.key).toBe(sentRow.id);
+        expect(sent[0]!.text).toMatch(
+          /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[A-Za-z0-9_-]{43}/,
+        );
+        expect(await worker.drain()).toMatchObject({ sent: 0 });
+        expect(sent).toHaveLength(1);
       });
     });
 
