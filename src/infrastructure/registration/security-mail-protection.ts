@@ -1,9 +1,10 @@
-import { createHmac, randomInt } from 'node:crypto';
+import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { ProtectedPayloadCipher } from '../../database/protected-payload.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const RECOVERY_CODE_DOMAIN = 'criterika:password-recovery-code:v1\0';
 const ADMIN_DOMAIN = 'criterika:admin-login-code:v1\0';
+const EMAIL_TOKEN_DOMAIN = 'criterika:email-rectification-token:v1\0';
 
 export type SecurityMailPayload =
   | {
@@ -19,7 +20,23 @@ export type SecurityMailPayload =
       destinationEmail: string;
       code: string;
       expiresAt: Date;
+    }
+  | {
+      kind: 'EMAIL_RECTIFICATION';
+      challengeId: string;
+      destinationEmail: string;
+      token: string;
+      expiresAt: Date;
     };
+
+/** Body of a privacy notice. It names the case, never its private text or any secret. */
+export interface PrivacyNoticePayload {
+  tipo: 'MENSAJE' | 'AMPLIACION' | 'RESOLUCION';
+  destinationEmail: string;
+  folio: string;
+  /** Resolution result or the new deadline; both are already visible to the holder. */
+  detalle: string | null;
+}
 
 /**
  * Secrets of the account security mails. The verifier key stays outside the
@@ -90,6 +107,59 @@ export class SecurityMailProtection {
       .digest();
   }
 
+  /**
+   * One-use token that confirms the new address of an approved rectification:
+   * the challenge it opens, a dot and 256 bits from the CSPRNG. The challenge
+   * identifies the row; the secret part is never stored, only its keyed digest.
+   */
+  generateEmailRectificationToken(challengeId: string): string {
+    return `${challengeId.toLowerCase()}.${randomBytes(32).toString('base64url')}`;
+  }
+
+  /** Splits a token into its challenge and checks its shape; nothing else is learned from it. */
+  parseEmailRectificationToken(token: string): { challengeId: string } | null {
+    const match = /^([0-9a-f-]{36})\.([A-Za-z0-9_-]{43})$/.exec(token);
+    return match && UUID.test(match[1]!) ? { challengeId: match[1]! } : null;
+  }
+
+  emailRectificationVerifier(challengeId: string, token: string): Buffer {
+    const id = challengeId.toLowerCase();
+    if (!UUID.test(id) || token.length < 32 || token.length > 4096)
+      throw new RangeError('Token inválido.');
+    return createHmac('sha256', this.key)
+      .update(EMAIL_TOKEN_DOMAIN)
+      .update(id)
+      .update('\0')
+      .update(token)
+      .digest();
+  }
+
+  /** Seals the content-free body of a privacy notice, bound to its task id. */
+  protectNotice(id: string, payload: PrivacyNoticePayload): Uint8Array {
+    return this.box.seal(
+      JSON.stringify(payload),
+      'privacy-notice:' + id.toLowerCase(),
+    );
+  }
+
+  recoverNotice(id: string, sealed: Uint8Array): PrivacyNoticePayload {
+    try {
+      const v = JSON.parse(
+        this.box.open(sealed, 'privacy-notice:' + id.toLowerCase()),
+      ) as Record<string, unknown>;
+      if (
+        !['MENSAJE', 'AMPLIACION', 'RESOLUCION'].includes(String(v.tipo)) ||
+        typeof v.destinationEmail !== 'string' ||
+        typeof v.folio !== 'string' ||
+        (v.detalle !== null && typeof v.detalle !== 'string')
+      )
+        throw new Error();
+      return v as unknown as PrivacyNoticePayload;
+    } catch {
+      throw new Error('Aviso no recuperable.');
+    }
+  }
+
   protectMail(payload: SecurityMailPayload): Uint8Array {
     return this.box.seal(
       JSON.stringify({
@@ -134,6 +204,19 @@ export class SecurityMailProtection {
           challengeId,
           destinationEmail: v.destinationEmail,
           code: v.code,
+          expiresAt,
+        };
+      if (
+        v.kind === 'EMAIL_RECTIFICATION' &&
+        typeof v.token === 'string' &&
+        v.token.length >= 32 &&
+        v.token.length <= 4096
+      )
+        return {
+          kind: 'EMAIL_RECTIFICATION',
+          challengeId,
+          destinationEmail: v.destinationEmail,
+          token: v.token,
           expiresAt,
         };
       throw new Error();

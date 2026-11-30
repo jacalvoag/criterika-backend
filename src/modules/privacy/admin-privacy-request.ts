@@ -1,3 +1,7 @@
+import {
+  isRegistrationMailbox,
+  normalizeRegistrationEmail,
+} from '../auth/registration-email.js';
 import { parseSessionLimit } from '../auth/player-session-management.js';
 import { onlyKeys, reason } from '../accounts/admin-player-request.js';
 import {
@@ -67,11 +71,20 @@ export const CORRECTION_COLUMNS = {
   NOMBRE: 'nombre',
   APELLIDOS: 'apellidos',
   FECHA_NACIMIENTO: 'fecha_nacimiento',
+  CORREO: 'correo',
 } as const;
 export type CorrectionField = keyof typeof CORRECTION_COLUMNS;
 export interface Correction {
   campo: CorrectionField;
   valor: string;
+}
+
+/** The new address, in the normal form the account stores; the contract limits it to 254 characters. */
+function mailbox(value: string): AdminParsed<string> {
+  const email = normalizeRegistrationEmail(value);
+  return isRegistrationMailbox(email)
+    ? { ok: true, value: email }
+    : { ok: false, reason: 'VALIDATION_FAILED' };
 }
 
 /** Text of 1..max code points with no NUL and not blank. Nothing is trimmed. */
@@ -252,7 +265,9 @@ export function parseResolution(body: unknown): AdminParsed<ResolutionFields> {
         ? isCivilDate(item.valor)
           ? ({ ok: true, value: item.valor } as const)
           : ({ ok: false, reason: 'VALIDATION_FAILED' } as const)
-        : text(item.valor, 120);
+        : field === 'CORREO'
+          ? mailbox(item.valor)
+          : text(item.valor, 120);
     if (!valor.ok) return valor;
     corrections.push({ campo: field, valor: valor.value });
   }

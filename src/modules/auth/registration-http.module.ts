@@ -84,6 +84,10 @@ import { MediaImageProcessor } from '../media/media-image-processor.js';
 import { PostgresAdminMediaRepository } from '../media/repositories/admin-media.repository.js';
 import type { WritableObjectStorage } from '../system/object-storage.port.js';
 import { AdminPrivacyHttpController } from '../privacy/admin-privacy-http.controller.js';
+import { EmailConfirmationApplication } from '../privacy/email-confirmation-application.js';
+import { EmailConfirmationHttpController } from '../privacy/email-confirmation-http.controller.js';
+import { EmailRectification } from '../privacy/email-rectification.js';
+import { PrivacyNotices } from '../privacy/privacy-notices.js';
 import { AdminPrivacyService } from '../privacy/admin-privacy.service.js';
 import { PostgresAdminPrivacyRepository } from '../privacy/repositories/admin-privacy.repository.js';
 import { privateDocumentReader } from '../privacy/private-document-reader.js';
@@ -197,6 +201,7 @@ export class RegistrationHttpModule {
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
+        EmailConfirmationHttpController,
         AdminLoginHttpController,
         AdminSessionHttpController,
       ],
@@ -552,6 +557,7 @@ export class RegistrationHttpModule {
             PostgresAdminPrivacyRepository,
             PostgresAdminPlayerWriteRepository,
             REGISTRATION_SETTINGS,
+            SecurityMailProtection,
           ],
           useFactory: (
             runner: TransactionRunner,
@@ -560,6 +566,7 @@ export class RegistrationHttpModule {
             privacy: PostgresAdminPrivacyRepository,
             writes: PostgresAdminPlayerWriteRepository,
             settings: RegistrationSettings,
+            protection: SecurityMailProtection,
           ) =>
             new AdminPrivacyService({
               reader: new AdminSnapshotReader({ runner, sessions }),
@@ -572,6 +579,8 @@ export class RegistrationHttpModule {
               privacy,
               identity: writes,
               objects: privateDocumentReader(process.env),
+              emails: new EmailRectification(protection),
+              notices: new PrivacyNotices(protection),
               requestCursors: new AdminPageCursor(
                 settings.idempotencyHmac,
                 'privacy-requests',
@@ -1029,6 +1038,24 @@ export class RegistrationHttpModule {
             new PasswordRecoveryApplication({
               recovery,
               passwords,
+              idempotency,
+              unitOfWork,
+            }),
+        },
+        {
+          provide: EmailConfirmationApplication,
+          inject: [
+            SecurityMailProtection,
+            PublicRegistrationIdempotency,
+            RegistrationUnitOfWork,
+          ],
+          useFactory: (
+            protection: SecurityMailProtection,
+            idempotency: PublicRegistrationIdempotency,
+            unitOfWork: RegistrationUnitOfWork,
+          ) =>
+            new EmailConfirmationApplication({
+              emails: new EmailRectification(protection),
               idempotency,
               unitOfWork,
             }),

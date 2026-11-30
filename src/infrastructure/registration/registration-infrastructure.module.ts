@@ -34,6 +34,7 @@ import { RegistrationMailWorker } from './registration-mail-worker.js';
 import { PostgresSecurityMailRepository } from '../../modules/auth/repositories/security-mail.repository.js';
 import { SecurityMailProtection } from './security-mail-protection.js';
 import { SecurityMailWorker } from './security-mail-worker.js';
+import { PrivacyNoticeWorker } from './privacy-notice-worker.js';
 import { RegistrationUnitOfWork } from './registration-unit-of-work.js';
 import { RegistrationLegalReader } from './registration-legal-reader.js';
 
@@ -103,6 +104,12 @@ class RegistrationConfigurationModule {}
         c: SecurityMailProtection,
         m: Mailer,
       ) => new SecurityMailWorker(p, r, c, m),
+    },
+    {
+      provide: PrivacyNoticeWorker,
+      inject: [POSTGRES_POOL, SecurityMailProtection, Mailer],
+      useFactory: (p: Pool, c: SecurityMailProtection, m: Mailer) =>
+        new PrivacyNoticeWorker(p, c, m),
     },
     {
       provide: RegistrationMailProtection,
@@ -221,13 +228,15 @@ class RegistrationConfigurationModule {}
         PublicRegistrationIdempotency,
         RegistrationMailWorker,
         SecurityMailWorker,
+        PrivacyNoticeWorker,
       ],
       useFactory: (
         r: TransactionRunner,
         i: PublicRegistrationIdempotency,
         w: RegistrationMailWorker,
         sw: SecurityMailWorker,
-      ) => new RegistrationOperationsService(r, i, w, sw),
+        nw: PrivacyNoticeWorker,
+      ) => new RegistrationOperationsService(r, i, w, sw, nw),
     },
     {
       provide: RegistrationMailWorker,

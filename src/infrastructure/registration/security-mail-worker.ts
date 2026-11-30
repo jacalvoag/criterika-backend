@@ -18,6 +18,12 @@ export function composeSecurityMail(payload: SecurityMailPayload): {
       text: `Tu código de recuperación es ${payload.code}. Escríbelo en la aplicación junto con tu correo y tu nueva contraseña.\nVence en 10 minutos (${until}) y solo puede usarse una vez. Si no lo solicitaste, ignora este mensaje.`,
     };
   }
+  if (payload.kind === 'EMAIL_RECTIFICATION') {
+    return {
+      subject: 'Confirma tu nuevo correo de Criterika',
+      text: `Una solicitud de privacidad aprobada cambia el correo de tu cuenta a esta dirección. Para confirmarlo, escribe este código en la aplicación:\n${payload.token}\nVence en 10 minutos (${until}) y solo puede usarse una vez. Hasta que lo confirmes, tu correo actual no cambia. Si no esperabas este mensaje, ignóralo.`,
+    };
+  }
   return {
     subject: 'Código de acceso administrativo de Criterika',
     text: `Tu código de acceso es ${payload.code}. Vence ${until}. Si no lo solicitaste, avisa al responsable de seguridad.`,
@@ -68,7 +74,11 @@ export class SecurityMailWorker {
               row.mensaje_envio_cifrado,
             );
             const expected =
-              row.finalidad === 'RECUPERACION' ? 'RECOVERY_CODE' : 'ADMIN_CODE';
+              row.finalidad === 'RECUPERACION'
+                ? 'RECOVERY_CODE'
+                : row.finalidad === 'RECTIFICACION_CORREO'
+                  ? 'EMAIL_RECTIFICATION'
+                  : 'ADMIN_CODE';
             if (
               payload.kind !== expected ||
               payload.destinationEmail !== row.correo_destino ||

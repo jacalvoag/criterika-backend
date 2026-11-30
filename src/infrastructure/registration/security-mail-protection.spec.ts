@@ -146,4 +146,45 @@ describe('SecurityMailProtection', () => {
       }
     });
   });
+
+  describe('token de rectificación de correo', () => {
+    it('lleva su desafío, no se repite y solo su desafío lo verifica', () => {
+      const p = protection();
+      const a = p.generateEmailRectificationToken(ID);
+      const b = p.generateEmailRectificationToken(ID);
+      expect(a).not.toBe(b);
+      expect(a).toMatch(/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/);
+      expect(p.parseEmailRectificationToken(a)).toEqual({ challengeId: ID });
+      expect(p.parseEmailRectificationToken(a.toUpperCase())).toBeNull();
+      expect(p.parseEmailRectificationToken('x'.repeat(80))).toBeNull();
+      const verifier = p.emailRectificationVerifier(ID, a);
+      expect(verifier).toEqual(p.emailRectificationVerifier(ID, a));
+      expect(verifier).not.toEqual(p.emailRectificationVerifier(ID, b));
+      expect(verifier).not.toEqual(
+        p.emailRectificationVerifier('1b8e3c1a-5d2f-4f6a-9c3e-7a1b2c3d4e5f', a),
+      );
+      expect(() => p.emailRectificationVerifier(ID, 'corto')).toThrow();
+    });
+    it('el correo sellado se recupera solo con su desafío y conserva el token', () => {
+      const p = protection();
+      const token = p.generateEmailRectificationToken(ID);
+      const sealed = p.protectMail({
+        kind: 'EMAIL_RECTIFICATION',
+        challengeId: ID,
+        destinationEmail: 'nuevo@example.invalid',
+        token,
+        expiresAt: exp,
+      });
+      expect(p.recoverMail(ID, sealed)).toEqual({
+        kind: 'EMAIL_RECTIFICATION',
+        challengeId: ID,
+        destinationEmail: 'nuevo@example.invalid',
+        token,
+        expiresAt: exp,
+      });
+      expect(() =>
+        p.recoverMail('1b8e3c1a-5d2f-4f6a-9c3e-7a1b2c3d4e5f', sealed),
+      ).toThrow();
+    });
+  });
 });
