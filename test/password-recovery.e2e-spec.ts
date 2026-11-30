@@ -59,7 +59,11 @@ describe('Recuperación de contraseña (HTTP)', () => {
     const r = await request(app.getHttpServer())
       .post('/api/v1/auth/password-resets')
       .set('Idempotency-Key', KEY)
-      .send({ token: 'a'.repeat(65), nuevaContrasena: 'Nueva-segura-2026' })
+      .send({
+        correo: 'a@example.invalid',
+        codigo: '004217',
+        nuevaContrasena: 'Nueva-segura-2026',
+      })
       .expect(204);
     expect(r.text).toBe('');
     expect(r.headers['idempotency-replayed']).toBe('false');
@@ -71,12 +75,16 @@ describe('Recuperación de contraseña (HTTP)', () => {
     const r = await request(app.getHttpServer())
       .post('/api/v1/auth/password-resets')
       .set('Idempotency-Key', KEY)
-      .send({ token: 'a'.repeat(65), nuevaContrasena: 'Nueva-segura-2026' })
+      .send({
+        correo: 'a@example.invalid',
+        codigo: '004217',
+        nuevaContrasena: 'Nueva-segura-2026',
+      })
       .expect(204);
     expect(r.headers['idempotency-replayed']).toBe('true');
   });
 
-  it('enlace inválido: 401 CODE_INVALID como problem+json sin detalles', async () => {
+  it('código inválido: 401 CODE_INVALID como problem+json sin detalles', async () => {
     resetFn.mockResolvedValue({
       status: 401,
       body: { code: 'CODE_INVALID' },
@@ -85,11 +93,16 @@ describe('Recuperación de contraseña (HTTP)', () => {
     const r = await request(app.getHttpServer())
       .post('/api/v1/auth/password-resets')
       .set('Idempotency-Key', KEY)
-      .send({ token: 'a'.repeat(65), nuevaContrasena: 'Nueva-segura-2026' })
+      .send({
+        correo: 'a@example.invalid',
+        codigo: '004217',
+        nuevaContrasena: 'Nueva-segura-2026',
+      })
       .expect(401);
     expect(r.headers['content-type']).toContain('application/problem+json');
     expect(r.body.code).toBe('CODE_INVALID');
     expect(JSON.stringify(r.body)).not.toContain('segura-2026');
+    expect(JSON.stringify(r.body)).not.toContain('004217');
   });
 
   it('límite por IP: 429 con Retry-After sin llamar a la aplicación', async () => {

@@ -1,20 +1,30 @@
 import { Injectable } from '@nestjs/common';
+import { timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import {
+  RECOVERY_CODE_MAX_FAILURES,
+  RECOVERY_CODE_TTL_MS,
+  RECOVERY_ISSUE_WINDOW_MS,
+  RECOVERY_MAX_ISSUES_PER_HOUR,
+  RECOVERY_REISSUE_INTERVAL_MS,
+} from '../password-recovery-limits.js';
 import {
   PersistenceInvariantError,
   requireOne,
 } from '../../../database/persistence-values.js';
 
-// The ten-minute lifetime is part of the password-reset contract.
-const RECOVERY_TTL_MS = 10 * 60 * 1000;
-export interface RecoveryLinkInput {
+export interface RecoveryCodeInput {
   challengeId: string;
   accountId: string;
   verifierHash: Uint8Array;
-  encryptedMail: Uint8Array;
-  /** Skip (returns false) when a link was already issued to the account after this instant. */
-  notIssuedAfter?: Date;
+  /**
+   * Sealed message, or a function that seals it for the expiry persisted with
+   * the challenge. The function runs after the account lock, so the mail and
+   * the row carry the same instant.
+   */
+  encryptedMail: Uint8Array | ((expiresAt: Date) => Uint8Array);
 }
+export type RecoveryCodeResult = { kind: 'verified' } | { kind: 'invalid' };
 function verifier(value: Uint8Array): Buffer {
   if (!(value instanceof Uint8Array) || value.byteLength !== 32)
     throw new PersistenceInvariantError(
@@ -86,39 +96,64 @@ export class PostgresPasswordRepository {
     return rows[0] ?? null;
   }
 
-  /** Account ID comes from a trusted lookup; do not expose the boolean through public email requests. */
-  async createRecovery(
+  /**
+   * Issues a six-digit recovery challenge. Under the account lock it refuses
+   * when another one was issued less than 60 s ago or when the account already
+   * received the hourly maximum, and it invalidates every earlier open
+   * challenge, so at most one code is active per account.
+   */
+  async createRecoveryCode(
     tx: PoolClient,
-    input: RecoveryLinkInput,
+    input: RecoveryCodeInput,
     clock: () => Date = () => new Date(),
-  ) {
+  ): Promise<boolean> {
     const hash = verifier(input.verifierHash);
     if (
-      !(input.encryptedMail instanceof Uint8Array) ||
-      !input.encryptedMail.byteLength
+      typeof input.encryptedMail !== 'function' &&
+      (!(input.encryptedMail instanceof Uint8Array) ||
+        !input.encryptedMail.byteLength)
     )
       throw new PersistenceInvariantError(
         'Se requiere un mensaje de recuperación cifrado.',
       );
-    const mail = Buffer.from(input.encryptedMail);
     await this.requireContext(tx);
     const account = await this.lockAccount(tx, input.accountId);
     if (!account || account.situacion !== 'HABILITADA' || !account.confirmedAt)
       return false;
-    if (input.notIssuedAfter) {
-      // Checked under the account lock so concurrent requests cannot both issue.
-      const recent = await tx.query(
-        `SELECT 1 FROM criterika.desafios_verificacion
-         WHERE cuenta_id=$1 AND finalidad='RECUPERACION' AND creado_en>$2 LIMIT 1`,
-        [input.accountId, instant(input.notIssuedAfter)],
-      );
-      if (recent.rowCount) return false;
-    }
+    // Read after the account lock: the wait for it can be arbitrarily long.
     const at = instant(clock());
+    const expiresAt = new Date(at.getTime() + RECOVERY_CODE_TTL_MS);
+    const sealed =
+      typeof input.encryptedMail === 'function'
+        ? input.encryptedMail(expiresAt)
+        : input.encryptedMail;
+    if (!(sealed instanceof Uint8Array) || !sealed.byteLength)
+      throw new PersistenceInvariantError(
+        'Se requiere un mensaje de recuperación cifrado.',
+      );
+    const mail = Buffer.from(sealed);
+    const recent = await tx.query<{ last: Date | null; issued: string }>(
+      `SELECT max(creado_en) AS last, count(*)::text AS issued
+       FROM criterika.desafios_verificacion
+       WHERE cuenta_id=$1 AND finalidad='RECUPERACION' AND creado_en>$2`,
+      [input.accountId, new Date(at.getTime() - RECOVERY_ISSUE_WINDOW_MS)],
+    );
+    const last = recent.rows[0]?.last;
+    if (
+      (last && last.getTime() > at.getTime() - RECOVERY_REISSUE_INTERVAL_MS) ||
+      Number(recent.rows[0]?.issued ?? 0) >= RECOVERY_MAX_ISSUES_PER_HOUR
+    )
+      return false;
+    await tx.query(
+      `UPDATE criterika.desafios_verificacion
+       SET usado_en=$2,mensaje_envio_cifrado=NULL
+       WHERE cuenta_id=$1 AND finalidad='RECUPERACION' AND usado_en IS NULL`,
+      [input.accountId, at],
+    );
     await tx.query(
       `INSERT INTO criterika.desafios_verificacion
-       (id,clase,finalidad,cuenta_id,correo_destino,verificador_hash,mensaje_envio_cifrado,creado_en,expira_en)
-       VALUES($1,'ENLACE_RECUPERACION','RECUPERACION',$2,$3,$4,$5,$6,$7)`,
+       (id,clase,finalidad,cuenta_id,correo_destino,verificador_hash,mensaje_envio_cifrado,creado_en,expira_en,reenvio_disponible_en)
+       VALUES($1,'CODIGO','RECUPERACION',$2,$3,$4,$5,$6,$7,$8)`,
       [
         input.challengeId,
         input.accountId,
@@ -126,49 +161,81 @@ export class PostgresPasswordRepository {
         hash,
         mail,
         at,
-        new Date(at.getTime() + RECOVERY_TTL_MS),
+        expiresAt,
+        new Date(at.getTime() + RECOVERY_REISSUE_INTERVAL_MS),
       ],
     );
     return true;
   }
 
-  /** Opaque public token must be decoded/verified by auth into handle + protected verifier. */
-  async reset(
+  /**
+   * Verifies the code of the account's active challenge and, if correct,
+   * replaces the password in the same transaction. A wrong code counts one
+   * failure under the lock (the fifth closes the challenge); the transaction
+   * must commit on `invalid` so the count persists. `verifierFor` derives the
+   * expected verifier from the challenge found under the lock.
+   */
+  async resetWithCode(
     tx: PoolClient,
-    challengeId: string,
-    verifierHash: Uint8Array,
+    accountId: string,
+    verifierFor: (challengeId: string) => Uint8Array,
     newPasswordHash: string,
     clock: () => Date = () => new Date(),
-  ): Promise<boolean> {
-    const hash = verifier(verifierHash),
-      next = passwordHash(newPasswordHash);
+  ): Promise<RecoveryCodeResult> {
+    const next = passwordHash(newPasswordHash);
     await this.requireContext(tx);
-    // Discovery does not lock the challenge before its account.
-    const candidate = await tx.query<{ accountId: string }>(
-      `SELECT cuenta_id AS "accountId" FROM criterika.desafios_verificacion
-       WHERE id=$1 AND clase='ENLACE_RECUPERACION' AND finalidad='RECUPERACION' AND cuenta_id IS NOT NULL`,
-      [challengeId],
-    );
-    const accountId = candidate.rows[0]?.accountId;
-    if (!accountId) return false;
     const account = await this.lockAccount(tx, accountId);
     if (!account || account.situacion !== 'HABILITADA' || !account.confirmedAt)
-      return false;
-    await tx.query(
-      'SELECT id FROM criterika.desafios_verificacion WHERE id=$1 FOR UPDATE',
-      [challengeId],
+      return { kind: 'invalid' };
+    // Read after the account lock; the challenge lock below can wait too.
+    const lockedAt = instant(clock());
+    const { rows } = await tx.query<{
+      id: string;
+      hash: Buffer;
+      expiresAt: Date;
+      usedAt: Date | null;
+      failures: number;
+    }>(
+      `SELECT id,verificador_hash AS hash,expira_en AS "expiresAt",usado_en AS "usedAt",
+         intentos_fallidos AS failures
+       FROM criterika.desafios_verificacion
+       WHERE cuenta_id=$1 AND clase='CODIGO' AND finalidad='RECUPERACION'
+         AND usado_en IS NULL AND intentos_fallidos<$3 AND creado_en<=$2
+       ORDER BY creado_en DESC,id LIMIT 1 FOR UPDATE`,
+      [accountId, lockedAt, RECOVERY_CODE_MAX_FAILURES],
     );
+    const challenge = rows[0];
+    if (!challenge) return { kind: 'invalid' };
+    // Fresh instant after the challenge lock: expiry, use and failures are
+    // decided on the row as locked, never on the instant before the waits.
     const at = instant(clock());
-    const used = await tx.query(
-      `UPDATE criterika.desafios_verificacion SET usado_en=$4,mensaje_envio_cifrado=NULL
-       WHERE id=$1 AND cuenta_id=$2 AND verificador_hash=$3
-         AND clase='ENLACE_RECUPERACION' AND finalidad='RECUPERACION'
-         AND usado_en IS NULL AND creado_en<=$4 AND expira_en>$4`,
-      [challengeId, accountId, hash, at],
+    if (
+      challenge.usedAt !== null ||
+      challenge.failures >= RECOVERY_CODE_MAX_FAILURES ||
+      challenge.expiresAt.getTime() <= at.getTime()
+    )
+      return { kind: 'invalid' };
+    const expected = verifier(verifierFor(challenge.id));
+    if (
+      expected.length !== challenge.hash.length ||
+      !timingSafeEqual(expected, challenge.hash)
+    ) {
+      await tx.query(
+        `UPDATE criterika.desafios_verificacion
+         SET intentos_fallidos=LEAST(intentos_fallidos+1,$3),
+             usado_en=CASE WHEN intentos_fallidos+1>=$3 THEN $2 ELSE usado_en END,
+             mensaje_envio_cifrado=CASE WHEN intentos_fallidos+1>=$3 THEN NULL ELSE mensaje_envio_cifrado END
+         WHERE id=$1`,
+        [challenge.id, at, RECOVERY_CODE_MAX_FAILURES],
+      );
+      return { kind: 'invalid' };
+    }
+    await tx.query(
+      `UPDATE criterika.desafios_verificacion SET usado_en=$2,mensaje_envio_cifrado=NULL WHERE id=$1`,
+      [challenge.id, at],
     );
-    if (!used.rowCount) return false;
     await this.replaceAndInvalidate(tx, accountId, next, at);
-    return true;
+    return { kind: 'verified' };
   }
 
   /** Caller verifies current plaintext and non-reuse before supplying its observed stored hash. */

@@ -18,12 +18,13 @@ export const PASSWORD_RESET_ROUTE = '/api/v1/auth/password-resets';
 
 export interface PasswordRecoveryApplicationDependencies {
   recovery: {
-    request(tx: PoolClient, email: string, at: Date): Promise<void>;
+    request(tx: PoolClient, email: string, clock: () => Date): Promise<void>;
     reset(
       tx: PoolClient,
-      token: string,
+      email: string,
+      code: string,
       newPasswordHash: string,
-      at: Date,
+      clock: () => Date,
     ): Promise<boolean>;
   };
   passwords: { hash(password: string): Promise<string> };
@@ -50,7 +51,7 @@ export class PasswordRecoveryApplication {
       intention,
       this.deps.idempotency.fingerprint(intention, { correo: parsed.email }),
       async (tx, clock) => {
-        await this.deps.recovery.request(tx, parsed.email, clock());
+        await this.deps.recovery.request(tx, parsed.email, clock);
         return { status: 202, body: { ...RECOVERY_ACKNOWLEDGEMENT } };
       },
       undefined,
@@ -65,9 +66,10 @@ export class PasswordRecoveryApplication {
     const parsed = parsePasswordResetInput(body);
     if (!parsed.ok) return { ...reject('VALIDATION_FAILED'), replayed: false };
     const intention = { key: parsedKey.value, route: PASSWORD_RESET_ROUTE };
-    // The fingerprint binds token and password without storing them.
+    // The fingerprint binds email, code and password without storing them.
     const fingerprint = this.deps.idempotency.fingerprint(intention, {
-      token: parsed.value.token,
+      correo: parsed.value.email,
+      codigo: parsed.value.code,
       nuevaContrasena: parsed.value.newPassword,
     });
     // Argon2id runs before any SQL lock.
@@ -78,9 +80,10 @@ export class PasswordRecoveryApplication {
       async (tx, clock) => {
         const done = await this.deps.recovery.reset(
           tx,
-          parsed.value.token,
+          parsed.value.email,
+          parsed.value.code,
           newHash,
-          clock(),
+          clock,
         );
         return done ? { status: 204, body: null } : reject('CODE_INVALID');
       },

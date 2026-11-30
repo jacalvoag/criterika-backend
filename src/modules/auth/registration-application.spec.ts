@@ -11,7 +11,7 @@ const body = {
   apellidos: 'Pérez',
   fechaNacimiento: '2000-01-01',
   correo: 'ANA@example.com',
-  contrasena: ' contraseña segura ',
+  contrasena: ' Contraseña segura 1! ',
   aceptacion: {
     terminosVersionId: key,
     avisoVersionId: registrationId,

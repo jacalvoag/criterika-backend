@@ -8,16 +8,16 @@ Entrega de José sobre `develop` después de la PR #29. `PostgresPasswordReposit
 | --- | --- |
 | `findOwnedCredential(tx, authenticatedPlayerId)` | Hash interno de un jugador, o `null`. Recibe la identidad ya autenticada. Nunca es DTO, log ni caché pública. |
 | `createRecovery(tx, input, clock?)` | Guarda enlace con verificador protegido y mensaje cifrado. `input` contiene `challengeId`, `accountId`, `verifierHash` y `encryptedMail`. Devuelve booleano interno. |
-| `reset(tx, challengeId, verifierHash, newPasswordHash, clock?)` | Consume enlace y cambia credencial; devuelve `true`, o `false` genérico para enlace/cuenta no utilizable. |
+| `resetWithCode(tx, accountId, verifierFor, newPasswordHash, clock?)` | Verifica el código del desafío activo de la cuenta (cuenta un fallo si es incorrecto; el quinto cierra el desafío) y cambia la credencial; devuelve `{kind:'verified'}` o `{kind:'invalid'}` genérico. Ver `recuperacion-contrasena.md`. |
 | `changeOwned(tx, accountId, expectedPasswordHash, newPasswordHash, clock?)` | Devuelve `changed`, `credential_conflict` o `unavailable`. Compara bajo bloqueo el hash almacenado observado antes de verificar la contraseña actual. |
 
-`createRecovery` y `reset` requieren contexto SQL `SISTEMA`; `changeOwned` exige `JUGADOR` del mismo titular. El contexto técnico es una defensa adicional, no una verificación de sesión o token. La lectura de credencial también necesita identidad confiable; no recibe un ID de destino elegido por el cliente.
+`createRecoveryCode` y `resetWithCode` requieren contexto SQL `SISTEMA`; `changeOwned` exige `JUGADOR` del mismo titular. El contexto técnico es una defensa adicional, no una verificación de sesión o token. La lectura de credencial también necesita identidad confiable; no recibe un ID de destino elegido por el cliente.
 
 ## Secretos, enlaces y tiempo
 
 El proveedor de auth genera un secreto aleatorio, calcula su verificador seguro de 32 bytes y cifra el mensaje necesario para reintentar correo. Aquí solo se aceptan esos bytes y el hash Argon2id, nunca contraseñas o tokens en texto plano. La comprobación sintáctica del hash no reemplaza al proveedor Argon2id ni valida sus costes: reutilizar `RegistrationPasswords`, cuya política ya está implementada y probada.
 
-El token público de `ResetPasswordInput` sigue siendo un único valor opaco. Auth debe codificarlo/interpretarlo como handle de desafío más secreto y suministrar al repositorio el UUID y su verificador; no se añaden campos públicos al contrato. El formato del token y la protección criptográfica los implementa auth. Buscar por el handle utiliza la clave primaria; no se escanea una tabla buscando el secreto.
+`ResetPasswordInput` lleva correo, código de seis dígitos y nueva contraseña. Auth resuelve la cuenta por el correo normalizado y suministra al repositorio una función que calcula el verificador HMAC a partir del desafío activo hallado bajo bloqueo; el código no se busca globalmente.
 
 El destino se toma de la cuenta bloqueada, no de un correo arbitrario del cuerpo. Solo se emite/consume recuperación para cuentas habilitadas con correo confirmado. No se filtra por sanción de juego ni se cambia el rol: el contrato público no excluye a los administradores predefinidos. Si se necesita una política administrativa diferente, acordarla antes de habilitar las rutas.
 

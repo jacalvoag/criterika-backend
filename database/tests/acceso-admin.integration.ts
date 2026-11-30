@@ -363,7 +363,6 @@ describe('envío del código', () => {
       new PostgresSecurityMailRepository(),
       protection,
       { send: async (m: unknown) => void sent.push(m as never) } as never,
-      '',
     );
     expect(await worker.drain(20)).toEqual({ sent: 1, failed: 0, skipped: 0 });
     expect(await worker.drain(20)).toEqual({ sent: 0, failed: 0, skipped: 0 });

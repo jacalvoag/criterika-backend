@@ -16,68 +16,63 @@ describe('SecurityMailProtection', () => {
     ).toThrow();
   });
 
-  describe('token de recuperación', () => {
-    it('el token emitido se interpreta con el mismo desafío y verificador', () => {
+  describe('código de recuperación', () => {
+    const ACCOUNT = '2c8e3c1a-5d2f-4f6a-9c3e-7a1b2c3d4e5f';
+    it('siempre tiene seis dígitos, con ceros a la izquierda', () => {
       const p = protection();
-      const { token, verifier } = p.issueRecovery(ID);
-      expect(token).toMatch(/^[A-Za-z0-9_-]{65}$/);
-      const parsed = p.parseRecoveryToken(token);
-      expect(parsed?.challengeId).toBe(ID);
-      expect(parsed?.verifier.equals(verifier)).toBe(true);
+      for (let i = 0; i < 2000; i++)
+        expect(p.generateRecoveryCode()).toMatch(/^[0-9]{6}$/);
     });
-    it('dos emisiones del mismo desafío tienen secretos distintos', () => {
+    it('el verificador depende de desafío, cuenta y código', () => {
       const p = protection();
-      expect(p.issueRecovery(ID).token).not.toBe(p.issueRecovery(ID).token);
-    });
-    it('un secreto distinto con codificación válida produce otro verificador', () => {
-      const p = protection();
-      const { token, verifier } = p.issueRecovery(ID);
-      const handle = token.slice(0, 22);
-      const secret = Buffer.from(token.slice(22), 'base64url');
-      expect(secret).toHaveLength(32);
-      secret[0] ^= 1;
-      const altered = p.parseRecoveryToken(
-        handle + secret.toString('base64url'),
+      const a = p.recoveryCodeVerifier(ID, ACCOUNT, '000042');
+      expect(a).toHaveLength(32);
+      expect(a.equals(p.recoveryCodeVerifier(ID, ACCOUNT, '000042'))).toBe(
+        true,
       );
-      expect(altered).not.toBeNull();
-      expect(altered?.challengeId).toBe(ID);
-      expect(altered?.verifier.equals(verifier)).toBe(false);
-    });
-    it('rechaza una codificación no canónica del secreto', () => {
-      const p = protection();
-      const handle = Buffer.from(ID.replaceAll('-', ''), 'hex').toString(
-        'base64url',
+      expect(a.equals(p.recoveryCodeVerifier(ID, ACCOUNT, '000043'))).toBe(
+        false,
       );
-      const canonical = handle + Buffer.alloc(32, 0).toString('base64url');
-      expect(canonical.endsWith('A')).toBe(true);
-      expect(p.parseRecoveryToken(canonical)?.challengeId).toBe(ID);
-      // Same 32 bytes plus non-zero padding bits: not the canonical encoding.
-      expect(p.parseRecoveryToken(canonical.slice(0, -1) + 'B')).toBeNull();
+      expect(
+        a.equals(
+          p.recoveryCodeVerifier(
+            '1b8e3c1a-5d2f-4f6a-9c3e-7a1b2c3d4e5f',
+            ACCOUNT,
+            '000042',
+          ),
+        ),
+      ).toBe(false);
+      expect(a.equals(p.recoveryCodeVerifier(ID, ID, '000042'))).toBe(false);
     });
-    it('otra clave de verificación no reproduce el verificador', () => {
-      const { token, verifier } = protection().issueRecovery(ID);
+    it('el dominio es distinto del de los códigos administrativos y depende de la clave', () => {
+      const p = protection();
+      expect(
+        p
+          .recoveryCodeVerifier(ID, ACCOUNT, '123456')
+          .equals(p.adminCodeVerifier(ID, '123456')),
+      ).toBe(false);
       const other = new SecurityMailProtection(
         Buffer.alloc(32, 9),
         Buffer.alloc(32, 2),
       );
-      expect(other.parseRecoveryToken(token)?.verifier.equals(verifier)).toBe(
-        false,
-      );
+      expect(
+        other
+          .recoveryCodeVerifier(ID, ACCOUNT, '123456')
+          .equals(p.recoveryCodeVerifier(ID, ACCOUNT, '123456')),
+      ).toBe(false);
     });
-    it.each([
-      undefined,
-      null,
-      42,
-      '',
-      'corto',
-      'x'.repeat(64),
-      'x'.repeat(66),
-      '!'.repeat(65),
-    ])('token malformado %j se descarta', (value) => {
-      expect(protection().parseRecoveryToken(value)).toBeNull();
-    });
-    it('el identificador debe ser un UUID', () => {
-      expect(() => protection().issueRecovery('no-uuid')).toThrow();
+    it.each(['12345', '1234567', '12345a', ' 12345', '', '١٢٣٤٥٦'])(
+      'rechaza el código %j',
+      (code) => {
+        expect(() =>
+          protection().recoveryCodeVerifier(ID, ACCOUNT, code),
+        ).toThrow();
+      },
+    );
+    it('rechaza identificadores que no son UUID', () => {
+      expect(() =>
+        protection().recoveryCodeVerifier('x', ACCOUNT, '123456'),
+      ).toThrow();
     });
   });
 
@@ -104,12 +99,11 @@ describe('SecurityMailProtection', () => {
   describe('mensaje sellado', () => {
     it('recupera una recuperación y un código', () => {
       const p = protection();
-      const { token } = p.issueRecovery(ID);
       const recovery = {
-        kind: 'RECOVERY' as const,
+        kind: 'RECOVERY_CODE' as const,
         challengeId: ID,
         destinationEmail: 'a@example.invalid',
-        token,
+        code: '000042',
         expiresAt: exp,
       };
       expect(p.recoverMail(ID, p.protectMail(recovery))).toEqual(recovery);

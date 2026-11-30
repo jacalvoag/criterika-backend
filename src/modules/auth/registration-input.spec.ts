@@ -12,7 +12,7 @@ const body = {
   apellidos: 'Pérez',
   fechaNacimiento: '2008-02-29',
   correo: ' A.B+Escuela@Example.COM ',
-  contrasena: ' prueba Unicode 🔐 ',
+  contrasena: ' Prueba Unicode 1🔐 ',
   aceptacion: {
     terminosVersionId: 'ABCDEF12-3456-4000-8000-123456789ABC',
     avisoVersionId: 'abcdef12-3456-4000-8000-123456789abd',

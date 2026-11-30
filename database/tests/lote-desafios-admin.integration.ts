@@ -170,7 +170,7 @@ it('restablecer credenciales administrativas invalida el desafío pendiente', as
     '$' +
     Buffer.alloc(32, 2).toString('base64').replaceAll('=', '');
   await system((tx) =>
-    passwords.createRecovery(tx, {
+    passwords.createRecoveryCode(tx, {
       challengeId: recovery,
       accountId: actor,
       verifierHash: secret.verifier,
@@ -178,8 +178,12 @@ it('restablecer credenciales administrativas invalida el desafío pendiente', as
     }),
   );
   expect(
-    await system((tx) => passwords.reset(tx, recovery, secret.verifier, hash)),
-  ).toBe(true);
+    (
+      await system((tx) =>
+        passwords.resetWithCode(tx, actor, () => secret.verifier, hash),
+      )
+    ).kind,
+  ).toBe('verified');
   expect(await system((tx) => repo.consume(tx, id, secret.verifier))).toEqual({
     kind: 'invalid',
   });

@@ -1,3 +1,4 @@
+import { isPasswordPolicyValid } from './password-policy.js';
 import type { PoolClient } from 'pg';
 import type { TransactionContext } from '../../database/transaction-runner.js';
 import type { CredentialAttemptLimiter } from './credential-attempt-limiter.js';
@@ -23,7 +24,8 @@ export type PlayerPasswordChangeResult =
 
 const KEYS = ['contrasenaActual', 'nuevaContrasena'];
 const length = (value: string) => Array.from(value).length;
-const valid = (value: unknown): value is string =>
+/** The current password is only compared: historical passwords stay valid. */
+const validCurrent = (value: unknown): value is string =>
   typeof value === 'string' &&
   !value.includes('\0') &&
   length(value) >= 12 &&
@@ -41,7 +43,8 @@ export function parsePlayerPasswordChangeInput(
   )
     return { ok: false };
   const { contrasenaActual, nuevaContrasena } = body as Record<string, unknown>;
-  return valid(contrasenaActual) && valid(nuevaContrasena)
+  return validCurrent(contrasenaActual) &&
+    isPasswordPolicyValid(nuevaContrasena)
     ? {
         ok: true,
         value: {
