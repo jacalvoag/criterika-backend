@@ -241,6 +241,37 @@ describe.skipIf(!integrationEnabled)(
       expect(await auditCount()).toBe(before);
     });
 
+    it.each([
+      ['RECIBIDA', 1],
+      ['VERIFICANDO_IDENTIDAD', 1],
+      ['EN_REVISION', 1],
+      ['RESUELTA', 1],
+      ['EN_EJECUCION', 1],
+      ['COMPLETADA', 0],
+    ])(
+      'solicitudesPrivacidadPendientes: una solicitud %s suma %i',
+      async (estado, delta) => {
+        const pending = async () =>
+          (await get('dashboard').expect(200)).body
+            .solicitudesPrivacidadPendientes as number;
+        const before = await pending();
+        const extra = id(0x5f0);
+        await operator.query(
+          `INSERT INTO criterika.solicitudes_privacidad(id,folio,nombre_solicitante,correo_notificaciones,tipo,alcance,descripcion,estado,limite_respuesta_en)
+           VALUES ($1,'F-ESTADO','Ana','a@example.invalid','ACCESO','TODOS_MIS_DATOS','d',$2,now()+interval '20 days')`,
+          [extra, estado],
+        );
+        try {
+          expect(await pending()).toBe(before + delta);
+        } finally {
+          await operator.query(
+            'DELETE FROM criterika.solicitudes_privacidad WHERE id=$1',
+            [extra],
+          );
+        }
+      },
+    );
+
     it('sin token, con token de jugador o basura: 401 con Bearer', async () => {
       for (const path of ['me', 'dashboard'] as const)
         for (const r of [

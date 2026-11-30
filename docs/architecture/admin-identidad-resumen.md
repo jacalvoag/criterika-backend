@@ -28,7 +28,7 @@ Cada campo sale de una consulta real, evaluada en el instante de lectura:
 | `sancionesVigentes` | Sanciones iniciadas, no levantadas y, si son temporales, no vencidas; la misma regla que el clasificador de estado de cuenta. |
 | `suspensionesPorVencer` | Sanciones `TEMPORAL` vigentes que vencen dentro de 24 h, ordenadas por vencimiento e id, máximo 100. `vigente` es `true` por construcción. |
 | `casosPendientes` | Casos de revisión en estado `PENDIENTE`. |
-| `solicitudesPrivacidadPendientes` | Solicitudes de privacidad con expediente abierto, es decir, todas las que no están `COMPLETADA`. Incluye las `RESUELTA` y `EN_EJECUCION`, porque aún requieren una acción administrativa. Es una decisión de este bloque: el contrato no define «pendiente» con más detalle. |
+| `solicitudesPrivacidadPendientes` | Solicitudes de privacidad sin cierre completo: `RECIBIDA`, `VERIFICANDO_IDENTIDAD`, `EN_REVISION`, `RESUELTA` y `EN_EJECUCION`. Excluye únicamente `COMPLETADA`. No equivale a tareas que requieran intervención manual inmediata: una solicitud resuelta aún puede requerir notificación o ejecución. Definición confirmada por José y fijada con una prueba por estado. |
 | `generadoEn` | El instante del servidor con el que se evaluó todo. |
 
 Solo se leen contadores y filas de sanción: nunca se cargan cuentas de jugadores, y no se devuelven correos, fechas de nacimiento ni nombres. Los contadores usan `bigint` convertido con comprobación de entero seguro.
