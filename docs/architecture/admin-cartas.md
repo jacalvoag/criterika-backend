@@ -33,7 +33,11 @@ Un error por requisito en un solo 422: `MISSING_BASE_IMAGE`, `MISSING_EVOLUTION_
 
 ## Advertencia de etapas
 
-Deshabilitar una etapa cuando alguna posterior sigue habilitada deja esas etapas temporalmente inaccesibles, y el contrato pide advertirlo. `AdminCard` no tiene campo para eso y no admite propiedades adicionales, así que la advertencia va en el encabezado `X-Admin-Warning: LATER_STAGES_UNREACHABLE`, calculado desde la carta devuelta (también en la repetición idempotente). Es una decisión pendiente de confirmar con el contrato.
+Deshabilitar una etapa cuando alguna posterior sigue habilitada deja esas etapas temporalmente inaccesibles, y el contrato pide advertirlo. `AdminCard` es un esquema cerrado sin campo para eso, así que la advertencia va en el encabezado `X-Admin-Warning: LATER_STAGES_UNREACHABLE`, documentado en el OpenAPI como `components/headers/AdminWarning` y referenciado en la respuesta 200 de `disableEvolution`.
+
+- Aparece solo al deshabilitar una etapa (`.../evolutions/{stage}/disable`) cuando existe una etapa posterior habilitada, calculado sobre la carta devuelta. Habilitar nunca lo emite.
+- En una repetición idempotente se recalcula sobre la respuesta original almacenada, de modo que el replay trae el mismo encabezado que el original.
+- No retira etapas adquiridas ni salta el orden secuencial de compra; la disponibilidad editorial no sustituye la autorización de compra del jugador.
 
 ## Pruebas
 
