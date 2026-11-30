@@ -96,13 +96,18 @@ class RegistrationConfigurationModule {}
         PostgresSecurityMailRepository,
         SecurityMailProtection,
         Mailer,
+        REGISTRATION_SETTINGS,
       ],
       useFactory: (
         p: Pool,
         r: PostgresSecurityMailRepository,
         c: SecurityMailProtection,
         m: Mailer,
-      ) => new SecurityMailWorker(p, r, c, m),
+        s: RegistrationSettings,
+      ) =>
+        new SecurityMailWorker(p, r, c, m, {
+          emailConfirmationUrl: s.privacy.emailConfirmationUrl,
+        }),
     },
     {
       provide: RegistrationMailProtection,

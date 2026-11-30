@@ -25,6 +25,37 @@ describe('composeSecurityMail', () => {
     expect(m.text).toContain('10 minutos');
     expect(m.text).not.toContain('http');
   });
+  it('canal de privacidad: código de seis dígitos, sin enlace ni sesión de juego', () => {
+    const m = composeSecurityMail({
+      kind: 'PRIVACY_INTAKE_CODE',
+      challengeId: ID,
+      destinationEmail: 'a@example.invalid',
+      code: '000042',
+      expiresAt: exp,
+    });
+    expect(m.subject).toContain('privacidad');
+    expect(m.text).toContain('000042');
+    expect(m.text).toContain('10 minutos');
+    expect(m.text).not.toContain('http');
+  });
+  it('confirmación de correo: token completo y enlace con fragmento solo si se configuró', () => {
+    const payload = {
+      kind: 'EMAIL_CONFIRMATION' as const,
+      challengeId: ID,
+      destinationEmail: 'nuevo@example.invalid',
+      token: 'pec1.token-opaco',
+      expiresAt: exp,
+    };
+    const plain = composeSecurityMail(payload);
+    expect(plain.text).toContain('pec1.token-opaco');
+    expect(plain.text).not.toContain('http');
+    const linked = composeSecurityMail(payload, {
+      emailConfirmationUrl: 'https://app.example.invalid/correo',
+    });
+    expect(linked.text).toContain(
+      'https://app.example.invalid/correo#token=pec1.token-opaco',
+    );
+  });
   it('código administrativo', () => {
     const m = composeSecurityMail({
       kind: 'ADMIN_CODE',
@@ -47,9 +78,14 @@ function build(row: Record<string, unknown> | null, sealed: Uint8Array | null) {
   const client = { query, release: vi.fn() } as unknown as PoolClient;
   const pool = { connect: async () => client } as unknown as Pool;
   const repository = {
-    candidates: vi.fn(async () => [{ id: ID, accountId: 'acc' }]),
+    candidates: vi.fn(async () => [{ id: ID, lockKey: 'acc' }]),
     load: vi.fn(async () =>
-      row && sealed ? { ...row, mensaje_envio_cifrado: sealed } : null,
+      row && (sealed || row.finalidad === 'RECTIFICACION_CORREO')
+        ? { ...row, mensaje_envio_cifrado: sealed }
+        : null,
+    ),
+    arm: vi.fn(async (_c: unknown, _id: string, _v: Buffer, at: Date) =>
+      new Date(at.getTime() + 600_000),
     ),
     sent: vi.fn(),
     failed: vi.fn(),
@@ -114,6 +150,60 @@ describe('SecurityMailWorker', () => {
       sealRecovery(),
     );
     expect(await wrongEmail.worker.drain(20)).toMatchObject({ failed: 1 });
+  });
+  it('envía el código del canal de privacidad sellado al crear el desafío', async () => {
+    const { worker, send } = build(
+      { ...goodRow, finalidad: 'ENTRADA_ARCO' },
+      protection.protectMail({
+        kind: 'PRIVACY_INTAKE_CODE',
+        challengeId: ID,
+        destinationEmail: 'a@example.invalid',
+        code: '000042',
+        expiresAt: exp,
+      }),
+    );
+    expect(await worker.drain(20)).toMatchObject({ sent: 1 });
+    expect(send.mock.calls[0][0].text).toContain('000042');
+  });
+  it('confirmación de correo: genera el token al enviar y guarda solo su verificador', async () => {
+    const { worker, repository, send } = build(
+      {
+        id: ID,
+        finalidad: 'RECTIFICACION_CORREO',
+        correo_destino: 'nuevo@example.invalid',
+        expira_en: exp,
+      },
+      null,
+    );
+    const at = new Date('2026-11-28T12:00:00Z');
+    expect(await worker.drain(20, () => at)).toMatchObject({ sent: 1 });
+    const [, armedId, verifier, armedAt] = repository.arm.mock.calls[0];
+    expect(armedId).toBe(ID);
+    expect(armedAt).toEqual(at);
+    const text = send.mock.calls[0][0].text as string;
+    const token = /pec1\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}/.exec(text)?.[0];
+    expect(token).toBeDefined();
+    const parsed = protection.readEmailConfirmationToken(token!);
+    expect(parsed?.challengeId).toBe(ID);
+    expect(
+      protection.emailConfirmationVerifier(ID, parsed!.secret).equals(verifier),
+    ).toBe(true);
+    expect(text).toContain('2026-11-28T12:10:00.000Z');
+    expect(send.mock.calls[0][0].to).toBe('nuevo@example.invalid');
+  });
+  it('confirmación de correo ya usada o vencida al armarla: se omite sin enviar', async () => {
+    const { worker, repository, send } = build(
+      {
+        id: ID,
+        finalidad: 'RECTIFICACION_CORREO',
+        correo_destino: 'nuevo@example.invalid',
+        expira_en: exp,
+      },
+      null,
+    );
+    repository.arm.mockResolvedValue(null as never);
+    expect(await worker.drain(20)).toEqual({ sent: 0, failed: 0, skipped: 1 });
+    expect(send).not.toHaveBeenCalled();
   });
   it('un mensaje vencido o ya usado se omite', async () => {
     const { worker, send } = build(null, null);

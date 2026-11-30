@@ -146,4 +146,75 @@ describe('SecurityMailProtection', () => {
       }
     });
   });
+
+  describe('canal externo de privacidad', () => {
+    const EMAIL = 'persona@example.invalid';
+    it('verificador del código ligado al desafío y al correo, separado de recuperación', () => {
+      const p = protection();
+      const v = p.privacyIntakeCodeVerifier(ID, EMAIL, '004217');
+      expect(v).toHaveLength(32);
+      expect(v.equals(p.privacyIntakeCodeVerifier(ID, EMAIL, '004218'))).toBe(
+        false,
+      );
+      expect(
+        v.equals(p.privacyIntakeCodeVerifier(ID, 'otra@example.invalid', '004217')),
+      ).toBe(false);
+      expect(v.equals(p.recoveryCodeVerifier(ID, ID, '004217'))).toBe(false);
+      expect(() => p.privacyIntakeCodeVerifier(ID, EMAIL, '12345')).toThrow();
+    });
+    it('token de entrada opaco: se reconoce solo con la clave y nunca se guarda tal cual', () => {
+      const p = protection();
+      const token = p.privacyIntakeToken(ID);
+      expect(token.length).toBeGreaterThanOrEqual(32);
+      expect(p.readPrivacyIntakeToken(token)).toBe(ID);
+      expect(p.privacyIntakeTokenVerifier(ID)).toHaveLength(32);
+      expect(p.privacyIntakeTokenVerifier(ID).toString('latin1')).not.toContain(
+        token,
+      );
+      const other = new SecurityMailProtection(
+        Buffer.alloc(32, 3),
+        Buffer.alloc(32, 2),
+      );
+      expect(other.readPrivacyIntakeToken(token)).toBeNull();
+      expect(p.readPrivacyIntakeToken(token.slice(0, -1) + 'A')).toBeNull();
+      expect(p.readPrivacyIntakeToken('Bearer x')).toBeNull();
+      expect(p.readPrivacyIntakeToken(`pit1.${ID}`)).toBeNull();
+    });
+    it('token de confirmación de correo: aleatorio, verificador por desafío', () => {
+      const p = protection();
+      const a = p.emailConfirmationSecret();
+      expect(a).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(a).not.toBe(p.emailConfirmationSecret());
+      const token = p.emailConfirmationToken(ID, a);
+      expect(p.readEmailConfirmationToken(token)).toEqual({
+        challengeId: ID,
+        secret: a,
+      });
+      expect(p.readEmailConfirmationToken(token.toUpperCase())).toBeNull();
+      expect(p.readEmailConfirmationToken('123456')).toBeNull();
+      expect(p.emailConfirmationVerifier(ID, a)).toHaveLength(32);
+      expect(
+        p.emailConfirmationVerifier(ID, a).equals(
+          p.emailConfirmationVerifier(ID, p.emailConfirmationSecret()),
+        ),
+      ).toBe(false);
+    });
+    it('sella y recupera el correo del código de entrada', () => {
+      const p = protection();
+      const sealed = p.protectMail({
+        kind: 'PRIVACY_INTAKE_CODE',
+        challengeId: ID,
+        destinationEmail: EMAIL,
+        code: '000042',
+        expiresAt: exp,
+      });
+      expect(p.recoverMail(ID, sealed)).toEqual({
+        kind: 'PRIVACY_INTAKE_CODE',
+        challengeId: ID,
+        destinationEmail: EMAIL,
+        code: '000042',
+        expiresAt: exp,
+      });
+    });
+  });
 });
