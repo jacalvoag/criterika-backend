@@ -204,13 +204,15 @@ Todas las rutas de esta matriz llevan el prefijo `/api/v1`. Los indicadores de c
 | POST | `/privacy/intake-challenges` | Verificar correo para canal alternativo de privacidad | PUBLICO; clave |
 | POST | `/privacy/intake-challenges/{challengeId}/resend` | Reenviar código del canal de privacidad | PUBLICO; clave |
 | POST | `/privacy/intake-challenges/{challengeId}/verify` | Obtener acceso limitado al canal de privacidad | PUBLICO; clave |
-
-La ayuda y las solicitudes propias (`/privacy/help` y `/me/privacy/requests*`) están implementadas; reglas, códigos y configuración en `docs/architecture/privacidad-jugador-http.md`.
 | POST | `/privacy/requests` | Crear solicitud desde correo verificado sin sesión de jugador | SOLICITANTE_PRIVACIDAD; clave |
 | GET | `/privacy/requests/{requestId}` | Consultar estado mínimo por canal alternativo | SOLICITANTE_PRIVACIDAD |
 | POST | `/privacy/requests/{requestId}/attachments` | Aportar documento privado para acreditar solicitud | JUGADOR/SOLICITANTE_PRIVACIDAD; clave |
 | POST | `/privacy/email-confirmations` | Confirmar nuevo correo de rectificación aprobada | PUBLICO; clave |
 | GET | `/privacy/requests` | Recuperar folios del canal alternativo verificado | SOLICITANTE_PRIVACIDAD |
+
+La ayuda y las solicitudes propias (`/privacy/help` y `/me/privacy/requests*`) están implementadas; reglas, códigos y configuración en `docs/architecture/privacidad-jugador-http.md`.
+
+El canal externo (`/privacy/intake-challenges*`, `/privacy/requests*` y `/privacy/email-confirmations`) está implementado; credenciales, límites, adjuntos y rectificación de correo en `docs/architecture/privacidad-canal-externo.md`.
 
 ### Medios
 

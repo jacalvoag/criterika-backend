@@ -37,7 +37,7 @@ Si falta cualquiera de ellos o no hay aviso vigente, responde `503 LEGAL_CONFIGU
 
 - `Idempotency-Key` obligatoria. Cuerpo que no es objeto: `400`. Propiedades adicionales (cuenta, fechas, estado), enums, longitudes y reglas de negocio: `422 VALIDATION_FAILED` con `errors[]` por ruta.
 - `RECTIFICACION` exige de 1 a 4 cambios (`NOMBRE`, `APELLIDOS`, `FECHA_NACIMIENTO`, `CORREO`) sin campos repetidos; los otros tipos no admiten rectificaciones. `finalidadesIds` solo aplica a `OPOSICION` y `REVOCACION`, y cada código debe existir en `finalidades`.
-- La rectificación se tramita en el expediente: el perfil no cambia al admitirla. Se guarda con los nombres internos que aplica `PrivacyCases.execute` (`nombre`, `apellidos`, `fecha_nacimiento`, `correo`). `execute` todavía rechaza `correo`: el cambio de correo espera la confirmación del correo rectificado (P5).
+- La rectificación se tramita en el expediente: el perfil no cambia al admitirla. Se guarda con los nombres internos que aplica `PrivacyCases.execute` (`nombre`, `apellidos`, `fecha_nacimiento`, `correo`). Desde P5, `execute` aplica `correo` solo cuando el nuevo correo lo confirma (`docs/architecture/privacidad-canal-externo.md`).
 - Una `CANCELACION` de `TODOS_MIS_DATOS` abierta no se duplica: otra igual es `409 PRIVACY_REQUEST_PENDING`. Su ejecución sigue siendo `enqueueCancellation`, el mismo servicio de la eliminación.
 - `202` con `PrivacyReceipt` (folio = ID, estado `RECIBIDA`, `limiteRespuestaEn` = recepción + 20 días) e `Idempotency-Replayed`. La recepción es el reloj del servidor tomado después de los bloqueos.
 

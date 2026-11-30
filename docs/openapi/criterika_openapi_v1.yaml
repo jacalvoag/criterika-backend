@@ -3062,8 +3062,10 @@ paths:
       tags:
       - Privacidad
       summary: Verificar correo para canal alternativo de privacidad
-      description: Respuesta equivalente para cualquier correo. No prueba identidad del titular ni informa si hay
-        cuenta. Código de diez minutos y límites de frecuencia.
+      description: 'Respuesta equivalente para cualquier correo. No prueba identidad del titular ni informa si hay
+        cuenta. Código de seis dígitos y diez minutos, enviado por el worker de correo después del commit; solo
+        el último código del correo queda abierto. Por correo: 60 segundos entre códigos y cinco por hora (429
+        RATE_LIMITED con Retry-After). Límite por dirección: 20 por minuto.'
       x-roles:
       - PUBLICO
       security: []
@@ -3110,7 +3112,9 @@ paths:
       tags:
       - Privacidad
       summary: Reenviar código del canal de privacidad
-      description: Espera de 60 segundos; invalida anterior. No crea una sesión de jugador.
+      description: 'Espera de 60 segundos (429 con Retry-After); invalida el anterior y emite un desafío nuevo
+        (otro id) con otro código. Desafío inexistente, usado, vencido o agotado: 404. No crea una sesión de jugador.
+        Límite por dirección: 20 por minuto.'
       x-roles:
       - PUBLICO
       security: []
@@ -3157,7 +3161,10 @@ paths:
       tags:
       - Privacidad
       summary: Obtener acceso limitado al canal de privacidad
-      description: Obtener acceso limitado al canal de privacidad
+      description: 'Código correcto: PrivacyIntakeSession de 30 minutos para las rutas de privacidad de ese correo.
+        Código erróneo, desafío inexistente o usado: 401 CODE_INVALID; el quinto fallo cierra el desafío. Código
+        correcto pero vencido: 401 CODE_EXPIRED. El replay con la misma clave devuelve el mismo token, que no se
+        almacena. Límite por dirección: 20 por minuto.'
       x-roles:
       - PUBLICO
       security: []
@@ -3214,8 +3221,11 @@ paths:
       tags:
       - Privacidad
       summary: Crear solicitud desde correo verificado sin sesión de jugador
-      description: Acepta titular sin cuenta accesible o representante. Identidad/representación se revisa antes
-        de entrega; token de correo no autoriza exportación ni consulta del perfil.
+      description: 'Acepta titular sin cuenta accesible o representante. Identidad/representación se revisa antes
+        de entrega; token de correo no autoriza exportación ni consulta del perfil. No vincula una cuenta por coincidir
+        el correo: el operador fija la cuenta titular al verificar identidad. Mismas reglas de tipo que la solicitud
+        propia (422 con errors); CANCELACION de TODOS_MIS_DATOS abierta para el mismo correo: 409 PRIVACY_REQUEST_PENDING.
+        Token ausente, vencido o de jugador: 401 con WWW-Authenticate Bearer. Límite por dirección: 20 por minuto.'
       x-roles:
       - SOLICITANTE_PRIVACIDAD
       security:
@@ -3271,7 +3281,8 @@ paths:
       summary: Recuperar folios del canal alternativo verificado
       description: Solo estados mínimos ligados al correo verificado mientras se conserve ese vínculo por finalidad
         del trámite. Permite recuperar folio perdido tras revocar sesiones por eliminación. Al terminar conservación,
-        no revela registros inexistentes ni permite recuperar datos borrados.
+        no revela registros inexistentes ni permite recuperar datos borrados. Incluye los expedientes creados con
+        sesión cuyo canal de notificación es ese correo. Más recientes primero; cursor opaco; limit 1–100.
       x-roles:
       - SOLICITANTE_PRIVACIDAD
       security:
@@ -3313,7 +3324,7 @@ paths:
       - Privacidad
       summary: Consultar estado mínimo por canal alternativo
       description: Solo solicitudes ligadas al correo del token. Sin detalles personales de la cuenta. Repetir verificación
-        al vencer el token.
+        al vencer el token. Expediente de otro correo o inexistente, 404 sin distinguirlos.
       x-roles:
       - SOLICITANTE_PRIVACIDAD
       security:
@@ -3360,9 +3371,14 @@ paths:
       tags:
       - Privacidad
       summary: Aportar documento privado para acreditar solicitud
-      description: Propiedad por cuenta o correo de entrada. Máximo cinco adjuntos y 10 MiB por archivo. Privados,
+      description: 'Propiedad por cuenta o correo de entrada. Máximo cinco adjuntos y 10 MiB por archivo. Privados,
         sin contenido activo; eliminarlos al cesar necesidad y como máximo 30 días tras cierre salvo bloqueo fundado.
-        Nunca PDF/documento de identidad en logs.
+        Nunca PDF/documento de identidad en logs. El tipo se decide por firma, no por nombre ni Content-Type (415):
+        las imágenes se recodifican sin metadatos; el PDF exige estructura válida y se rechaza con JavaScript, acciones,
+        archivos incrustados, XFA, cifrado o filtros opacos (422 con errors en archivo). Sexto documento: 422 TOO_MANY;
+        expediente concluido: 409; expediente de otro titular o correo: 404. Cuerpo declarado mayor al límite: 413
+        con Connection close. Se sirve solo por GET /media/{mediaId} al jugador que lo aportó, nunca por URL. Límite
+        por dirección: 20 por minuto.'
       x-roles:
       - JUGADOR
       - SOLICITANTE_PRIVACIDAD
@@ -7667,7 +7683,9 @@ paths:
       summary: Confirmar nuevo correo de rectificación aprobada
       description: Token de un uso diez minutos emitido solo por ejecución de rectificación aprobada al nuevo correo.
         Comprueba unicidad antes de aplicar y revoca sesiones anteriores; registra actor sistema con administrador/expediente
-        de origen. No permite cambiar otro campo ni crear cuenta.
+        de origen. No permite cambiar otro campo ni crear cuenta. Token inexistente, alterado o usado, 401 CODE_INVALID;
+        vencido, 401 CODE_EXPIRED (el operador lo reemite al volver a ejecutar); correo ya usado por otra cuenta, 409.
+        Con PRIVACY_EMAIL_CONFIRMATION_URL el correo incluye un enlace con el token en el fragmento.
       x-roles:
       - PUBLICO
       security: []
