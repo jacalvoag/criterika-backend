@@ -26,10 +26,16 @@ interface InsertedRow {
 }
 
 export class PostgresAdminMediaRepository {
-  /** Registers an already stored, already re-encoded image as active. */
-  async insert(
+  /**
+   * Durable intent recorded before any binary is written. The row is
+   * `REGISTRADO` and invisible to cards (they require `ACTIVO`); whatever
+   * happens to the upload afterwards, the retention cycle can find the object
+   * through this row.
+   */
+  async reserve(
     tx: PoolClient,
     media: {
+      id: string;
       objectKey: string;
       uso: MediaUse;
       contentType: string;
@@ -38,12 +44,12 @@ export class PostgresAdminMediaRepository {
       height: number;
       sha256: Buffer;
     },
-  ): Promise<MediaRow> {
-    const { rows } = await tx.query<InsertedRow>(
-      `INSERT INTO criterika.archivos(clave_objeto,uso,tipo_contenido,bytes,ancho,alto,sha256,estado)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,'ACTIVO')
-       RETURNING id,tipo_contenido,bytes,creado_en,ancho,alto`,
+  ): Promise<void> {
+    await tx.query(
+      `INSERT INTO criterika.archivos(id,clave_objeto,uso,tipo_contenido,bytes,ancho,alto,sha256,estado)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'REGISTRADO')`,
       [
+        media.id,
         media.objectKey,
         media.uso,
         media.contentType,
@@ -53,15 +59,41 @@ export class PostgresAdminMediaRepository {
         media.sha256,
       ],
     );
-    const row = rows[0]!;
-    return {
-      id: row.id,
-      tipoContenido: row.tipo_contenido,
-      bytes: Number(row.bytes),
-      creadoEn: row.creado_en,
-      ancho: row.ancho,
-      alto: row.alto,
-    };
+  }
+
+  /** Makes a reserved file usable. Null when it is no longer `REGISTRADO`. */
+  async activate(tx: PoolClient, id: string): Promise<MediaRow | null> {
+    const { rows } = await tx.query<InsertedRow>(
+      `UPDATE criterika.archivos SET estado='ACTIVO'
+       WHERE id=$1 AND estado='REGISTRADO'
+       RETURNING id,tipo_contenido,bytes,creado_en,ancho,alto`,
+      [id],
+    );
+    const row = rows[0];
+    return row
+      ? {
+          id: row.id,
+          tipoContenido: row.tipo_contenido,
+          bytes: Number(row.bytes),
+          creadoEn: row.creado_en,
+          ancho: row.ancho,
+          alto: row.alto,
+        }
+      : null;
+  }
+
+  /**
+   * Hands an unconfirmed reservation to the retention cycle, which removes the
+   * binary if it exists. Conditional on `REGISTRADO`, so it never touches a
+   * file that was confirmed, even when the answer to a COMMIT was lost. The
+   * grace keeps the cycle away from a PUT that may still be landing.
+   */
+  async abandon(tx: PoolClient, id: string, notBefore: Date): Promise<void> {
+    await tx.query(
+      `UPDATE criterika.archivos SET estado='PENDIENTE_BORRADO',eliminar_despues_de=$2
+       WHERE id=$1 AND estado='REGISTRADO'`,
+      [id, notBefore],
+    );
   }
 
   /**
@@ -74,7 +106,7 @@ export class PostgresAdminMediaRepository {
   async lockDeletable(tx: PoolClient, id: string): Promise<boolean> {
     const { rowCount } = await tx.query(
       `SELECT 1 FROM criterika.archivos
-       WHERE id=$1 AND uso = ANY($2::text[]) AND estado IN ('REGISTRADO','ACTIVO')
+       WHERE id=$1 AND uso = ANY($2::text[]) AND estado='ACTIVO'
        FOR UPDATE`,
       [id, MEDIA_USES],
     );
@@ -96,7 +128,7 @@ export class PostgresAdminMediaRepository {
   async scheduleDeletion(tx: PoolClient, id: string, at: Date): Promise<void> {
     await tx.query(
       `UPDATE criterika.archivos SET estado='PENDIENTE_BORRADO',eliminar_despues_de=$2
-       WHERE id=$1 AND estado IN ('REGISTRADO','ACTIVO')`,
+       WHERE id=$1 AND estado='ACTIVO'`,
       [id, at],
     );
   }

@@ -6,6 +6,8 @@ const admin = { accountId: 'a', sessionId: 's' } as never;
 const service = (storage: unknown) =>
   new AdminMediaService({
     executor: { execute: vi.fn() } as never,
+    runner: { run: vi.fn() } as never,
+    sessions: {} as never,
     media: {} as never,
     processor: new MediaImageProcessor(),
     storage: storage as never,
@@ -16,6 +18,8 @@ describe('AdminMediaService.upload', () => {
     const execute = vi.fn();
     const result = await new AdminMediaService({
       executor: { execute } as never,
+      runner: { run: vi.fn() } as never,
+      sessions: {} as never,
       media: {} as never,
       processor: new MediaImageProcessor(),
       storage: undefined,

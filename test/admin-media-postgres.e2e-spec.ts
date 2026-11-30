@@ -5,8 +5,14 @@ import { Test } from '@nestjs/testing';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
-import { TransactionRunner } from '../src/database/transaction-runner.js';
+import {
+  TransactionCommitUncertainError,
+  TransactionRunner,
+} from '../src/database/transaction-runner.js';
 import sharp from 'sharp';
+import { vi } from 'vitest';
+import { FileDeletionService } from '../src/modules/system/file-deletion.service.js';
+import { PostgresIntegralRetentionRepository } from '../src/modules/system/repositories/integral-retention.repository.js';
 import { PostgresFileDeletionRepository } from '../src/modules/system/repositories/file-deletion.repository.js';
 import { MEDIA_OBJECT_STORAGE } from '../src/modules/media/admin-media.service.js';
 import type { WritableObjectStorage } from '../src/modules/system/object-storage.port.js';
@@ -19,7 +25,6 @@ const ADMIN = '00000000-0000-4000-8000-000000000001';
 const PLAYER = '00000000-0000-4000-8000-0000000000c1';
 const id = (n: number) =>
   '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
-const MOTIVO = 'Motivo suficiente de la prueba.';
 const KEY = () => randomUUID();
 
 function localOperatorUrl(): string {
@@ -38,13 +43,19 @@ describe.skipIf(!integrationEnabled)(
   () => {
     let app: INestApplication;
     const objects = new Map<string, { body: Buffer; type: string }>();
-    const control = { failPut: false };
+    const control: {
+      failPut: boolean;
+      lostAck: boolean;
+      afterPut?: () => void;
+    } = { failPut: false, lostAck: false };
     const storage: WritableObjectStorage = {
       prefix: 'privacy/',
       put: async (key, body, type) => {
         if (control.failPut) throw new Error('fallo de prueba');
         if (objects.has(key)) throw new Error('existe');
         objects.set(key, { body, type });
+        if (control.lostAck) throw new Error('acuse perdido');
+        control.afterPut?.();
       },
       delete: async (key) => (objects.delete(key) ? 'DELETED' : 'ABSENT'),
     };
@@ -53,12 +64,6 @@ describe.skipIf(!integrationEnabled)(
     let adminSession: string;
     let playerToken: string;
     const api = '/api/v1/admin';
-    type Call = {
-      key?: string;
-      body?: object;
-      token?: string;
-      match?: string;
-    };
     const one = async (sql: string, params: unknown[] = []) =>
       (await operator.query(sql, params)).rows[0] as Record<string, any>;
     const count = async (sql: string, params: unknown[] = []) =>
@@ -248,6 +253,47 @@ describe.skipIf(!integrationEnabled)(
         .set('Idempotency-Key', o.key ?? KEY());
     const files = () =>
       count('SELECT count(*)::int AS n FROM criterika.archivos');
+    const stateOf = (estado: string) =>
+      count(
+        'SELECT count(*)::int AS n FROM criterika.archivos WHERE estado=$1',
+        [estado],
+      );
+    /** Nothing confirmed, no reservation left open, no binary left over. */
+    const settled = async () => [
+      await keys(),
+      await stateOf('ACTIVO'),
+      await stateOf('REGISTRADO'),
+      objects.size,
+    ];
+    const minutes = (n: number) => new Date(Date.now() + n * 60_000);
+    const cycle = (at: Date) =>
+      new FileDeletionService(
+        new TransactionRunner(operator),
+        new PostgresFileDeletionRepository(),
+        storage,
+      ).cycle(50, () => at);
+    const sweep = async (at: Date) => {
+      const client = await operator.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          "SELECT criterika.establecer_contexto('MANTENIMIENTO',NULL,gen_random_uuid(),'Barrido de prueba.')",
+        );
+        const n =
+          await new PostgresIntegralRetentionRepository().sweepUnusedMedia(
+            client,
+            at,
+            50,
+          );
+        await client.query('COMMIT');
+        return n;
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    };
     const keys2 = () => keys();
     const nothing = async () => [
       await audits(),
@@ -266,12 +312,15 @@ describe.skipIf(!integrationEnabled)(
       seed(`INSERT INTO criterika.unidades(id,nombre,descripcion,orden,estado) VALUES ('${id(n + 1)}','U','D',1,'BORRADOR');
         INSERT INTO criterika.cartas(id,unidad_id,nombre_borrador,descripcion_borrador,${column})
         VALUES ('${id(n)}','${id(n + 1)}','C','D','${id(mediaId)}')`);
-    const failAudit = async <T>(run: () => Promise<T>): Promise<T> => {
+    const failAudit = async <T>(
+      run: () => Promise<T>,
+      when = 'true',
+    ): Promise<T> => {
       await operator.query(`
         CREATE OR REPLACE FUNCTION criterika.prueba_falla_auditoria() RETURNS trigger
           LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fallo de prueba' USING ERRCODE='XX000'; END $$;
         CREATE TRIGGER prueba_falla_auditoria BEFORE INSERT ON criterika.eventos_auditoria
-          FOR EACH ROW EXECUTE FUNCTION criterika.prueba_falla_auditoria();`);
+          FOR EACH ROW WHEN (${when}) EXECUTE FUNCTION criterika.prueba_falla_auditoria();`);
       try {
         return await run();
       } finally {
@@ -285,6 +334,8 @@ describe.skipIf(!integrationEnabled)(
     beforeEach(() => {
       objects.clear();
       control.failPut = false;
+      control.lostAck = false;
+      delete control.afterPut;
     });
 
     it('una sesión de jugador no es administrativa: 401 en ambas operaciones y sin efectos', async () => {
@@ -494,7 +545,6 @@ describe.skipIf(!integrationEnabled)(
           [201, 'true'],
         );
         expect(replay.body).toEqual(first.body);
-        expect([await files(), objects.size]).toEqual([1, 1]);
         for (const other of [
           { file: await png(9, 9) },
           { file, uso: 'EVOLUCION' },
@@ -505,10 +555,23 @@ describe.skipIf(!integrationEnabled)(
             'IDEMPOTENCY_KEY_REUSED',
           ]);
         }
-        expect([await files(), objects.size]).toEqual([1, 1]);
+        expect([
+          await stateOf('ACTIVO'),
+          await stateOf('REGISTRADO'),
+          objects.size,
+        ]).toEqual([1, 0, 1]);
+        // Each repeat reserved a row that never got a binary; the cycle clears them and keeps the confirmed file.
+        const result = await cycle(minutes(10));
+        expect(result.failures).toEqual([]);
+        expect([
+          await stateOf('ACTIVO'),
+          await stateOf('BORRADO'),
+          objects.size,
+        ]).toEqual([1, 3, 1]);
+        expect(objects.has(`privacy/media/${first.body.id}`)).toBe(true);
       });
 
-      it('dos cargas simultáneas con la misma clave dejan un solo archivo y un solo binario', async () => {
+      it('dos cargas simultáneas con la misma clave dejan un solo archivo activo y un solo binario', async () => {
         const file = await png();
         const key = KEY();
         const results = await Promise.all([
@@ -516,22 +579,252 @@ describe.skipIf(!integrationEnabled)(
           upload({ file, key }),
         ]);
         expect(results.map((r) => r.status)).toContain(201);
-        expect([await files(), objects.size]).toEqual([1, 1]);
+        expect([
+          await stateOf('ACTIVO'),
+          await stateOf('REGISTRADO'),
+          objects.size,
+        ]).toEqual([1, 0, 1]);
       });
 
-      it('si el almacenamiento falla: 503, sin archivo, sin clave y sin evidencia', async () => {
+      it('si el almacenamiento rechaza el PUT: 503, nada confirmado y la reserva queda para el ciclo', async () => {
         control.failPut = true;
-        const before = await nothing();
         const r = await upload({ file: await png() });
         expect([r.status, r.body.code]).toEqual([503, 'SERVICE_UNAVAILABLE']);
-        expect(await nothing()).toEqual(before);
+        expect(await settled()).toEqual([0, 0, 0, 0]);
+        expect(await stateOf('PENDIENTE_BORRADO')).toBe(1);
+        expect((await cycle(minutes(10))).failures).toEqual([]);
+        expect(await stateOf('BORRADO')).toBe(1);
       });
 
-      it('si falla la auditoría: 500, ningún archivo registrado y el binario escrito se elimina', async () => {
+      it('PUT aceptado cuyo acuse se pierde: 503 y el ciclo retira el binario aunque no haya archivo confirmado', async () => {
+        control.lostAck = true;
+        const r = await upload({ file: await png() });
+        expect(r.status).toBe(503);
+        expect(await settled()).toEqual([0, 0, 0, 1]);
+        const early = await cycle(minutes(1));
+        expect(early.deleted + early.alreadyAbsent).toBe(0);
+        expect(objects.size).toBe(1);
+        const result = await cycle(minutes(10));
+        expect(result.deleted).toBe(1);
+        expect(await settled()).toEqual([0, 0, 0, 0]);
+      });
+
+      it('si falla la reserva (auditoría): 500, sin archivo, sin clave y sin binario', async () => {
         const before = await nothing();
         const r = await failAudit(async () => upload({ file: await png() }));
         expect(r.status).toBe(500);
         expect(await nothing()).toEqual(before);
+      });
+
+      it('si falla la confirmación de la clave tras el PUT: 500, nada confirmado y el ciclo retira el binario', async () => {
+        await operator.query(`
+          CREATE OR REPLACE FUNCTION criterika.prueba_falla_clave() RETURNS trigger
+            LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fallo de prueba' USING ERRCODE='XX000'; END $$;
+          CREATE TRIGGER prueba_falla_clave BEFORE UPDATE ON criterika.controles_idempotencia
+            FOR EACH ROW EXECUTE FUNCTION criterika.prueba_falla_clave();`);
+        let r: request.Response;
+        try {
+          r = await upload({ file: await png() });
+        } finally {
+          await operator.query(
+            'DROP TRIGGER prueba_falla_clave ON criterika.controles_idempotencia; DROP FUNCTION criterika.prueba_falla_clave();',
+          );
+        }
+        expect(r.status).toBe(500);
+        expect(await settled()).toEqual([0, 0, 0, 1]);
+        expect(await stateOf('PENDIENTE_BORRADO')).toBe(1);
+        expect((await cycle(minutes(10))).deleted).toBe(1);
+        expect(objects.size).toBe(0);
+      });
+
+      it('si la sesión vence tras escribir el binario: 401, nada confirmado y el ciclo retira el binario', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        control.afterPut = () => vi.setSystemTime(Date.now() + 9 * 3_600_000);
+        let r: request.Response;
+        try {
+          r = await upload({ file: await png() });
+        } finally {
+          vi.useRealTimers();
+        }
+        expect(r.status).toBe(401);
+        expect(await settled()).toEqual([0, 0, 0, 1]);
+        expect(await stateOf('PENDIENTE_BORRADO')).toBe(1);
+        expect((await cycle(minutes(10 * 60))).deleted).toBe(1);
+        expect(objects.size).toBe(0);
+      });
+
+      it('si además falla la compensación, la reserva sigue abierta y el barrido la recupera', async () => {
+        const r = await failAudit(
+          async () => upload({ file: await png() }),
+          "NEW.accion='UPDATE'",
+        );
+        expect(r.status).toBe(500);
+        expect(await settled()).toEqual([0, 0, 1, 1]);
+        const fresh = await sweep(minutes(30));
+        expect([fresh, await stateOf('REGISTRADO')]).toEqual([0, 1]);
+        expect(await sweep(minutes(61))).toBe(1);
+        expect(await stateOf('PENDIENTE_BORRADO')).toBe(1);
+        expect((await cycle(minutes(61))).deleted).toBe(1);
+        expect(await settled()).toEqual([0, 0, 0, 0]);
+      });
+
+      it('COMMIT confirmado cuyo acuse se pierde: el archivo sigue activo, el reintento repite y nada se retira', async () => {
+        const runner = app.get(TransactionRunner);
+        const original = runner.run.bind(runner);
+        const spy = vi
+          .spyOn(runner, 'run')
+          .mockImplementation(async (ctx, work) => {
+            const result = await original(ctx, work);
+            if (
+              result &&
+              typeof result === 'object' &&
+              (result as { kind?: string }).kind === 'done'
+            )
+              throw new TransactionCommitUncertainError();
+            return result;
+          });
+        const file = await png();
+        const key = KEY();
+        let lost: request.Response;
+        try {
+          lost = await upload({ file, key });
+        } finally {
+          spy.mockRestore();
+        }
+        expect(lost.status).toBe(500);
+        expect([
+          await stateOf('ACTIVO'),
+          await stateOf('REGISTRADO'),
+          objects.size,
+        ]).toEqual([1, 0, 1]);
+        const retry = await upload({ file, key });
+        expect([retry.status, retry.headers['idempotency-replayed']]).toEqual([
+          201,
+          'true',
+        ]);
+        const confirmed = retry.body.id as string;
+        expect((await cycle(minutes(10))).failures).toEqual([]);
+        expect(
+          await one('SELECT estado FROM criterika.archivos WHERE id=$1', [
+            confirmed,
+          ]),
+        ).toEqual({ estado: 'ACTIVO' });
+        expect([...objects.keys()]).toEqual([`privacy/media/${confirmed}`]);
+      });
+    });
+
+    describe('barrido de medios sin uso', () => {
+      const T0 = '2030-01-01T00:00:00Z';
+      const seedAt = (
+        n: number,
+        o: { uso?: string; estado?: string; created?: string } = {},
+      ) =>
+        seed(`INSERT INTO criterika.archivos(id,clave_objeto,uso,tipo_contenido,bytes,ancho,alto,sha256,estado,creado_en)
+          VALUES ('${id(n)}','privacy/media/${id(n)}','${o.uso ?? 'CARTA_BASE'}','image/png',100,8,6,decode(repeat('ab',32),'hex'),'${o.estado ?? 'ACTIVO'}','${o.created ?? T0}')`);
+      const at = (ms: number) => new Date(Date.parse(T0) + ms);
+      const H = 3_600_000;
+      const stateById = async (n: number) =>
+        (
+          await one('SELECT estado FROM criterika.archivos WHERE id=$1', [
+            id(n),
+          ])
+        ).estado;
+
+      it('24 horas menos un instante no se barre; la frontera exacta sí', async () => {
+        await seedAt(0x900);
+        expect(await sweep(at(24 * H - 1))).toBe(0);
+        expect(await stateById(0x900)).toBe('ACTIVO');
+        expect(await sweep(at(24 * H))).toBe(1);
+        expect(await stateById(0x900)).toBe('PENDIENTE_BORRADO');
+      });
+
+      it('una reserva sin confirmar se barre a la hora, no antes', async () => {
+        await seedAt(0x900, { estado: 'REGISTRADO' });
+        expect(await sweep(at(H - 1))).toBe(0);
+        expect(await sweep(at(H))).toBe(1);
+      });
+
+      it('conserva lo referenciado por borrador, publicación o etapa, sin importar su antigüedad', async () => {
+        await seedAt(0x900);
+        await seedAt(0x901);
+        await seedAt(0x902);
+        await seedCardUsing(0x910, 0x900, 'imagen_base_borrador_id');
+        await seedCardUsing(0x912, 0x901, 'imagen_base_publicada_id');
+        await seed(
+          `INSERT INTO criterika.etapas_carta(carta_id,numero,imagen_borrador_id) VALUES ('${id(0x910)}',1,'${id(0x902)}')`,
+        );
+        expect(await sweep(at(400 * 24 * H))).toBe(0);
+        for (const n of [0x900, 0x901, 0x902])
+          expect(await stateById(n)).toBe('ACTIVO');
+      });
+
+      it('solo toca medios de contenido: ni avatares, ni evidencia de privacidad, ni lo ya programado o borrado', async () => {
+        await seedAt(0x900, { uso: 'AVATAR' });
+        await seedAt(0x901, { uso: 'EVIDENCIA_PRIVACIDAD' });
+        await seedAt(0x902, { estado: 'PENDIENTE_BORRADO' });
+        await seedAt(0x903, { estado: 'BORRADO' });
+        expect(await sweep(at(400 * 24 * H))).toBe(0);
+      });
+
+      it('una asignación concurrente gana: con la fila bloqueada se omite y después queda referenciada', async () => {
+        await seedAt(0x900);
+        const holder = await operator.connect();
+        try {
+          await holder.query('BEGIN');
+          await holder.query(
+            'SELECT 1 FROM criterika.archivos WHERE id=$1 FOR SHARE',
+            [id(0x900)],
+          );
+          expect(await sweep(at(30 * H))).toBe(0);
+          await holder.query(
+            "SELECT criterika.establecer_contexto('MANTENIMIENTO',NULL,gen_random_uuid(),'Datos ficticios.')",
+          );
+          await holder.query('SET LOCAL session_replication_role=replica');
+          await holder.query(
+            `INSERT INTO criterika.unidades(id,nombre,descripcion,orden,estado) VALUES ('${id(0x911)}','U','D',1,'BORRADOR')`,
+          );
+          await holder.query(
+            `INSERT INTO criterika.cartas(id,unidad_id,nombre_borrador,descripcion_borrador,imagen_base_borrador_id) VALUES ('${id(0x910)}','${id(0x911)}','C','D','${id(0x900)}')`,
+          );
+          await holder.query('COMMIT');
+        } finally {
+          holder.release();
+        }
+        expect(await sweep(at(30 * H))).toBe(0);
+        expect(await stateById(0x900)).toBe('ACTIVO');
+      });
+
+      it('lo barrido se retira con el ciclo; un fallo físico queda pendiente y se reintenta', async () => {
+        await seedAt(0x900);
+        objects.set(`privacy/media/${id(0x900)}`, {
+          body: Buffer.from('x'),
+          type: 'image/png',
+        });
+        expect(await sweep(at(25 * H))).toBe(1);
+        const failing = vi
+          .spyOn(storage, 'delete')
+          .mockRejectedValueOnce(new Error('sin servicio'));
+        const first = await cycle(at(26 * H));
+        failing.mockRestore();
+        expect(first.failures.length).toBeGreaterThan(0);
+        expect(await stateById(0x900)).toBe('PENDIENTE_BORRADO');
+        expect(objects.size).toBe(1);
+        const second = await cycle(at(27 * H));
+        expect(second.failures).toEqual([]);
+        expect(await stateById(0x900)).toBe('BORRADO');
+        expect(objects.size).toBe(0);
+      });
+
+      it('lo pendiente cuenta para el estado de la tarea', async () => {
+        await seedAt(0x900);
+        const client = await operator.connect();
+        try {
+          const repo = new PostgresIntegralRetentionRepository();
+          expect(await repo.pending(client, at(23 * H))).toBe(0);
+          expect(await repo.pending(client, at(24 * H))).toBe(1);
+        } finally {
+          client.release();
+        }
       });
     });
 

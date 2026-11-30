@@ -532,6 +532,8 @@ export class RegistrationHttpModule {
                 sessions,
                 idempotency,
               }),
+              runner,
+              sessions,
               media,
               processor: new MediaImageProcessor(),
               storage: storage ?? undefined,

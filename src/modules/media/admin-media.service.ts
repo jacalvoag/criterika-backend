@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { administratorStillAuthorized } from '../security/admin-revalidation.js';
 import type { VerifiedAdmin } from '../security/admin-session-verifier.js';
 import type {
+  AdminWriteDependencies,
   AdminWriteExecutor,
   AdminWriteRejectionCode,
   ProblemDetailError,
@@ -9,6 +11,7 @@ import { runAdminWrite } from '../security/admin-write-service.js';
 import type { WritableObjectStorage } from '../system/object-storage.port.js';
 import {
   MediaRejected,
+  type ProcessedImage,
   type MediaImageProcessor,
   type MediaRejectionCode,
 } from './media-image-processor.js';
@@ -41,6 +44,8 @@ export type MediaWriteResult =
 
 export interface AdminMediaDependencies {
   executor: AdminWriteExecutor;
+  runner: AdminWriteDependencies['runner'];
+  sessions: AdminWriteDependencies['sessions'];
   media: PostgresAdminMediaRepository;
   processor: MediaImageProcessor;
   /** Absent when no private bucket is configured: uploads answer 503. */
@@ -61,6 +66,8 @@ const project = (row: MediaRow): MediaView => ({
 });
 
 const PUT_TIMEOUT_MS = 20_000;
+/** Longer than the PUT timeout: a request the storage still holds cannot land after the cleanup. */
+const ABANDON_GRACE_MS = 5 * 60_000;
 
 export class AdminMediaService {
   private readonly clock: () => Date;
@@ -70,11 +77,17 @@ export class AdminMediaService {
   }
 
   /**
-   * The image is decoded and re-encoded before anything is claimed, so a
-   * rejected file leaves no trace. The object is written inside the claimed
-   * write: a replay never writes a second binary. When the change rolls back
-   * for a certain reason the binary is deleted; when the outcome of the commit
-   * is unknown it is kept, because the row may exist.
+   * The image is decoded and re-encoded before anything is recorded, so a
+   * rejected file leaves no trace. Then:
+   *
+   * 1. A `REGISTRADO` row with the object key is committed. It is the durable
+   *    intent: whatever happens next, the retention cycle finds the object
+   *    through it (a crash, a PUT whose answer was lost, a failed cleanup).
+   * 2. With the idempotency key claimed, the object is written and the row
+   *    activated in one transaction; a replay never writes a second binary.
+   * 3. Unless the upload was confirmed, the reservation is handed to the
+   *    retention cycle. That update only touches `REGISTRADO`, so it cannot
+   *    retire a file whose COMMIT succeeded without us hearing about it.
    */
   async upload(
     admin: VerifiedAdmin,
@@ -99,7 +112,18 @@ export class AdminMediaService {
         ],
       };
     }
-    const objectKey = `${storage.prefix}media/${randomUUID()}`;
+    const id = randomUUID();
+    const objectKey = `${storage.prefix}media/${id}`;
+    if (
+      !(await this.reserve(admin, input.requestId, {
+        id,
+        objectKey,
+        image,
+        uso: input.uso,
+      }))
+    )
+      return { kind: 'rejected', code: 'AUTHENTICATION_REQUIRED' };
+    let confirmed = false;
     try {
       const result = await runAdminWrite<MediaRow, MediaView>(
         this.d.executor,
@@ -125,31 +149,86 @@ export class AdminMediaService {
             } catch {
               throw new MediaStorageFailed();
             }
-            try {
-              return {
-                kind: 'saved',
-                value: await this.d.media.insert(tx, {
-                  objectKey,
-                  uso: input.uso,
-                  contentType: image.contentType,
-                  bytes: image.bytes.length,
-                  width: image.width,
-                  height: image.height,
-                  sha256: image.sha256,
-                }),
-              };
-            } catch (error) {
-              await this.discard(storage, objectKey);
-              throw error;
-            }
+            const row = await this.d.media.activate(tx, id);
+            return row
+              ? { kind: 'saved', value: row }
+              : { kind: 'state_conflict' };
           },
           project: (row) => project(row) as unknown as never,
         },
       );
+      confirmed = result.kind === 'saved' && !result.replayed;
       return result;
     } catch (error) {
       if (error instanceof MediaStorageFailed) return { kind: 'unavailable' };
       throw error;
+    } finally {
+      if (!confirmed) await this.abandon(admin, input.requestId, id);
+    }
+  }
+
+  private async reserve(
+    admin: VerifiedAdmin,
+    requestId: string,
+    r: {
+      id: string;
+      objectKey: string;
+      image: ProcessedImage;
+      uso: MediaUse;
+    },
+  ): Promise<boolean> {
+    const clock = this.clock;
+    return this.d.runner.run(
+      {
+        tipo: 'ADMINISTRADOR',
+        actorId: admin.accountId,
+        requestId,
+        motivo: 'Reservar la carga de un medio.',
+      },
+      async (tx) => {
+        if (
+          !(await administratorStillAuthorized(
+            tx,
+            admin,
+            this.d.sessions,
+            clock,
+          ))
+        )
+          return false;
+        await this.d.media.reserve(tx, {
+          id: r.id,
+          objectKey: r.objectKey,
+          uso: r.uso,
+          contentType: r.image.contentType,
+          bytes: r.image.bytes.length,
+          width: r.image.width,
+          height: r.image.height,
+          sha256: r.image.sha256,
+        });
+        return true;
+      },
+    );
+  }
+
+  /** Best effort: when it fails the sweep of stale reservations is the backstop. */
+  private async abandon(admin: VerifiedAdmin, requestId: string, id: string) {
+    try {
+      await this.d.runner.run(
+        {
+          tipo: 'ADMINISTRADOR',
+          actorId: admin.accountId,
+          requestId,
+          motivo: 'Descartar una carga de medio no confirmada.',
+        },
+        (tx) =>
+          this.d.media.abandon(
+            tx,
+            id,
+            new Date(this.clock().getTime() + ABANDON_GRACE_MS),
+          ),
+      );
+    } catch {
+      // The reservation stays REGISTRADO and the stale-reservation sweep takes it.
     }
   }
 
@@ -174,14 +253,6 @@ export class AdminMediaService {
       },
       project: () => ({}),
     });
-  }
-
-  private async discard(storage: WritableObjectStorage, key: string) {
-    try {
-      await storage.delete(key);
-    } catch {
-      // The unreferenced binary has no row; it is private and never served.
-    }
   }
 }
 
