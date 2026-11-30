@@ -221,7 +221,7 @@ describe.skipIf(!integrationEnabled)(
         resultado?: string;
         rect?: { campo: string; valor: string }[];
         purposes?: string[];
-        hold?: boolean;
+        hold?: boolean | string;
         ejecucionEn?: boolean;
       } = {},
     ) => {
@@ -238,7 +238,7 @@ describe.skipIf(!integrationEnabled)(
       await seed(`INSERT INTO criterika.resoluciones_privacidad(id,solicitud_id,resultado,motivo_privado,fundamento,rectificaciones_aprobadas,datos_conservados,bloqueo_hasta)
         VALUES ('${R(n + 50)}','${R(n)}','${o.resultado ?? 'PROCEDENTE'}','Motivo ficticio','Fundamento ficticio',
           '${JSON.stringify(tipo === 'RECTIFICACION' ? (o.rect ?? [{ campo: 'nombre', valor: 'Ana María' }]) : [])}'::jsonb,
-          '${o.hold ? '["dato"]' : '[]'}'::jsonb,${o.hold ? "now()+interval '30 days'" : 'NULL'});
+          '${o.hold ? '["dato"]' : '[]'}'::jsonb,${o.hold ? `now()+interval '${o.hold === true ? '30 days' : o.hold}'` : 'NULL'});
         ${(o.purposes ?? []).map((p) => `INSERT INTO criterika.resolucion_finalidades VALUES ('${R(n + 50)}','${p}');`).join('\n')}`);
     };
     const seedEvidence = (n: number, request: number, owner = PLAYER) =>
@@ -983,6 +983,138 @@ describe.skipIf(!integrationEnabled)(
         expect(await accountName()).toBe('Ana');
         expect((await row(42)).estado).toBe('RESUELTA');
         expect(await keys()).toBe(keysBefore);
+      });
+
+      describe('bloqueo justificado vigente', () => {
+        const step = () =>
+          one(
+            `SELECT p.estado,p.vencimiento_en AS vence,p.reintentar_en AS reintento,p.completado_en AS hecho,p.evidencia_minima AS evidencia
+               FROM criterika.pasos_ejecucion_privacidad p WHERE p.tipo='BLOQUEO_JUSTIFICADO'`,
+          );
+        const execution = () =>
+          one(
+            'SELECT estado,completada_en AS hecha FROM criterika.ejecuciones_privacidad',
+          );
+
+        it('aplica el efecto pero no declara concluida la obligación: queda EN_EJECUCION con el paso bloqueado', async () => {
+          await seedResolved(60, 'RECTIFICACION', { hold: true });
+          const r = await execute(60, V(1));
+          expect(r.status, JSON.stringify(r.body)).toBe(202);
+          expect(r.body).toMatchObject({
+            estado: 'EN_PROCESO',
+            completadaEn: null,
+            pasosPendientes: ['BLOQUEO_JUSTIFICADO'],
+          });
+          expect(await accountName()).toBe('Ana María');
+          const held = await row(60);
+          expect(held.estado).toBe('EN_EJECUCION');
+          const blocked = await step();
+          expect(blocked.estado).toBe('BLOQUEADO');
+          expect(blocked.hecho).toBeNull();
+          expect(+blocked.vence).toBe(+blocked.reintento);
+          expect(blocked.evidencia).toEqual({ aplica: true });
+          expect((await execution()).hecha).toBeNull();
+          const detail = await get(`/requests/${R(60)}`);
+          expect(detail.body.completadaEn).toBeNull();
+          const done = await one(
+            `SELECT count(*)::int AS n FROM criterika.pasos_ejecucion_privacidad WHERE estado='COMPLETADO'`,
+          );
+          expect(done.n).toBe(4);
+        });
+
+        it('un reintento con otra clave mientras dura el bloqueo, 409, sin otro aviso ni cambio de versión', async () => {
+          await seedResolved(61, 'OPOSICION', {
+            hold: true,
+            purposes: ['ANALITICA'],
+          });
+          expect((await execute(61, V(1))).status).toBe(202);
+          const before = await row(61);
+          const notices = await tables('comunicaciones_privacidad');
+          const again = await execute(61, `"v${before.version}"`);
+          expect([again.status, again.body.code]).toEqual([
+            409,
+            'STATE_CONFLICT',
+          ]);
+          expect(await tables('comunicaciones_privacidad')).toBe(notices);
+          expect(await tables('restricciones_tratamiento')).toBe(1);
+          expect((await row(61)).version).toBe(before.version);
+        });
+
+        it('al vencer el bloqueo, otra ejecución cierra el caso sin repetir el efecto ni el aviso', async () => {
+          await seedResolved(62, 'RECTIFICACION', { hold: '4 seconds' });
+          const first = await execute(62, V(1));
+          expect(first.body.estado).toBe('EN_PROCESO');
+          const held = await row(62);
+          const notices = await tables('comunicaciones_privacidad');
+          const name = await one(
+            'SELECT version::int AS v FROM criterika.cuentas WHERE id=$1',
+            [PLAYER],
+          );
+          await new Promise((resolve) => setTimeout(resolve, 4300));
+          await confirmIdentity(adminSession, 'now()');
+          const closed = await execute(62, `"v${held.version}"`);
+          expect(closed.status, JSON.stringify(closed.body)).toBe(202);
+          expect(closed.body).toMatchObject({
+            estado: 'COMPLETADA',
+            pasosPendientes: [],
+          });
+          expect(closed.body.completadaEn).not.toBeNull();
+          expect((await row(62)).estado).toBe('COMPLETADA');
+          const finished = await step();
+          expect(finished.estado).toBe('COMPLETADO');
+          expect(finished.evidencia).toEqual({ aplica: true });
+          expect(await tables('comunicaciones_privacidad')).toBe(notices);
+          expect(
+            (
+              await one(
+                'SELECT version::int AS v FROM criterika.cuentas WHERE id=$1',
+                [PLAYER],
+              )
+            ).v,
+          ).toBe(name.v);
+        });
+
+        it('sin bloqueo el cierre es normal y el paso del bloqueo queda como no aplicable', async () => {
+          await seedResolved(63, 'RECTIFICACION');
+          const r = await execute(63, V(1));
+          expect(r.body).toMatchObject({
+            estado: 'COMPLETADA',
+            pasosPendientes: [],
+          });
+          const finished = await step();
+          expect([finished.estado, finished.evidencia]).toEqual([
+            'COMPLETADO',
+            { aplica: false },
+          ]);
+        });
+
+        it('un bloqueo ya vencido al ejecutar se trata como inexistente', async () => {
+          await seedResolved(64, 'RECTIFICACION', { hold: '1 seconds' });
+          await new Promise((resolve) => setTimeout(resolve, 1300));
+          const r = await execute(64, V(1));
+          expect(r.body.estado).toBe('COMPLETADA');
+          expect((await row(64)).estado).toBe('COMPLETADA');
+          expect((await step()).evidencia).toEqual({ aplica: true });
+        });
+
+        it('si falla la auditoría durante un caso con bloqueo no queda cierre parcial ni clave', async () => {
+          await seedResolved(65, 'RECTIFICACION', { hold: true });
+          const keysBefore = await keys();
+          const r = await failAudit(() => execute(65, V(1)));
+          expect(r.status).toBeGreaterThanOrEqual(500);
+          expect(await accountName()).toBe('Ana');
+          expect((await row(65)).estado).toBe('RESUELTA');
+          expect(await tables('ejecuciones_privacidad')).toBe(0);
+          expect(await keys()).toBe(keysBefore);
+        });
+
+        it('una cancelación con bloqueo vigente no se ejecuta: el bloqueo protege la cuenta', async () => {
+          await seedResolved(66, 'CANCELACION', { hold: true });
+          const r = await execute(66, V(1));
+          expect(r.status).toBe(409);
+          expect((await row(66)).estado).toBe('RESUELTA');
+          expect(await tables('comunicaciones_privacidad')).toBe(0);
+        });
       });
     });
 
