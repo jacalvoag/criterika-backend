@@ -552,7 +552,9 @@ describe.skipIf(!integrationEnabled)(
       } finally {
         await lock.release(false).catch(() => undefined);
       }
-      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 412]);
+      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([
+        200, 412,
+      ]);
     });
 
     it('editar nivel: nombre, tipo y términos publicados; término no publicado 422; tipo en unidad fijada 409; versión que sube una vez', async () => {
@@ -654,6 +656,168 @@ describe.skipIf(!integrationEnabled)(
         409,
         'STATE_CONFLICT',
       ]);
+    });
+
+    describe('eliminar unidad en borrador con tableros', () => {
+      const childTables = [
+        'niveles',
+        'actividades',
+        'generaciones_tablero',
+        'nivel_terminos_borrador',
+      ];
+      const childRows = async () => {
+        const out: Record<string, number> = {};
+        for (const t of childTables)
+          out[t] = await count(`SELECT count(*)::int AS n FROM criterika.${t}`);
+        return out;
+      };
+      /** Two levels: approved and unapproved candidates, plus a retired activity. */
+      const draftWithBoards = async () => {
+        const { level, board, unit } = await readyLevel(0x100);
+        const second = await newLevel(unit, 'Segundo');
+        const crossword = await newActivity(second.id, 'CRUCIGRAMA');
+        const approvedCrossword = await expectStatus(
+          generate(crossword.id),
+          201,
+        );
+        await expectStatus(
+          approve(crossword.id, approvedCrossword.body.id),
+          200,
+        );
+        // A candidate that is never approved, and a newer one that replaces the approval.
+        await expectStatus(generate(crossword.id), 201);
+        const retired = await newActivity(second.id, 'SOPA_LETRAS');
+        const retiredBoard = await expectStatus(generate(retired.id), 201);
+        await expectStatus(approve(retired.id, retiredBoard.body.id), 200);
+        await call('delete', `/activities/${retired.id}`, {
+          match: v(await activityVersion(retired.id)),
+        }).expect(204);
+        return { level, board, unit, second };
+      };
+
+      it('una unidad sin publicar con tablero aprobado se elimina con 204 y sin filas hijas', async () => {
+        const { unit } = await draftWithBoards();
+        expect(
+          await count(
+            'SELECT count(*)::int AS n FROM criterika.actividades WHERE generacion_aprobada_id IS NOT NULL',
+          ),
+        ).toBeGreaterThan(0);
+        const key = KEY();
+        const match = v(await unitVersion(unit));
+        const r = await call('delete', `/units/${id(unit)}`, { key, match });
+        expect(r.status, JSON.stringify(r.body)).toBe(204);
+        expect(await childRows()).toEqual({
+          niveles: 0,
+          actividades: 0,
+          generaciones_tablero: 0,
+          nivel_terminos_borrador: 0,
+        });
+        expect(
+          await count('SELECT count(*)::int AS n FROM criterika.unidades'),
+        ).toBe(0);
+        const auditsAfter = await audits();
+        const replay = await call('delete', `/units/${id(unit)}`, {
+          key,
+          match,
+        });
+        expect([replay.status, replay.headers['idempotency-replayed']]).toEqual(
+          [204, 'true'],
+        );
+        expect(await audits()).toBe(auditsAfter);
+      });
+
+      it('versión antigua: 412 y la unidad con sus tableros queda intacta', async () => {
+        const { unit } = await draftWithBoards();
+        const before = await childRows();
+        const stale = await call('delete', `/units/${id(unit)}`, {
+          match: v(1),
+        });
+        expect(stale.status).toBe(412);
+        expect(await childRows()).toEqual(before);
+        expect(
+          await count('SELECT count(*)::int AS n FROM criterika.unidades'),
+        ).toBe(1);
+      });
+
+      it('con un nivel publicado: 409 y se conservan los tableros', async () => {
+        const { level, unit } = await draftWithBoards();
+        await call('post', `/levels/${level.id}/publish`, {
+          match: v(await levelVersion(level.id)),
+          body: reason,
+        }).expect(200);
+        const before = await childRows();
+        const r = await call('delete', `/units/${id(unit)}`, {
+          match: v(await unitVersion(unit)),
+        });
+        expect([r.status, r.body.code]).toEqual([409, 'STATE_CONFLICT']);
+        expect(await childRows()).toEqual(before);
+      });
+
+      it('un fallo en un paso intermedio revierte hijos, auditoría y clave', async () => {
+        const { unit } = await draftWithBoards();
+        const before = await childRows();
+        const approvedBefore = await count(
+          'SELECT count(*)::int AS n FROM criterika.actividades WHERE generacion_aprobada_id IS NOT NULL',
+        );
+        const auditsBefore = await audits();
+        const keysBefore = await keys();
+        await operator.query(`
+          CREATE OR REPLACE FUNCTION criterika.prueba_falla_borrado() RETURNS trigger
+            LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fallo de prueba' USING ERRCODE='XX000'; END $$;
+          CREATE TRIGGER prueba_falla_borrado BEFORE DELETE ON criterika.niveles
+            FOR EACH ROW EXECUTE FUNCTION criterika.prueba_falla_borrado();`);
+        try {
+          const r = await call('delete', `/units/${id(unit)}`, {
+            match: v(await unitVersion(unit)),
+          });
+          expect(r.status).toBe(500);
+        } finally {
+          await operator.query(
+            `DROP TRIGGER prueba_falla_borrado ON criterika.niveles;
+             DROP FUNCTION criterika.prueba_falla_borrado();`,
+          );
+        }
+        expect(await childRows()).toEqual(before);
+        expect(
+          await count(
+            'SELECT count(*)::int AS n FROM criterika.actividades WHERE generacion_aprobada_id IS NOT NULL',
+          ),
+        ).toBe(approvedBefore);
+        expect(await audits()).toBe(auditsBefore);
+        expect(await keys()).toBe(keysBefore);
+      });
+    });
+
+    it('cambiar el tipo de una actividad exige enviar contenido y criterio juntos del mismo tipo', async () => {
+      await seedUnit(0x100);
+      const level = await newLevel(0x100);
+      const activity = await newActivity(level.id, 'MEMORAMA');
+      const target = bodies.RELACIONAR();
+      const alone = await call('patch', `/activities/${activity.id}`, {
+        match: v(activity.version),
+        body: { contenido: target.contenido },
+      });
+      expect([alone.status, alone.body.errors[0].code]).toEqual([
+        422,
+        'TYPE_MISMATCH',
+      ]);
+      const mixed = await call('patch', `/activities/${activity.id}`, {
+        match: v(activity.version),
+        body: {
+          contenido: target.contenido,
+          criterio: bodies.MEMORAMA().criterio,
+        },
+      });
+      expect([mixed.status, mixed.body.errors[0].code]).toEqual([
+        422,
+        'TYPE_MISMATCH',
+      ]);
+      const both = await call('patch', `/activities/${activity.id}`, {
+        match: v(activity.version),
+        body: { contenido: target.contenido, criterio: target.criterio },
+      });
+      expect(both.status, JSON.stringify(both.body)).toBe(200);
+      expect(both.body.contenido.tipo).toBe('RELACIONAR');
     });
 
     it('crear actividades de los cinco tipos: posiciones al final, versión del nivel que sube y contenido con soluciones para el administrador', async () => {
@@ -1200,20 +1364,31 @@ describe.skipIf(!integrationEnabled)(
       } finally {
         await lock.release(false).catch(() => undefined);
       }
-      expect(results.map((r) => r.status)).toEqual([200, 200]);
-      const frozen = (
-        await one(
-          "SELECT contenido->'palabras'->0->>'pista' AS pista FROM criterika.actividades_revision WHERE tipo='SOPA_LETRAS'",
-        )
-      ).pista;
-      const draft = (
-        await one(
-          "SELECT contenido_borrador->'palabras'->0->>'pista' AS pista FROM criterika.actividades WHERE id=$1",
-          [board.id],
-        )
-      ).pista;
-      const view = (await call('get', `/levels/${level.id}`)).body;
-      expect(view.tieneCambiosSinPublicar).toBe(frozen !== draft);
+      // Waiters wake in no fixed order. If the edit commits first it also moves
+      // the level version, so the publication that carried the old version is
+      // refused with 412; if the publication goes first both succeed.
+      const [published, edited] = results;
+      expect(edited.status).toBe(200);
+      expect([200, 412]).toContain(published.status);
+      const revisions = await count(
+        "SELECT count(*)::int AS n FROM criterika.actividades_revision WHERE tipo='SOPA_LETRAS'",
+      );
+      expect(revisions).toBe(published.status === 200 ? 1 : 0);
+      if (published.status === 200) {
+        const frozen = (
+          await one(
+            "SELECT contenido->'palabras'->0->>'pista' AS pista FROM criterika.actividades_revision WHERE tipo='SOPA_LETRAS'",
+          )
+        ).pista;
+        const draft = (
+          await one(
+            "SELECT contenido_borrador->'palabras'->0->>'pista' AS pista FROM criterika.actividades WHERE id=$1",
+            [board.id],
+          )
+        ).pista;
+        const view = (await call('get', `/levels/${level.id}`)).body;
+        expect(view.tieneCambiosSinPublicar).toBe(frozen !== draft);
+      }
     });
 
     it('sin sesión administrativa o con sesión de jugador: 401 con Bearer y sin efectos', async () => {
