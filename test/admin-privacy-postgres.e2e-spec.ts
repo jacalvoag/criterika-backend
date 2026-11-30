@@ -7,6 +7,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { TransactionRunner } from '../src/database/transaction-runner.js';
 import { SecurityMailProtection } from '../src/infrastructure/registration/security-mail-protection.js';
+import { PrivacyNoticeWorker } from '../src/infrastructure/registration/privacy-notice-worker.js';
 import { SecurityMailWorker } from '../src/infrastructure/registration/security-mail-worker.js';
 import { PostgresSecurityMailRepository } from '../src/modules/auth/repositories/security-mail.repository.js';
 import { REGISTRATION_RATE_LIMITER } from '../src/modules/auth/registration-http.controller.js';
@@ -90,7 +91,7 @@ describe.skipIf(!integrationEnabled)(
         DELETE FROM criterika.aprobaciones_nivel; DELETE FROM criterika.intentos_nivel;
         DELETE FROM criterika.revisiones_nivel; DELETE FROM criterika.niveles; DELETE FROM criterika.unidades;
         DELETE FROM criterika.sanciones; DELETE FROM criterika.casos_revision;
-        DELETE FROM control_sql.trabajos_eliminacion; DELETE FROM criterika.controles_eliminacion;
+        DELETE FROM control_sql.avisos_privacidad; DELETE FROM control_sql.trabajos_eliminacion; DELETE FROM criterika.controles_eliminacion;
         DELETE FROM criterika.restricciones_tratamiento; DELETE FROM criterika.pasos_ejecucion_privacidad;
         DELETE FROM criterika.ejecuciones_privacidad; DELETE FROM criterika.resolucion_finalidades;
         DELETE FROM criterika.resoluciones_privacidad; DELETE FROM criterika.verificacion_adjuntos;
@@ -135,10 +136,10 @@ describe.skipIf(!integrationEnabled)(
       if (tables.length !== 54)
         throw new Error('Preparar la base desechable con migración 0001.');
       const migrated = await operator.query(
-        "SELECT 1 FROM control_sql.migraciones WHERE version='0013'",
+        "SELECT 1 FROM control_sql.migraciones WHERE version='0014'",
       );
       if (!migrated.rowCount)
-        throw new Error('La prueba requiere la migración 0013 aplicada.');
+        throw new Error('La prueba requiere la migración 0014 aplicada.');
       await operator.query(
         'TRUNCATE ' +
           tables
@@ -1856,6 +1857,268 @@ describe.skipIf(!integrationEnabled)(
         );
         expect(await worker.drain()).toMatchObject({ sent: 0 });
         expect(sent).toHaveLength(1);
+      });
+    });
+
+    describe('avisos por correo', () => {
+      const notices = (n: number) =>
+        operator
+          .query(
+            `SELECT id,tipo,estado_envio AS estado,intentos,reintentar_en AS reintento,aceptado_smtp_en AS aceptado,
+                    codigo_error AS codigo,mensaje_envio_cifrado IS NOT NULL AS sellado,referencia_id AS referencia
+               FROM control_sql.avisos_privacidad WHERE solicitud_id=$1 ORDER BY creado_en,id`,
+            [R(n)],
+          )
+          .then((r) => r.rows as Record<string, any>[]);
+      const mailer = (behaviour: () => 'ok' | 'down' | 'lost') => {
+        const calls: {
+          to: string;
+          subject: string;
+          text: string;
+          key: string;
+        }[] = [];
+        return {
+          calls,
+          mailer: {
+            send: async (message: any) => {
+              calls.push({
+                to: message.to,
+                subject: message.subject,
+                text: message.text,
+                key: message.idempotencyKey,
+              });
+              const outcome = behaviour();
+              if (outcome === 'down')
+                throw new Error('proveedor no disponible');
+              // The provider accepted the mail but the answer never came back.
+              if (outcome === 'lost') throw new Error('respuesta perdida');
+            },
+          },
+        };
+      };
+      const workerOf = (mail: { send: (m: any) => Promise<void> }) =>
+        new PrivacyNoticeWorker(
+          operator,
+          app.get(SecurityMailProtection),
+          mail as never,
+        );
+      const TEXT = 'Favor de aportar comprobante de domicilio vigente.';
+
+      it('mensaje, ampliación y resolución dejan cada uno un aviso pendiente, visible en el expediente', async () => {
+        await seedRequest(91, {
+          verified: true,
+          estado: 'EN_REVISION',
+          tipo: 'ACCESO',
+        });
+        expect(
+          (
+            await post(`/requests/${R(91)}/messages`, {
+              match: V(1),
+              body: { mensaje: TEXT },
+            })
+          ).status,
+        ).toBe(201);
+        const extended = await post(`/requests/${R(91)}/extensions`, {
+          match: V(2),
+          body: { fase: 'RESPUESTA', motivo: 'Complejidad de la solicitud.' },
+        });
+        expect(extended.status, JSON.stringify(extended.body)).toBe(200);
+        await confirmIdentity();
+        const resolved = await resolution(91, V(3));
+        expect(resolved.status, JSON.stringify(resolved.body)).toBe(200);
+        const rows = await notices(91);
+        expect(
+          rows.map((r) => [r.tipo, r.estado, r.intentos, r.aceptado]),
+        ).toEqual([
+          ['MENSAJE', 'PENDIENTE', 0, null],
+          ['AMPLIACION', 'PENDIENTE', 0, null],
+          ['RESOLUCION', 'PENDIENTE', 0, null],
+        ]);
+        const detail = (await get(`/requests/${R(91)}`)).body;
+        expect(
+          detail.avisos.map((a: any) => [a.tipo, a.estado, a.aceptadoSmtpEn]),
+        ).toEqual([
+          ['MENSAJE', 'PENDIENTE', null],
+          ['AMPLIACION', 'PENDIENTE', null],
+          ['RESOLUCION', 'PENDIENTE', null],
+        ]);
+        expect(JSON.stringify(detail.avisos)).not.toMatch(
+          /comprobante|ana\.prueba/,
+        );
+      });
+
+      it('el proveedor caído deja el aviso en error con reintento diferido; luego se acepta una sola vez', async () => {
+        await seedRequest(92);
+        await post(`/requests/${R(92)}/messages`, {
+          match: V(1),
+          body: { mensaje: TEXT },
+        });
+        let mode: 'ok' | 'down' | 'lost' = 'down';
+        const { calls, mailer: mail } = mailer(() => mode);
+        const worker = workerOf(mail);
+        expect(await worker.drain()).toMatchObject({ failed: 1, sent: 0 });
+        const [failed] = await notices(92);
+        expect([
+          failed!.estado,
+          failed!.intentos,
+          failed!.codigo,
+          failed!.sellado,
+        ]).toEqual(['ERROR', 1, 'PROVEEDOR_NO_DISPONIBLE', true]);
+        expect(failed!.aceptado).toBeNull();
+        expect(failed!.reintento).not.toBeNull();
+        // Inside the backoff window nothing is attempted.
+        expect(await worker.drain()).toMatchObject({ failed: 0, sent: 0 });
+        expect(calls).toHaveLength(1);
+        await seed(
+          `UPDATE control_sql.avisos_privacidad SET reintentar_en=now()-interval '1 second' WHERE solicitud_id='${R(92)}'`,
+        );
+        mode = 'ok';
+        expect(await worker.drain()).toMatchObject({ failed: 0, sent: 1 });
+        const [done] = await notices(92);
+        expect([
+          done!.estado,
+          done!.intentos,
+          done!.sellado,
+          done!.codigo,
+        ]).toEqual(['ENVIADO', 2, false, null]);
+        expect(done!.aceptado).not.toBeNull();
+        expect(await worker.drain()).toMatchObject({ sent: 0, failed: 0 });
+        expect(calls).toHaveLength(2);
+        expect(new Set(calls.map((c) => c.key))).toEqual(new Set([done!.id]));
+        expect(await notices(92)).toHaveLength(1);
+      });
+
+      it('una respuesta perdida no se da por entregada: se reintenta con la misma clave y sin otro aviso', async () => {
+        await seedRequest(93);
+        await post(`/requests/${R(93)}/messages`, {
+          match: V(1),
+          body: { mensaje: TEXT },
+        });
+        let mode: 'ok' | 'down' | 'lost' = 'lost';
+        const { calls, mailer: mail } = mailer(() => mode);
+        const worker = workerOf(mail);
+        expect(await worker.drain()).toMatchObject({ failed: 1 });
+        expect((await notices(93))[0]).toMatchObject({
+          estado: 'ERROR',
+          aceptado: null,
+        });
+        await seed(
+          `UPDATE control_sql.avisos_privacidad SET reintentar_en=NULL WHERE solicitud_id='${R(93)}'`,
+        );
+        mode = 'ok';
+        expect(await worker.drain()).toMatchObject({ sent: 1 });
+        expect(calls).toHaveLength(2);
+        expect(calls[0]!.key).toBe(calls[1]!.key);
+        expect(await notices(93)).toHaveLength(1);
+      });
+
+      it('repetir la misma petición no crea otro aviso y el reintento de la intención es idempotente', async () => {
+        await seedRequest(94);
+        const key = KEY();
+        const first = await post(`/requests/${R(94)}/messages`, {
+          key,
+          match: V(1),
+          body: { mensaje: TEXT },
+        });
+        const replay = await post(`/requests/${R(94)}/messages`, {
+          key,
+          match: V(1),
+          body: { mensaje: TEXT },
+        });
+        expect([first.status, replay.status]).toEqual([201, 201]);
+        expect(await notices(94)).toHaveLength(1);
+        // The same act enqueued again, as a retried transaction would, returns the existing task.
+        const [existing] = await notices(94);
+        await seed(`INSERT INTO control_sql.avisos_privacidad(solicitud_id,tipo,referencia_id,correo_destino)
+          VALUES ('${R(94)}','MENSAJE','${existing!.referencia}','otro@example.invalid') ON CONFLICT (tipo,referencia_id) DO NOTHING`);
+        expect(await notices(94)).toHaveLength(1);
+      });
+
+      it('si la auditoría falla no queda ni la actuación ni su aviso', async () => {
+        await seedRequest(95);
+        const failed = await failAudit(() =>
+          post(`/requests/${R(95)}/messages`, {
+            match: V(1),
+            body: { mensaje: TEXT },
+          }),
+        );
+        expect(failed.status).toBeGreaterThanOrEqual(500);
+        expect(await notices(95)).toHaveLength(0);
+        expect(
+          await count(
+            'SELECT count(*)::int AS n FROM criterika.comunicaciones_privacidad WHERE solicitud_id=$1',
+            [R(95)],
+          ),
+        ).toBe(0);
+      });
+
+      it('el correo no lleva el texto privado ni secretos, y ni la auditoría ni la tarea los copian', async () => {
+        await seedRequest(96, { verified: true });
+        await post(`/requests/${R(96)}/messages`, {
+          match: V(1),
+          body: { mensaje: TEXT },
+        });
+        await post(`/requests/${R(96)}/extensions`, {
+          match: V(2),
+          body: { fase: 'RESPUESTA', motivo: 'Motivo interno confidencial.' },
+        });
+        const { calls, mailer: mail } = mailer(() => 'ok');
+        expect(await workerOf(mail).drain()).toMatchObject({ sent: 2 });
+        expect(calls.map((c) => c.to)).toEqual([
+          'ana.prueba@example.invalid',
+          'ana.prueba@example.invalid',
+        ]);
+        for (const c of calls) {
+          expect(c.subject + c.text).toContain('FOLIO-96');
+          expect(c.subject + c.text).not.toMatch(
+            /comprobante|confidencial|Bearer|token/i,
+          );
+        }
+        const leaks = await count(
+          "SELECT count(*)::int AS n FROM criterika.eventos_auditoria WHERE motivo ILIKE '%comprobante%' OR motivo LIKE '%ana.prueba%'",
+        );
+        expect(leaks).toBe(0);
+        expect(
+          await count(
+            "SELECT count(*)::int AS n FROM control_sql.avisos_privacidad WHERE solicitud_id=$1 AND (codigo_error ILIKE '%comprobante%' OR correo_destino ILIKE '%comprobante%')",
+            [R(96)],
+          ),
+        ).toBe(0);
+      });
+
+      it('agotados los intentos queda AGOTADO y no se reintenta', async () => {
+        await seedRequest(97);
+        await post(`/requests/${R(97)}/messages`, {
+          match: V(1),
+          body: { mensaje: TEXT },
+        });
+        await seed(
+          `UPDATE control_sql.avisos_privacidad SET intentos=9 WHERE solicitud_id='${R(97)}'`,
+        );
+        const { calls, mailer: mail } = mailer(() => 'down');
+        const worker = workerOf(mail);
+        expect(await worker.drain()).toMatchObject({ failed: 1 });
+        expect((await notices(97))[0]).toMatchObject({
+          estado: 'ERROR',
+          intentos: 10,
+          codigo: 'AGOTADO',
+          reintento: null,
+        });
+        expect(await worker.drain()).toMatchObject({ failed: 0, sent: 0 });
+        expect(calls).toHaveLength(1);
+      });
+
+      it('el API no puede alterar ni borrar avisos ajenos a su rol: solo mantenimiento los elimina', async () => {
+        const privileges = await one(
+          `SELECT has_table_privilege('criterika_app','control_sql.avisos_privacidad','DELETE') AS borrar,
+                  has_table_privilege('criterika_app','control_sql.avisos_privacidad','INSERT') AS insertar,
+                  has_table_privilege('criterika_maintenance','control_sql.avisos_privacidad','DELETE') AS mantenimiento`,
+        );
+        expect(privileges).toEqual({
+          borrar: false,
+          insertar: true,
+          mantenimiento: true,
+        });
       });
     });
 
