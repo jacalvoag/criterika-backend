@@ -4,7 +4,7 @@ Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/ope
 
 Para regenerar: `ADMIN_COVERAGE_UPDATE=1 npx vitest run src/operations/admin/admin-coverage.spec.ts`.
 
-Operaciones bajo `/admin`: 83. Con controlador registrado: 48. Pendientes: 35.
+Operaciones bajo `/admin`: 83. Con controlador registrado: 56. Pendientes: 27.
 
 | Método | Ruta relativa a `/api/v1` | Bloque | Estado | Rama / PR | Evidencia |
 | --- | --- | --- | --- | --- | --- |
@@ -41,14 +41,14 @@ Operaciones bajo `/admin`: 83. Con controlador registrado: 48. Pendientes: 35.
 | DELETE | `/admin/activities/{activityId}` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` · 111 | admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md |
 | POST | `/admin/activities/{activityId}/board-generations` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` · 111 | admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md |
 | POST | `/admin/activities/{activityId}/board-approval` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` · 111 | admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md |
-| GET | `/admin/units/{unitId}/card` | A5 | Pendiente | — | — |
-| PUT | `/admin/units/{unitId}/card` | A5 | Pendiente | — | — |
-| GET | `/admin/cards/{cardId}` | A5 | Pendiente | — | — |
-| POST | `/admin/cards/{cardId}/publish` | A5 | Pendiente | — | — |
-| POST | `/admin/cards/{cardId}/disable` | A5 | Pendiente | — | — |
-| POST | `/admin/cards/{cardId}/enable` | A5 | Pendiente | — | — |
-| POST | `/admin/cards/{cardId}/evolutions/{stage}/disable` | A5 | Pendiente | — | — |
-| POST | `/admin/cards/{cardId}/evolutions/{stage}/enable` | A5 | Pendiente | — | — |
+| GET | `/admin/units/{unitId}/card` | A5 | Implementada | `feat/jose-admin-cartas-http` | admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md |
+| PUT | `/admin/units/{unitId}/card` | A5 | Implementada | `feat/jose-admin-cartas-http` | admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md |
+| GET | `/admin/cards/{cardId}` | A5 | Implementada | `feat/jose-admin-cartas-http` | admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md |
+| POST | `/admin/cards/{cardId}/publish` | A5 | Implementada | `feat/jose-admin-cartas-http` | admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md |
+| POST | `/admin/cards/{cardId}/disable` | A5 | Implementada | `feat/jose-admin-cartas-http` | admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md |
+| POST | `/admin/cards/{cardId}/enable` | A5 | Implementada | `feat/jose-admin-cartas-http` | admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md |
+| POST | `/admin/cards/{cardId}/evolutions/{stage}/disable` | A5 | Implementada | `feat/jose-admin-cartas-http` | admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md |
+| POST | `/admin/cards/{cardId}/evolutions/{stage}/enable` | A5 | Implementada | `feat/jose-admin-cartas-http` | admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md |
 | GET | `/admin/terms` | A2 | Implementada | `feat/jose-admin-diccionario-http` · https://github.com/jacalvoag/criterika-backend/pull/109 | admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST) |
 | POST | `/admin/terms` | A2 | Implementada | `feat/jose-admin-diccionario-http` · https://github.com/jacalvoag/criterika-backend/pull/109 | admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST) |
 | GET | `/admin/terms/{termId}` | A2 | Implementada | `feat/jose-admin-diccionario-http` · https://github.com/jacalvoag/criterika-backend/pull/109 | admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST) |
