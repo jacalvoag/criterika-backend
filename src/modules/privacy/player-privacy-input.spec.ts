@@ -9,7 +9,9 @@ const base = {
   descripcion: 'Solicito una copia de mis datos.',
 };
 const codes = (result: ReturnType<typeof parsePrivacyRequestInput>) =>
-  result.ok ? [] : (result.errors ?? []).map((e) => `${e.path}:${e.code}`);
+  result.ok || result.code !== 'VALIDATION_FAILED'
+    ? []
+    : result.errors.map((e) => `${e.path}:${e.code}`);
 
 describe('parsePrivacyRequestInput', () => {
   it('acepta el mínimo del contrato y normaliza la descripción', () => {
