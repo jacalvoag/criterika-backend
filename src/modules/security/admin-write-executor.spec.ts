@@ -189,6 +189,80 @@ describe('AdminWriteExecutor', () => {
     expect(idempotency.confirm).not.toHaveBeenCalled();
   });
 
+  describe('política de identidad reciente', () => {
+    const rejected = {
+      kind: 'rejected',
+      code: 'REAUTHENTICATION_REQUIRED',
+    } as const;
+
+    it('una operación nueva se comprueba tras reclamar la clave y otra vez antes de confirmar', async () => {
+      const { executor, op, persist, idempotency, log } = build();
+      const recentIdentity = vi.fn(async () => {
+        log.push('recent');
+        return true;
+      });
+      const result = await executor.execute(admin, op({ recentIdentity }));
+      expect(result).toMatchObject({ kind: 'done', replayed: false });
+      expect(recentIdentity).toHaveBeenCalledTimes(2);
+      expect(log.indexOf('recent')).toBeGreaterThan(log.indexOf('claim'));
+      expect(log.lastIndexOf('recent')).toBeGreaterThan(log.indexOf('persist'));
+      expect(log.lastIndexOf('recent')).toBeLessThan(log.indexOf('confirm'));
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(idempotency.confirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('una repetición también se comprueba y, vencida, no devuelve la respuesta guardada', async () => {
+      const { executor, op, persist } = build({
+        claim: { kind: 'REPLAY', codigoHttp: 200, respuesta: { secreto: 1 } },
+      });
+      expect(
+        await executor.execute(
+          admin,
+          op({ recentIdentity: async () => false }),
+        ),
+      ).toEqual(rejected);
+      expect(persist).not.toHaveBeenCalled();
+      const vigente = build({
+        claim: { kind: 'REPLAY', codigoHttp: 200, respuesta: { viejo: true } },
+      });
+      expect(
+        await vigente.executor.execute(
+          admin,
+          vigente.op({ recentIdentity: async () => true }),
+        ),
+      ).toMatchObject({ kind: 'done', body: { viejo: true }, replayed: true });
+    });
+
+    it('vencida durante persist: rechaza sin confirmar la clave', async () => {
+      const { executor, op, persist, idempotency } = build();
+      const answers = [true, false];
+      const result = await executor.execute(
+        admin,
+        op({ recentIdentity: async () => answers.shift() ?? false }),
+      );
+      expect(result).toEqual(rejected);
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(idempotency.confirm).not.toHaveBeenCalled();
+    });
+
+    it('sin política declarada el contrato ordinario no cambia', async () => {
+      const { executor, op } = build();
+      expect(await executor.execute(admin, op())).toMatchObject({
+        kind: 'done',
+      });
+    });
+
+    it('la sesión administrativa se sigue exigiendo además de la identidad reciente', async () => {
+      const { executor, op, persist } = build({ active: [true, true, false] });
+      const recentIdentity = vi.fn(async () => true);
+      expect(await executor.execute(admin, op({ recentIdentity }))).toEqual({
+        kind: 'rejected',
+        code: 'AUTHENTICATION_REQUIRED',
+      });
+      expect(persist).not.toHaveBeenCalled();
+    });
+  });
+
   it('un rechazo de persist se devuelve como tal y no confirma la clave', async () => {
     const { executor, op, idempotency } = build();
     const result = await executor.execute(

@@ -4,7 +4,7 @@ Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/ope
 
 Para regenerar: `ADMIN_COVERAGE_UPDATE=1 npx vitest run src/operations/admin/admin-coverage.spec.ts`.
 
-Operaciones bajo `/admin`: 83. Con controlador registrado: 56. Pendientes: 27.
+Operaciones bajo `/admin`: 83. Con controlador registrado: 64. Pendientes: 19.
 
 | Método | Ruta relativa a `/api/v1` | Bloque | Estado | Rama / PR | Evidencia |
 | --- | --- | --- | --- | --- | --- |
@@ -59,14 +59,14 @@ Operaciones bajo `/admin`: 83. Con controlador registrado: 56. Pendientes: 27.
 | POST | `/admin/terms/{termId}/enable` | A2 | Implementada | `feat/jose-admin-diccionario-http` · https://github.com/jacalvoag/criterika-backend/pull/109 | admin-term.service.spec; admin-term-request.spec; admin-write-executor.spec; test/admin-terms.e2e-spec; test/admin-terms-postgres.e2e-spec (ADMIN_TERMS_HTTP_TEST) |
 | POST | `/admin/media` | A6 | Pendiente | — | — |
 | DELETE | `/admin/media/{mediaId}` | A6 | Pendiente | — | — |
-| GET | `/admin/players` | A7 | Pendiente | — | — |
-| GET | `/admin/players/{playerId}` | A7 | Pendiente | — | — |
-| POST | `/admin/players/{playerId}/personal-data-accesses` | A7 | Pendiente | — | — |
-| GET | `/admin/players/{playerId}/gem-movements` | A7 | Pendiente | — | — |
-| POST | `/admin/players/{playerId}/gem-adjustments` | A7 | Pendiente | — | — |
-| POST | `/admin/players/{playerId}/xp-adjustments` | A7 | Pendiente | — | — |
-| POST | `/admin/players/{playerId}/life-adjustments` | A7 | Pendiente | — | — |
-| POST | `/admin/players/{playerId}/progress-corrections` | A7 | Pendiente | — | — |
+| GET | `/admin/players` | A7 | Implementada | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
+| GET | `/admin/players/{playerId}` | A7 | Implementada | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
+| POST | `/admin/players/{playerId}/personal-data-accesses` | A7 | Implementada | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
+| GET | `/admin/players/{playerId}/gem-movements` | A7 | Implementada | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
+| POST | `/admin/players/{playerId}/gem-adjustments` | A7 | Implementada | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
+| POST | `/admin/players/{playerId}/xp-adjustments` | A7 | Implementada | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
+| POST | `/admin/players/{playerId}/life-adjustments` | A7 | Implementada | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
+| POST | `/admin/players/{playerId}/progress-corrections` | A7 | Implementada | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
 | GET | `/admin/players/{playerId}/sanctions` | A8 | Pendiente | — | — |
 | POST | `/admin/players/{playerId}/sanctions` | A8 | Pendiente | — | — |
 | GET | `/admin/sanctions/{sanctionId}` | A8 | Pendiente | — | — |

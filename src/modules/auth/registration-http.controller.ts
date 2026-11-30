@@ -95,7 +95,15 @@ export type RateLimitedOperation =
   | 'admin_evolution_disable'
   | 'admin_evolution_enable'
   | 'admin_board_generate'
-  | 'admin_board_approve';
+  | 'admin_board_approve'
+  | 'admin_player_list'
+  | 'admin_player_detail'
+  | 'admin_player_gem_movements'
+  | 'admin_player_personal_access'
+  | 'admin_player_gem_adjust'
+  | 'admin_player_xp_adjust'
+  | 'admin_player_life_adjust'
+  | 'admin_player_progress_correct';
 
 export const REGISTRATION_RATE_LIMITER = Symbol('REGISTRATION_RATE_LIMITER');
 

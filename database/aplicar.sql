@@ -163,4 +163,18 @@ SELECT checksum = :'huella_0010' AS coincide FROM control_sql.migraciones WHERE 
 DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
 \endif
 \endif
+SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='0011') AS pendiente \gset
+\if :pendiente
+BEGIN;
+\ir migrations/0011_acceso_datos_personales/00_registro_acceso.sql
+INSERT INTO control_sql.migraciones(version,descripcion,checksum) VALUES ('0011','Registro auditado del acceso a datos personales', :'huella_0011');
+COMMIT;
+\else
+SELECT checksum = :'huella_0011' AS coincide FROM control_sql.migraciones WHERE version='0011' \gset
+\if :coincide
+\echo Migracion 0011 ya aplicada; sin cambios.
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
+\endif
+\endif
 SELECT pg_advisory_unlock(763151,1000);

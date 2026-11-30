@@ -69,6 +69,16 @@ import { AdminSnapshotReader } from '../security/admin-snapshot-reader.js';
 import { AdminWriteExecutor } from '../security/admin-write-executor.js';
 import { AdminPageCursor } from '../security/admin-page-cursor.js';
 import { AdminUnitHttpController } from '../content/admin-unit-http.controller.js';
+import { AdminPlayerHttpController } from '../accounts/admin-player-http.controller.js';
+import { AdminPlayerService } from '../accounts/admin-player.service.js';
+import { classifyPlayerState } from '../accounts/admin-player-state.js';
+import { PostgresAdminPlayerRepository } from '../accounts/repositories/admin-player.repository.js';
+import { PostgresAdminPlayerWriteRepository } from '../accounts/repositories/admin-player-write.repository.js';
+import { PostgresEconomyReadRepository } from '../economy/repositories/economy-read.repository.js';
+import { GameEconomyRepository } from '../economy/repositories/game-economy.repository.js';
+import { GameCollectionRepository } from '../collection/repositories/game-collection.repository.js';
+import { GameDictionaryRepository } from '../dictionary/repositories/game-dictionary.repository.js';
+import { GameplayRepository } from '../gameplay/repositories/gameplay.repository.js';
 import { AdminCardHttpController } from '../content/admin-card-http.controller.js';
 import { AdminCardService } from '../content/admin-card.service.js';
 import { PostgresAdminCardRepository } from '../content/repositories/admin-card.repository.js';
@@ -153,6 +163,7 @@ export class RegistrationHttpModule {
         AdminLevelHttpController,
         AdminActivityHttpController,
         AdminCardHttpController,
+        AdminPlayerHttpController,
         AdminLegalHttpController,
         AdminLegalDraftHttpController,
         MaintenanceHttpController,
@@ -372,6 +383,73 @@ export class RegistrationHttpModule {
         PostgresAdminUnitRepository,
         PostgresAdminLevelRepository,
         PostgresAdminActivityRepository,
+        PostgresAdminPlayerWriteRepository,
+        PostgresEconomyReadRepository,
+        {
+          provide: PostgresAdminPlayerRepository,
+          useFactory: () =>
+            new PostgresAdminPlayerRepository(classifyPlayerState),
+        },
+        {
+          provide: AdminPlayerService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminPlayerRepository,
+            PostgresAdminPlayerWriteRepository,
+            PostgresEconomyReadRepository,
+            PlayerLearningPathReader,
+            PostgresPlayerProfileRepository,
+            PostgresPlayerAccountStateRepository,
+            REGISTRATION_SETTINGS,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            players: PostgresAdminPlayerRepository,
+            writes: PostgresAdminPlayerWriteRepository,
+            economy: PostgresEconomyReadRepository,
+            path: PlayerLearningPathReader,
+            profiles: PostgresPlayerProfileRepository,
+            states: PostgresPlayerAccountStateRepository,
+            settings: RegistrationSettings,
+          ) => {
+            const rewards = new GameEconomyRepository();
+            const game = new GameplayRepository();
+            const cards = new GameCollectionRepository();
+            const terms = new GameDictionaryRepository();
+            return new AdminPlayerService({
+              reader: new AdminSnapshotReader({ runner, sessions }),
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              players,
+              writes,
+              economy,
+              path,
+              profiles,
+              states,
+              restorer: {
+                insertFirstApproval: (tx, input) =>
+                  game.insertFirstApproval(tx, input),
+                creditLevelReward: (tx, input) =>
+                  rewards.creditLevelReward(tx, input),
+                grantCard: (tx, input) => cards.grantCard(tx, input),
+                grantAttemptTerms: (tx, input) =>
+                  terms.grantAttemptTerms(tx, input),
+              },
+              cursors: new AdminPageCursor(settings.idempotencyHmac, 'players'),
+              movementCursors: new AdminPageCursor(
+                settings.idempotencyHmac,
+                'player-gems',
+              ),
+            });
+          },
+        },
         PostgresAdminCardRepository,
         {
           provide: AdminCardService,

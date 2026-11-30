@@ -17,10 +17,12 @@ export type WriteOutcome<T> =
   | { kind: 'state_conflict' }
   | { kind: 'in_use' }
   | { kind: 'structure_locked' }
-  | { kind: 'invalid'; errors?: readonly ProblemDetailError[] };
+  | { kind: 'invalid'; errors?: readonly ProblemDetailError[] }
+  /** A domain rejection with its own contract code (reauthentication, balance, life cap). */
+  | { kind: 'rejected'; code: AdminWriteRejectionCode };
 
 const REJECTION: Record<
-  Exclude<WriteOutcome<unknown>['kind'], 'saved' | 'deleted'>,
+  Exclude<WriteOutcome<unknown>['kind'], 'saved' | 'deleted' | 'rejected'>,
   AdminWriteRejectionCode
 > = {
   not_found: 'RESOURCE_NOT_FOUND',
@@ -50,6 +52,8 @@ export interface AdminWriteSpec<T> {
   /** Status confirmed on success; 204 confirms no body. */
   status: 200 | 201 | 204;
   run(tx: PoolClient): Promise<WriteOutcome<T>>;
+  /** Policy of recent identity for sensitive operations; see AdminWriteOperation. */
+  recentIdentity?(tx: PoolClient, clock: () => Date): Promise<boolean>;
   /** The stored, replayable body: what the client was shown. */
   project(value: T): JsonValue;
 }
@@ -73,11 +77,19 @@ export async function runAdminWrite<T, B>(
     requestId: spec.requestId,
     ...(spec.motivo === undefined ? {} : { motivo: spec.motivo }),
     fingerprint: spec.fingerprint,
+    ...(spec.recentIdentity
+      ? {
+          recentIdentity: (tx: PoolClient, clock: () => Date) =>
+            spec.recentIdentity!(tx, clock),
+        }
+      : {}),
     persist: async (tx) => {
       const outcome = await spec.run(tx);
       if (outcome.kind === 'saved')
         return { status: spec.status, body: spec.project(outcome.value) };
       if (outcome.kind === 'deleted') return { status: 204, body: null };
+      if (outcome.kind === 'rejected')
+        throw new AdminWriteRejection(outcome.code);
       throw new AdminWriteRejection(
         REJECTION[outcome.kind],
         outcome.kind === 'invalid' ? outcome.errors : undefined,

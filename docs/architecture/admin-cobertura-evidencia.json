@@ -359,58 +359,58 @@
   "GET /admin/players": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-jugadores-http",
+    "pr": 113,
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
   },
   "GET /admin/players/{playerId}": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-jugadores-http",
+    "pr": 113,
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
   },
   "POST /admin/players/{playerId}/personal-data-accesses": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-jugadores-http",
+    "pr": 113,
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
   },
   "GET /admin/players/{playerId}/gem-movements": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-jugadores-http",
+    "pr": 113,
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
   },
   "POST /admin/players/{playerId}/gem-adjustments": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-jugadores-http",
+    "pr": 113,
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
   },
   "POST /admin/players/{playerId}/xp-adjustments": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-jugadores-http",
+    "pr": 113,
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
   },
   "POST /admin/players/{playerId}/life-adjustments": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-jugadores-http",
+    "pr": 113,
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
   },
   "POST /admin/players/{playerId}/progress-corrections": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-jugadores-http",
+    "pr": 113,
+    "evidencia": "admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md"
   },
   "GET /admin/players/{playerId}/sanctions": {
     "bloque": "A8",
