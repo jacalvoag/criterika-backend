@@ -20,7 +20,8 @@ export type AdminWriteRejectionCode =
   | 'INSUFFICIENT_GEMS'
   | 'LIFE_CAP_EXCEEDED'
   | 'MEDIA_IN_USE'
-  | 'IDENTITY_NOT_VERIFIED';
+  | 'IDENTITY_NOT_VERIFIED'
+  | 'LEGAL_CONFIGURATION_MISSING';
 
 /**
  * Thrown by `persist` (or by the executor) to reject the operation. It is an

@@ -108,6 +108,7 @@ const LIMITS: Record<Operation, number> = {
   admin_privacy_execute: 20,
   admin_privacy_execution: 60,
   admin_privacy_export: 10,
+  admin_legal_publish: 10,
   admin_sanction_list: 60,
   admin_sanction_detail: 60,
   admin_case_list: 60,

@@ -116,6 +116,7 @@ export type RateLimitedOperation =
   | 'admin_privacy_execute'
   | 'admin_privacy_execution'
   | 'admin_privacy_export'
+  | 'admin_legal_publish'
   | 'admin_sanction_list'
   | 'admin_sanction_detail'
   | 'admin_case_list'
