@@ -46,7 +46,7 @@ describe('PasswordRecoveryApplication.request', () => {
     expect(request).toHaveBeenCalledWith(
       tx,
       'a@example.invalid',
-      expect.any(Date),
+      expect.any(Function),
     );
   });
   it.each([
@@ -87,7 +87,7 @@ describe('PasswordRecoveryApplication.reset', () => {
       'persona@example.invalid',
       '004217',
       '$argon2id$hash',
-      expect.any(Date),
+      expect.any(Function),
     );
   });
   it('código inválido, vencido, agotado o usado: 401 CODE_INVALID genérico', async () => {

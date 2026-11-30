@@ -83,7 +83,17 @@ function build(
     async (_t: PoolClient, _e: string, role: string) =>
       role === 'JUGADOR' ? account : adminAccount,
   );
-  const createRecoveryCode = vi.fn(async () => true);
+  const createRecoveryCode = vi.fn(
+    async (
+      _tx: PoolClient,
+      input: { encryptedMail: (expiresAt: Date) => Uint8Array },
+      clock: () => Date,
+    ) => {
+      // Like the repository: seal with the expiry derived from the live clock.
+      input.encryptedMail(new Date(clock().getTime() + RECOVERY_CODE_TTL_MS));
+      return true;
+    },
+  );
   const resetWithCode = vi.fn(
     async (
       _tx: PoolClient,
@@ -125,7 +135,7 @@ const enabled = {
 describe('PasswordRecoveryService.request', () => {
   it('emite un código ligado a desafío y cuenta para una cuenta habilitada', async () => {
     const { service, createRecoveryCode, protection } = build(enabled);
-    await service.request(tx, 'a@example.invalid', at);
+    await service.request(tx, 'a@example.invalid', () => at);
     expect(createRecoveryCode).toHaveBeenCalledTimes(1);
     const [, input] = createRecoveryCode.mock.calls[0] as unknown as [
       unknown,
@@ -148,7 +158,7 @@ describe('PasswordRecoveryService.request', () => {
   });
   it('también atiende a un administrador cuando no hay jugador con ese correo', async () => {
     const { service, createRecoveryCode } = build(null, enabled);
-    await service.request(tx, 'a@example.invalid', at);
+    await service.request(tx, 'a@example.invalid', () => at);
     expect(createRecoveryCode).toHaveBeenCalledTimes(1);
   });
   it.each([
@@ -161,7 +171,7 @@ describe('PasswordRecoveryService.request', () => {
   ])('%s: no emite nada y no falla', async (_n, account) => {
     const { service, createRecoveryCode } = build(account);
     await expect(
-      service.request(tx, 'a@example.invalid', at),
+      service.request(tx, 'a@example.invalid', () => at),
     ).resolves.toBeUndefined();
     expect(createRecoveryCode).not.toHaveBeenCalled();
   });
@@ -171,7 +181,13 @@ describe('PasswordRecoveryService.reset', () => {
   it('delimita por el correo y verifica el código del desafío activo', async () => {
     const { service, resetWithCode, protection } = build(enabled);
     expect(
-      await service.reset(tx, 'a@example.invalid', '004217', '$argon2id$x', at),
+      await service.reset(
+        tx,
+        'a@example.invalid',
+        '004217',
+        '$argon2id$x',
+        () => at,
+      ),
     ).toBe(true);
     expect(resetWithCode).toHaveBeenCalledWith(
       tx,
@@ -190,7 +206,13 @@ describe('PasswordRecoveryService.reset', () => {
     const { service, setResult } = build(enabled);
     setResult('invalid');
     expect(
-      await service.reset(tx, 'a@example.invalid', '000000', '$argon2id$x', at),
+      await service.reset(
+        tx,
+        'a@example.invalid',
+        '000000',
+        '$argon2id$x',
+        () => at,
+      ),
     ).toBe(false);
   });
   it.each([
@@ -200,7 +222,13 @@ describe('PasswordRecoveryService.reset', () => {
   ])('%s: falla igual sin tocar la base', async (_n, account) => {
     const { service, resetWithCode } = build(account);
     expect(
-      await service.reset(tx, 'a@example.invalid', '004217', '$argon2id$x', at),
+      await service.reset(
+        tx,
+        'a@example.invalid',
+        '004217',
+        '$argon2id$x',
+        () => at,
+      ),
     ).toBe(false);
     expect(resetWithCode).not.toHaveBeenCalled();
   });

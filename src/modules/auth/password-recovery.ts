@@ -7,8 +7,6 @@ import {
   normalizeRegistrationEmail,
 } from './registration-email.js';
 
-import { RECOVERY_CODE_TTL_MS } from './password-recovery-limits.js';
-
 export { RECOVERY_REISSUE_INTERVAL_MS } from './password-recovery-limits.js';
 export const RECOVERY_ACKNOWLEDGEMENT = {
   mensaje: 'Si corresponde, recibirás instrucciones en el correo indicado.',
@@ -83,7 +81,7 @@ export interface PasswordRecoveryDependencies {
         challengeId: string;
         accountId: string;
         verifierHash: Uint8Array;
-        encryptedMail: Uint8Array;
+        encryptedMail: (expiresAt: Date) => Uint8Array;
       },
       clock: () => Date,
     ): Promise<boolean>;
@@ -139,7 +137,11 @@ export class PasswordRecoveryService {
     return account;
   }
 
-  async request(tx: PoolClient, email: string, at: Date): Promise<void> {
+  async request(
+    tx: PoolClient,
+    email: string,
+    clock: () => Date,
+  ): Promise<void> {
     const account = await this.eligibleAccount(tx, email);
     if (!account) return;
     const challengeId = randomUUID();
@@ -154,15 +156,17 @@ export class PasswordRecoveryService {
           account.id,
           code,
         ),
-        encryptedMail: this.deps.protection.protectMail({
-          kind: 'RECOVERY_CODE',
-          challengeId,
-          destinationEmail: email,
-          code,
-          expiresAt: new Date(at.getTime() + RECOVERY_CODE_TTL_MS),
-        }),
+        // Sealed by the repository with the expiry it persists.
+        encryptedMail: (expiresAt) =>
+          this.deps.protection.protectMail({
+            kind: 'RECOVERY_CODE',
+            challengeId,
+            destinationEmail: email,
+            code,
+            expiresAt,
+          }),
       },
-      () => at,
+      clock,
     );
   }
 
@@ -172,7 +176,7 @@ export class PasswordRecoveryService {
     email: string,
     code: string,
     newPasswordHash: string,
-    at: Date,
+    clock: () => Date,
   ): Promise<boolean> {
     const account = await this.eligibleAccount(tx, email);
     if (!account) return false;
@@ -186,7 +190,7 @@ export class PasswordRecoveryService {
           code,
         ),
       newPasswordHash,
-      () => at,
+      clock,
     );
     return result.kind === 'verified';
   }

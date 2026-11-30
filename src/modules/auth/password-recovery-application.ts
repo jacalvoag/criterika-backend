@@ -18,13 +18,13 @@ export const PASSWORD_RESET_ROUTE = '/api/v1/auth/password-resets';
 
 export interface PasswordRecoveryApplicationDependencies {
   recovery: {
-    request(tx: PoolClient, email: string, at: Date): Promise<void>;
+    request(tx: PoolClient, email: string, clock: () => Date): Promise<void>;
     reset(
       tx: PoolClient,
       email: string,
       code: string,
       newPasswordHash: string,
-      at: Date,
+      clock: () => Date,
     ): Promise<boolean>;
   };
   passwords: { hash(password: string): Promise<string> };
@@ -51,7 +51,7 @@ export class PasswordRecoveryApplication {
       intention,
       this.deps.idempotency.fingerprint(intention, { correo: parsed.email }),
       async (tx, clock) => {
-        await this.deps.recovery.request(tx, parsed.email, clock());
+        await this.deps.recovery.request(tx, parsed.email, clock);
         return { status: 202, body: { ...RECOVERY_ACKNOWLEDGEMENT } };
       },
       undefined,
@@ -83,7 +83,7 @@ export class PasswordRecoveryApplication {
           parsed.value.email,
           parsed.value.code,
           newHash,
-          clock(),
+          clock,
         );
         return done ? { status: 204, body: null } : reject('CODE_INVALID');
       },

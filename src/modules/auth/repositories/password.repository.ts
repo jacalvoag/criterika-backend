@@ -17,7 +17,12 @@ export interface RecoveryCodeInput {
   challengeId: string;
   accountId: string;
   verifierHash: Uint8Array;
-  encryptedMail: Uint8Array;
+  /**
+   * Sealed message, or a function that seals it for the expiry persisted with
+   * the challenge. The function runs after the account lock, so the mail and
+   * the row carry the same instant.
+   */
+  encryptedMail: Uint8Array | ((expiresAt: Date) => Uint8Array);
 }
 export type RecoveryCodeResult = { kind: 'verified' } | { kind: 'invalid' };
 function verifier(value: Uint8Array): Buffer {
@@ -104,18 +109,29 @@ export class PostgresPasswordRepository {
   ): Promise<boolean> {
     const hash = verifier(input.verifierHash);
     if (
-      !(input.encryptedMail instanceof Uint8Array) ||
-      !input.encryptedMail.byteLength
+      typeof input.encryptedMail !== 'function' &&
+      (!(input.encryptedMail instanceof Uint8Array) ||
+        !input.encryptedMail.byteLength)
     )
       throw new PersistenceInvariantError(
         'Se requiere un mensaje de recuperación cifrado.',
       );
-    const mail = Buffer.from(input.encryptedMail);
     await this.requireContext(tx);
     const account = await this.lockAccount(tx, input.accountId);
     if (!account || account.situacion !== 'HABILITADA' || !account.confirmedAt)
       return false;
+    // Read after the account lock: the wait for it can be arbitrarily long.
     const at = instant(clock());
+    const expiresAt = new Date(at.getTime() + RECOVERY_CODE_TTL_MS);
+    const sealed =
+      typeof input.encryptedMail === 'function'
+        ? input.encryptedMail(expiresAt)
+        : input.encryptedMail;
+    if (!(sealed instanceof Uint8Array) || !sealed.byteLength)
+      throw new PersistenceInvariantError(
+        'Se requiere un mensaje de recuperación cifrado.',
+      );
+    const mail = Buffer.from(sealed);
     const recent = await tx.query<{ last: Date | null; issued: string }>(
       `SELECT max(creado_en) AS last, count(*)::text AS issued
        FROM criterika.desafios_verificacion
@@ -145,7 +161,7 @@ export class PostgresPasswordRepository {
         hash,
         mail,
         at,
-        new Date(at.getTime() + RECOVERY_CODE_TTL_MS),
+        expiresAt,
         new Date(at.getTime() + RECOVERY_REISSUE_INTERVAL_MS),
       ],
     );
@@ -171,16 +187,34 @@ export class PostgresPasswordRepository {
     const account = await this.lockAccount(tx, accountId);
     if (!account || account.situacion !== 'HABILITADA' || !account.confirmedAt)
       return { kind: 'invalid' };
-    const at = instant(clock());
-    const { rows } = await tx.query<{ id: string; hash: Buffer }>(
-      `SELECT id,verificador_hash AS hash FROM criterika.desafios_verificacion
+    // Read after the account lock; the challenge lock below can wait too.
+    const lockedAt = instant(clock());
+    const { rows } = await tx.query<{
+      id: string;
+      hash: Buffer;
+      expiresAt: Date;
+      usedAt: Date | null;
+      failures: number;
+    }>(
+      `SELECT id,verificador_hash AS hash,expira_en AS "expiresAt",usado_en AS "usedAt",
+         intentos_fallidos AS failures
+       FROM criterika.desafios_verificacion
        WHERE cuenta_id=$1 AND clase='CODIGO' AND finalidad='RECUPERACION'
-         AND usado_en IS NULL AND intentos_fallidos<$3 AND creado_en<=$2 AND expira_en>$2
+         AND usado_en IS NULL AND intentos_fallidos<$3 AND creado_en<=$2
        ORDER BY creado_en DESC,id LIMIT 1 FOR UPDATE`,
-      [accountId, at, RECOVERY_CODE_MAX_FAILURES],
+      [accountId, lockedAt, RECOVERY_CODE_MAX_FAILURES],
     );
     const challenge = rows[0];
     if (!challenge) return { kind: 'invalid' };
+    // Fresh instant after the challenge lock: expiry, use and failures are
+    // decided on the row as locked, never on the instant before the waits.
+    const at = instant(clock());
+    if (
+      challenge.usedAt !== null ||
+      challenge.failures >= RECOVERY_CODE_MAX_FAILURES ||
+      challenge.expiresAt.getTime() <= at.getTime()
+    )
+      return { kind: 'invalid' };
     const expected = verifier(verifierFor(challenge.id));
     if (
       expected.length !== challenge.hash.length ||
