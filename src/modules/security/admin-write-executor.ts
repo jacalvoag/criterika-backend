@@ -15,7 +15,10 @@ export type AdminWriteRejectionCode =
   | 'STRUCTURE_LOCKED'
   | 'VALIDATION_FAILED'
   | 'IDEMPOTENCY_KEY_REUSED'
-  | 'REQUEST_IN_PROGRESS';
+  | 'REQUEST_IN_PROGRESS'
+  | 'REAUTHENTICATION_REQUIRED'
+  | 'INSUFFICIENT_GEMS'
+  | 'LIFE_CAP_EXCEEDED';
 
 /**
  * Thrown by `persist` (or by the executor) to reject the operation. It is an

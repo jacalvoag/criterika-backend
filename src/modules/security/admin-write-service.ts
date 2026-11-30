@@ -17,10 +17,12 @@ export type WriteOutcome<T> =
   | { kind: 'state_conflict' }
   | { kind: 'in_use' }
   | { kind: 'structure_locked' }
-  | { kind: 'invalid'; errors?: readonly ProblemDetailError[] };
+  | { kind: 'invalid'; errors?: readonly ProblemDetailError[] }
+  /** A domain rejection with its own contract code (reauthentication, balance, life cap). */
+  | { kind: 'rejected'; code: AdminWriteRejectionCode };
 
 const REJECTION: Record<
-  Exclude<WriteOutcome<unknown>['kind'], 'saved' | 'deleted'>,
+  Exclude<WriteOutcome<unknown>['kind'], 'saved' | 'deleted' | 'rejected'>,
   AdminWriteRejectionCode
 > = {
   not_found: 'RESOURCE_NOT_FOUND',
@@ -78,6 +80,7 @@ export async function runAdminWrite<T, B>(
       if (outcome.kind === 'saved')
         return { status: spec.status, body: spec.project(outcome.value) };
       if (outcome.kind === 'deleted') return { status: 204, body: null };
+      if (outcome.kind === 'rejected') throw new AdminWriteRejection(outcome.code);
       throw new AdminWriteRejection(
         REJECTION[outcome.kind],
         outcome.kind === 'invalid' ? outcome.errors : undefined,
