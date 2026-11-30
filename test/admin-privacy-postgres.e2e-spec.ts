@@ -7,6 +7,8 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { TransactionRunner } from '../src/database/transaction-runner.js';
 import { SecurityMailProtection } from '../src/infrastructure/registration/security-mail-protection.js';
+import { PostgresIntegralRetentionRepository } from '../src/modules/system/repositories/integral-retention.repository.js';
+import { releaseExpiredHolds } from '../src/operations/privacy/privacy-cases.js';
 import { PrivacyNoticeWorker } from '../src/infrastructure/registration/privacy-notice-worker.js';
 import { SecurityMailWorker } from '../src/infrastructure/registration/security-mail-worker.js';
 import { PostgresSecurityMailRepository } from '../src/modules/auth/repositories/security-mail.repository.js';
@@ -1741,7 +1743,8 @@ describe.skipIf(!integrationEnabled)(
             `SELECT 1 FROM criterika.desafios_verificacion WHERE solicitud_privacidad_id=$1 FOR UPDATE`,
             [R(85)],
           );
-          const pending = confirmEmail(token);
+          // superagent only sends on then(): start the request now, not after the lock is released.
+          const pending = confirmEmail(token).then((r) => r);
           await new Promise((resolve) => setTimeout(resolve, 2000));
           await blocker.query('COMMIT');
           const r = await pending;
@@ -1751,6 +1754,129 @@ describe.skipIf(!integrationEnabled)(
           blocker.release();
         }
         expect((await accountMail()).correo).toBe('ana.prueba@example.invalid');
+      });
+
+      it('un token que vence mientras espera la fila de la cuenta se trata como vencido y no cambia nada', async () => {
+        await prepared(102);
+        const token = await tokenOf(102);
+        await seed(
+          `UPDATE criterika.desafios_verificacion SET expira_en=now()+interval '2 seconds' WHERE solicitud_privacidad_id='${R(102)}'`,
+        );
+        const before = await accountMail();
+        const blocker = await operator.connect();
+        try {
+          await blocker.query('BEGIN');
+          // Only the account is locked: the challenge stays free.
+          await blocker.query(
+            `SELECT 1 FROM criterika.cuentas WHERE id=$1 FOR UPDATE`,
+            [PLAYER],
+          );
+          // superagent only sends on then(): start the request now, not after the lock is released.
+          const pending = confirmEmail(token).then((r) => r);
+          await new Promise((resolve) => setTimeout(resolve, 2800));
+          await new Promise((resolve) => setTimeout(resolve, 1800));
+          await blocker.query('COMMIT');
+          const r = await pending;
+          expect([r.status, r.body.code]).toEqual([401, 'CODE_INVALID']);
+        } finally {
+          await blocker.query('ROLLBACK').catch(() => undefined);
+          blocker.release();
+        }
+        expect(await accountMail()).toEqual(before);
+        const c = await challenge(102);
+        expect([c.usado, c.intentos]).toEqual([null, 0]);
+        expect(c.sellado).not.toBeNull();
+        expect((await row(102)).estado).toBe('EN_EJECUCION');
+      });
+
+      describe('limpieza de desafíos y efecto pendiente', () => {
+        // Maintenance runs with its own login, as the real retention task does.
+        let maintenance: Pool;
+        beforeAll(() => {
+          const url = process.env['PERSISTENCE_TEST_MAINTENANCE_URL'];
+          if (!url)
+            throw new Error('Definir PERSISTENCE_TEST_MAINTENANCE_URL.');
+          maintenance = new Pool({ connectionString: url, max: 2 });
+        });
+        afterAll(async () => {
+          await maintenance?.end();
+        });
+        const purge = () =>
+          new TransactionRunner(maintenance).run(
+            {
+              tipo: 'MANTENIMIENTO',
+              requestId: randomUUID(),
+              motivo: 'Retención integral por categoría.',
+            },
+            (tx) =>
+              new PostgresIntegralRetentionRepository().purgeArcoChallenges(
+                tx,
+                new Date(),
+                100,
+              ),
+          );
+        const expireLongAgo = (n: number) =>
+          seed(
+            `UPDATE criterika.desafios_verificacion SET creado_en=now()-interval '5 hours',expira_en=now()-interval '3 hours' WHERE solicitud_privacidad_id='${R(n)}'`,
+          );
+        const liveSession = () =>
+          seed(`INSERT INTO criterika.sesiones(id,cuenta_id,refresh_hash,creada_en,expira_en)
+            VALUES ('${randomUUID()}','${PLAYER}',decode(repeat('07',32),'hex'),now()-interval '1 minute',now()+interval '1 hour')`);
+
+        it('tras vencer el token y ejecutar la limpieza real, otra ejecución reemite y la confirmación cierra el caso', async () => {
+          await prepared(100);
+          await expireLongAgo(100);
+          expect(await purge()).toBe(1);
+          expect(await challenge(100)).toBeUndefined();
+          // Nothing proves the address was confirmed: the case is still open.
+          expect((await row(100)).estado).toBe('EN_EJECUCION');
+          expect((await accountMail()).correo).toBe(
+            'ana.prueba@example.invalid',
+          );
+          await liveSession();
+          const again = await execute(100, V((await row(100)).version));
+          expect(again.status, JSON.stringify(again.body)).toBe(202);
+          expect(again.body.pasosPendientes).toEqual(['DATOS_OPERATIVOS']);
+          expect((await challenge(100)).sellado).not.toBeNull();
+          const done = await confirmEmail(await tokenOf(100));
+          expect(done.status, JSON.stringify(done.body)).toBe(204);
+          expect((await accountMail()).correo).toBe(NEW);
+          expect(await sessions()).toBe(0);
+          expect((await row(100)).estado).toBe('COMPLETADA');
+        });
+
+        it('con bloqueo, su vencimiento no cierra el caso sin confirmar el correo', async () => {
+          await seedResolved(101, 'RECTIFICACION', { rect, hold: true });
+          const first = await execute(101, V(1));
+          expect(first.status, JSON.stringify(first.body)).toBe(202);
+          expect((await row(101)).estado).toBe('EN_EJECUCION');
+          // The hold lapses and the unused token is cleaned up with it.
+          await seed(
+            `UPDATE criterika.resoluciones_privacidad SET bloqueo_hasta=now()-interval '2 hours' WHERE solicitud_id='${R(101)}'`,
+          );
+          await expireLongAgo(101);
+          expect(await purge()).toBe(1);
+          const released = await new TransactionRunner(maintenance).run(
+            {
+              tipo: 'MANTENIMIENTO',
+              requestId: randomUUID(),
+              motivo: 'Liberar bloqueos vencidos.',
+            },
+            (tx) => releaseExpiredHolds(tx, new Date(), R(101)),
+          );
+          expect(released).toEqual([]);
+          expect((await row(101)).estado).toBe('EN_EJECUCION');
+          const again = await execute(101, V((await row(101)).version));
+          expect(again.status, JSON.stringify(again.body)).toBe(202);
+          expect((await row(101)).estado).toBe('EN_EJECUCION');
+          expect((await accountMail()).correo).toBe(
+            'ana.prueba@example.invalid',
+          );
+          const done = await confirmEmail(await tokenOf(101));
+          expect(done.status, JSON.stringify(done.body)).toBe(204);
+          expect((await accountMail()).correo).toBe(NEW);
+          expect((await row(101)).estado).toBe('COMPLETADA');
+        });
       });
 
       it('si otra cuenta ocupó el destino, 409 y no cambia nada ni se consume el token', async () => {
@@ -2106,6 +2232,81 @@ describe.skipIf(!integrationEnabled)(
         });
         expect(await worker.drain()).toMatchObject({ failed: 0, sent: 0 });
         expect(calls).toHaveLength(1);
+      });
+
+      /** A worker whose lock waits until the gate opens: its candidate list is already read. */
+      const gated = (gate: Promise<void>) => {
+        const pool = {
+          connect: async () => {
+            const client: any = await operator.connect();
+            const query = client.query.bind(client);
+            client.query = async (sql: unknown, ...rest: unknown[]) => {
+              if (String(sql).includes('pg_try_advisory_lock')) await gate;
+              return query(sql, ...rest);
+            };
+            return client;
+          },
+        };
+        return (mail: { send: (m: any) => Promise<void> }) =>
+          new PrivacyNoticeWorker(
+            pool as never,
+            app.get(SecurityMailProtection),
+            mail as never,
+          );
+      };
+
+      it('un segundo worker con el candidato ya leído no envía si el primero programó un reintento', async () => {
+        await seedRequest(98);
+        await post(`/requests/${R(98)}/messages`, {
+          match: V(1),
+          body: { mensaje: TEXT },
+        });
+        let open!: () => void;
+        const gate = new Promise<void>((resolve) => (open = resolve));
+        const second = mailer(() => 'ok');
+        const stale = gated(gate)(second.mailer);
+        const waiting = stale.drain();
+        // Let the stale worker read its candidates and stop at the lock.
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const first = mailer(() => 'down');
+        expect(await workerOf(first.mailer).drain()).toMatchObject({
+          failed: 1,
+        });
+        open();
+        expect(await waiting).toMatchObject({ sent: 0, failed: 0 });
+        expect(second.calls).toHaveLength(0);
+        const [after] = await notices(98);
+        expect([after!.estado, after!.intentos]).toEqual(['ERROR', 1]);
+        expect(after!.reintento).not.toBeNull();
+      });
+
+      it('desde nueve intentos, tras el décimo fallo no hay undécima llamada ni error de restricción', async () => {
+        await seedRequest(99);
+        await post(`/requests/${R(99)}/messages`, {
+          match: V(1),
+          body: { mensaje: TEXT },
+        });
+        await seed(
+          `UPDATE control_sql.avisos_privacidad SET intentos=9 WHERE solicitud_id='${R(99)}'`,
+        );
+        let open!: () => void;
+        const gate = new Promise<void>((resolve) => (open = resolve));
+        const second = mailer(() => 'down');
+        const waiting = gated(gate)(second.mailer).drain();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const first = mailer(() => 'down');
+        expect(await workerOf(first.mailer).drain()).toMatchObject({
+          failed: 1,
+        });
+        open();
+        expect(await waiting).toMatchObject({ sent: 0, failed: 0 });
+        expect(second.calls).toHaveLength(0);
+        expect((await notices(99))[0]).toMatchObject({
+          estado: 'ERROR',
+          intentos: 10,
+          codigo: 'AGOTADO',
+        });
+        expect(await notices(99)).toHaveLength(1);
       });
 
       it('el API no puede alterar ni borrar avisos ajenos a su rol: solo mantenimiento los elimina', async () => {

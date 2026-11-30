@@ -806,6 +806,8 @@ export class AdminPrivacyService {
                 email: address.valor,
                 at: now,
               });
+              // The waiting step takes the expiry of the new token.
+              await completeCase(tx, row.id, now);
               return {
                 kind: 'saved',
                 value: projectExecution(

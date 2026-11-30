@@ -371,6 +371,40 @@ async function lockCase(tx: PoolClient, id: string): Promise<PrivacyCase> {
  * only protects the conserved data (retention and erasure read it from the
  * resolution) and the case closes.
  */
+/**
+ * The approved address of a rectification that its account does not hold yet.
+ * Null when the case approved none, or the account already holds it. `until`
+ * is the expiry of the newest live confirmation token, or `at` when there is
+ * none (never issued, expired, or cleaned up): then it can be issued again.
+ */
+export async function unconfirmedEmail(
+  tx: PoolClient,
+  requestId: string,
+  at: Date,
+): Promise<{ accountId: string; email: string; until: Date } | null> {
+  const { rows } = await tx.query<{
+    account: string;
+    email: string;
+    until: Date | null;
+  }>(
+    `SELECT c.id AS account,lower(a.valor) AS email,
+            (SELECT max(d.expira_en) FROM criterika.desafios_verificacion d
+              WHERE d.solicitud_privacidad_id=s.id AND d.finalidad='RECTIFICACION_CORREO'
+                AND d.usado_en IS NULL AND d.expira_en>$2) AS until
+       FROM criterika.solicitudes_privacidad s
+       JOIN criterika.resoluciones_privacidad r ON r.solicitud_id=s.id AND r.resultado IN ('PROCEDENTE','PARCIAL')
+       JOIN criterika.cuentas c ON c.id=s.titular_cuenta_id
+       CROSS JOIN LATERAL (SELECT e->>'valor' AS valor FROM jsonb_array_elements(r.rectificaciones_aprobadas) e
+                            WHERE e->>'campo'='correo' LIMIT 1) a
+      WHERE s.id=$1 AND s.tipo='RECTIFICACION' AND c.correo_normalizado<>lower(a.valor)`,
+    [requestId, at],
+  );
+  const row = rows[0];
+  return row
+    ? { accountId: row.account, email: row.email, until: row.until ?? at }
+    : null;
+}
+
 export async function completeCase(
   tx: PoolClient,
   id: string,
@@ -384,24 +418,16 @@ export async function completeCase(
   ).rows[0];
   const execution = await beginCaseExecution(tx, id, at);
   const held = Boolean(execution) && hold?.active === true;
-  // An approved address that the holder has not confirmed is an effect still
-  // pending: the newest confirmation of the case decides it.
-  const awaiting = execution
-    ? (
-        await tx.query<{ until: Date; usado_en: Date | null }>(
-          `SELECT expira_en AS until,usado_en FROM criterika.desafios_verificacion
-            WHERE solicitud_privacidad_id=$1 AND finalidad='RECTIFICACION_CORREO'
-            ORDER BY creado_en DESC,id DESC LIMIT 1`,
-          [id],
-        )
-      ).rows.find((row) => !row.usado_en)
-    : undefined;
+  // An approved address that the account does not hold yet is an effect still
+  // pending. The case decides it by the account itself, never by the token,
+  // which retention deletes once it is used or expired.
+  const awaiting = execution ? await unconfirmedEmail(tx, id, at) : null;
   if (execution) {
     await tx.query(
       `UPDATE criterika.pasos_ejecucion_privacidad SET estado='COMPLETADO',completado_en=$2,
          evidencia_minima=jsonb_build_object('aplica',tipo='DATOS_OPERATIVOS' OR (tipo='BLOQUEO_JUSTIFICADO' AND $3::boolean)),codigo_error=NULL
        WHERE ejecucion_id=$1 AND NOT (tipo='BLOQUEO_JUSTIFICADO' AND $4::boolean) AND NOT (tipo='DATOS_OPERATIVOS' AND $5::boolean)`,
-      [execution, at, hold?.until != null, held, awaiting !== undefined],
+      [execution, at, hold?.until != null, held, awaiting !== null],
     );
     if (held) {
       await tx.query(
