@@ -16,6 +16,17 @@ Ocho operaciones de `/api/v1/admin/players`, todas con `ADMIN_MANAGE` (cierra en
 ## Reglas comunes de las cinco escrituras
 
 - Requieren confirmación de identidad de la sesión dentro de los últimos cinco minutos: `AdminRecentIdentityGuard` responde 403 `REAUTHENTICATION_REQUIRED` justo después de autenticación y permiso, y el servicio vuelve a comprobarlo dentro de la transacción con un instante nuevo **después** de tomar el bloqueo del jugador, porque esa espera puede agotar la ventana.
+
+Orden efectivo de comprobación de una escritura sensible:
+
+1. Limitador de tasa, antes de autenticar.
+2. Autenticación administrativa, permiso explícito y `AdminRecentIdentityGuard` (primera ventana de cinco minutos).
+3. Ejecutor: bloqueo de cuenta y de sesión y revalidación de la sesión administrativa; reclamo de la clave de idempotencia y nueva revalidación.
+4. Política `recentIdentity` del ejecutor, tras el reclamo y **antes** de devolver una repetición: lee la confirmación y solo después toma el instante, de modo que una repetición no entrega la respuesta guardada con la ventana vencida (403 `REAUTHENTICATION_REQUIRED`, evidencia previa intacta y sin cuerpo sensible).
+5. Operación nueva: comprobación dentro del servicio, después del bloqueo del jugador; trabajo persistente (que puede esperar bloqueos, p. ej. el intento con `FOR SHARE`); revalidación de la sesión.
+6. Política `recentIdentity` otra vez, antes de confirmar la clave: un rechazo lanza la excepción transaccional y revierte corrección, movimientos, auditoría y reclamo.
+
+La política es opcional en `AdminWriteOperation`; solo estas cinco operaciones la declaran y el resto de consumidores administrativos conserva su contrato. Se exigen ambas validaciones: la de sesión no sustituye a la de identidad reciente.
 - `Idempotency-Key` obligatorio; la repetición devuelve el resultado original (`Idempotency-Replayed: true`) y la misma clave con otro cuerpo es 409 `IDEMPOTENCY_KEY_REUSED`.
 - El autor sale siempre de la sesión verificada; un campo de autor en el cuerpo es 400. El motivo viaja como contexto de auditoría.
 - Orden de bloqueos: cuenta, sesión, clave, estado económico del jugador. Es el mismo bloqueo que toman las escrituras del juego, así que dos ajustes simultáneos se serializan y el saldo se revalida al confirmar.
