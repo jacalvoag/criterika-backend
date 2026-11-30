@@ -59,6 +59,7 @@ export class S3PrivateDocuments {
     key: string,
     body: Buffer,
     condition: { etag: string } | { create: true },
+    contentType = 'application/json',
   ) {
     this.key(key);
     if (body.length > 8 * 1024 * 1024)
@@ -75,7 +76,7 @@ export class S3PrivateDocuments {
         '--body',
         path,
         '--content-type',
-        'application/json',
+        contentType,
         ...('etag' in condition
           ? ['--if-match', condition.etag]
           : ['--if-none-match', '*']),

@@ -80,6 +80,22 @@ export const PROBLEMS = {
     detail:
       'Servicio no disponible; no asumir éxito o fallo de una operación sin consultar resultado.',
   },
+  SERVICE_UNAVAILABLE: {
+    status: 503,
+    title: 'Unavailable',
+    detail:
+      'Servicio no disponible; no asumir éxito o fallo de una operación sin consultar resultado.',
+  },
+  PAYLOAD_TOO_LARGE: {
+    status: 413,
+    title: 'PayloadTooLarge',
+    detail: 'Archivo o petición supera el límite anunciado.',
+  },
+  UNSUPPORTED_MEDIA_TYPE: {
+    status: 415,
+    title: 'UnsupportedMediaType',
+    detail: 'Tipo de contenido no permitido.',
+  },
   RATE_LIMITED: {
     status: 429,
     title: 'TooManyRequests',

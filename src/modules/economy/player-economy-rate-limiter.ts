@@ -19,7 +19,10 @@ export type PlayerEconomyRoute =
   | 'attempt_execution'
   | 'attempt_answer'
   | 'attempt_detail'
-  | 'attempt_history';
+  | 'attempt_history'
+  | 'avatar_replace'
+  | 'avatar_delete'
+  | 'media_read';
 
 export type PlayerEconomyRateLimit =
   { allowed: true } | { allowed: false; retryAfterSeconds: number };
@@ -41,6 +44,10 @@ export const PLAYER_ECONOMY_WINDOW_MS = 60_000;
 export const PLAYER_ECONOMY_LIMIT_PER_ROUTE = 60;
 /** Decision 1 of the PR #81 review: the purchase spends gems, so it is lower. */
 export const LIFE_PURCHASE_LIMIT_PER_IP = 20;
+/** Uploads read up to 5 MiB and write to storage, so they are lower too. */
+export const AVATAR_WRITE_LIMIT_PER_IP = 20;
+/** A collection screen requests one image per obtained card and stage. */
+export const MEDIA_READ_LIMIT_PER_IP = 240;
 
 /** Requests per address and route in one window. */
 export const PLAYER_ECONOMY_LIMITS: Readonly<
@@ -64,6 +71,9 @@ export const PLAYER_ECONOMY_LIMITS: Readonly<
   attempt_answer: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
   attempt_detail: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
   attempt_history: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  avatar_replace: AVATAR_WRITE_LIMIT_PER_IP,
+  avatar_delete: AVATAR_WRITE_LIMIT_PER_IP,
+  media_read: MEDIA_READ_LIMIT_PER_IP,
 };
 const MAX_ACTIVE_KEYS = 10_000;
 
