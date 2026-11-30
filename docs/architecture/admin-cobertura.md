@@ -4,7 +4,7 @@ Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/ope
 
 Para regenerar: `ADMIN_COVERAGE_UPDATE=1 npx vitest run src/operations/admin/admin-coverage.spec.ts`.
 
-Operaciones bajo `/admin`: 83. Con controlador registrado: 31. Pendientes: 52.
+Operaciones bajo `/admin`: 83. Con controlador registrado: 48. Pendientes: 35.
 
 | Método | Ruta relativa a `/api/v1` | Bloque | Estado | Rama / PR | Evidencia |
 | --- | --- | --- | --- | --- | --- |
@@ -24,23 +24,23 @@ Operaciones bajo `/admin`: 83. Con controlador registrado: 31. Pendientes: 52.
 | POST | `/admin/units/{unitId}/publish` | A3 | Implementada | `feat/jose-admin-unidades-http` · https://github.com/jacalvoag/criterika-backend/pull/110 | admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST) |
 | POST | `/admin/units/{unitId}/disable` | A3 | Implementada | `feat/jose-admin-unidades-http` · https://github.com/jacalvoag/criterika-backend/pull/110 | admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST) |
 | POST | `/admin/units/{unitId}/enable` | A3 | Implementada | `feat/jose-admin-unidades-http` · https://github.com/jacalvoag/criterika-backend/pull/110 | admin-unit-view.spec; admin-unit-request.spec; admin-unit.service.spec; admin-write-service.spec; test/admin-units.e2e-spec; test/admin-units-postgres.e2e-spec (ADMIN_UNITS_HTTP_TEST) |
-| GET | `/admin/units/{unitId}/levels` | A4 | Pendiente | — | — |
-| POST | `/admin/units/{unitId}/levels` | A4 | Pendiente | — | — |
-| POST | `/admin/units/{unitId}/levels/order` | A4 | Pendiente | — | — |
-| GET | `/admin/levels/{levelId}` | A4 | Pendiente | — | — |
-| PATCH | `/admin/levels/{levelId}` | A4 | Pendiente | — | — |
-| DELETE | `/admin/levels/{levelId}` | A4 | Pendiente | — | — |
-| POST | `/admin/levels/{levelId}/publish` | A4 | Pendiente | — | — |
-| POST | `/admin/levels/{levelId}/disable` | A4 | Pendiente | — | — |
-| POST | `/admin/levels/{levelId}/enable` | A4 | Pendiente | — | — |
-| GET | `/admin/levels/{levelId}/activities` | A4 | Pendiente | — | — |
-| POST | `/admin/levels/{levelId}/activities` | A4 | Pendiente | — | — |
-| POST | `/admin/levels/{levelId}/activities/order` | A4 | Pendiente | — | — |
-| GET | `/admin/activities/{activityId}` | A4 | Pendiente | — | — |
-| PATCH | `/admin/activities/{activityId}` | A4 | Pendiente | — | — |
-| DELETE | `/admin/activities/{activityId}` | A4 | Pendiente | — | — |
-| POST | `/admin/activities/{activityId}/board-generations` | A4 | Pendiente | — | — |
-| POST | `/admin/activities/{activityId}/board-approval` | A4 | Pendiente | — | — |
+| GET | `/admin/units/{unitId}/levels` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| POST | `/admin/units/{unitId}/levels` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| POST | `/admin/units/{unitId}/levels/order` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| GET | `/admin/levels/{levelId}` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| PATCH | `/admin/levels/{levelId}` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| DELETE | `/admin/levels/{levelId}` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| POST | `/admin/levels/{levelId}/publish` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| POST | `/admin/levels/{levelId}/disable` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| POST | `/admin/levels/{levelId}/enable` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| GET | `/admin/levels/{levelId}/activities` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| POST | `/admin/levels/{levelId}/activities` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| POST | `/admin/levels/{levelId}/activities/order` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| GET | `/admin/activities/{activityId}` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| PATCH | `/admin/activities/{activityId}` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| DELETE | `/admin/activities/{activityId}` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| POST | `/admin/activities/{activityId}/board-generations` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
+| POST | `/admin/activities/{activityId}/board-approval` | A4 | Implementada | `feat/jose-admin-niveles-actividades-http` | admin-activity-content.spec; admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec (ADMIN_LEVELS_HTTP_TEST) |
 | GET | `/admin/units/{unitId}/card` | A5 | Pendiente | — | — |
 | PUT | `/admin/units/{unitId}/card` | A5 | Pendiente | — | — |
 | GET | `/admin/cards/{cardId}` | A5 | Pendiente | — | — |

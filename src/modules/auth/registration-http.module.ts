@@ -69,6 +69,12 @@ import { AdminSnapshotReader } from '../security/admin-snapshot-reader.js';
 import { AdminWriteExecutor } from '../security/admin-write-executor.js';
 import { AdminPageCursor } from '../security/admin-page-cursor.js';
 import { AdminUnitHttpController } from '../content/admin-unit-http.controller.js';
+import { AdminActivityHttpController } from '../content/admin-activity-http.controller.js';
+import { AdminActivityService } from '../content/admin-activity.service.js';
+import { AdminLevelHttpController } from '../content/admin-level-http.controller.js';
+import { AdminLevelService } from '../content/admin-level.service.js';
+import { PostgresAdminActivityRepository } from '../content/repositories/admin-activity.repository.js';
+import { PostgresAdminLevelRepository } from '../content/repositories/admin-level.repository.js';
 import { AdminUnitService } from '../content/admin-unit.service.js';
 import { PostgresAdminUnitRepository } from '../content/repositories/admin-unit.repository.js';
 import { AdminTermHttpController } from '../dictionary/admin-term-http.controller.js';
@@ -141,6 +147,8 @@ export class RegistrationHttpModule {
         AdminOverviewHttpController,
         AdminTermHttpController,
         AdminUnitHttpController,
+        AdminLevelHttpController,
+        AdminActivityHttpController,
         AdminLegalHttpController,
         AdminLegalDraftHttpController,
         MaintenanceHttpController,
@@ -358,6 +366,59 @@ export class RegistrationHttpModule {
           ) => new MaintenanceQueryService({ runner, sessions, maintenance }),
         },
         PostgresAdminUnitRepository,
+        PostgresAdminLevelRepository,
+        PostgresAdminActivityRepository,
+        {
+          provide: AdminLevelService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminLevelRepository,
+            PostgresAdminActivityRepository,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            levels: PostgresAdminLevelRepository,
+            activities: PostgresAdminActivityRepository,
+          ) =>
+            new AdminLevelService({
+              reader: new AdminSnapshotReader({ runner, sessions }),
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              levels,
+              activities,
+            }),
+        },
+        {
+          provide: AdminActivityService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminActivityRepository,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            activities: PostgresAdminActivityRepository,
+          ) =>
+            new AdminActivityService({
+              reader: new AdminSnapshotReader({ runner, sessions }),
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              activities,
+            }),
+        },
         {
           provide: AdminUnitService,
           inject: [

@@ -70,7 +70,24 @@ export type RateLimitedOperation =
   | 'admin_unit_delete'
   | 'admin_unit_publish'
   | 'admin_unit_disable'
-  | 'admin_unit_enable';
+  | 'admin_unit_enable'
+  | 'admin_level_list'
+  | 'admin_level_detail'
+  | 'admin_level_create'
+  | 'admin_level_reorder'
+  | 'admin_level_patch'
+  | 'admin_level_delete'
+  | 'admin_level_publish'
+  | 'admin_level_disable'
+  | 'admin_level_enable'
+  | 'admin_activity_list'
+  | 'admin_activity_detail'
+  | 'admin_activity_create'
+  | 'admin_activity_reorder'
+  | 'admin_activity_patch'
+  | 'admin_activity_delete'
+  | 'admin_board_generate'
+  | 'admin_board_approve';
 
 export const REGISTRATION_RATE_LIMITER = Symbol('REGISTRATION_RATE_LIMITER');
 
