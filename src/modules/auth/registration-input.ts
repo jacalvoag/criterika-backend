@@ -6,7 +6,7 @@ import {
   isRegistrationMailbox,
   normalizeRegistrationEmail,
 } from './registration-email.js';
-import { isRegistrationPasswordLengthValid } from './registration-password.js';
+import { isPasswordPolicyValid } from './password-policy.js';
 
 interface RegistrationDatePolicy {
   serverDate: string;
@@ -86,10 +86,7 @@ export function parseRegistrationInput(
   if (typeof correo !== 'string' || !isRegistrationMailbox(correo.trim())) {
     return { ok: false, reason: 'INVALID_EMAIL' };
   }
-  if (
-    typeof contrasena !== 'string' ||
-    !isRegistrationPasswordLengthValid(contrasena)
-  ) {
+  if (!isPasswordPolicyValid(contrasena)) {
     return { ok: false, reason: 'INVALID_PASSWORD' };
   }
 

@@ -8171,7 +8171,7 @@ paths:
                   minLength: 12
                   maxLength: 128
                   writeOnly: true
-                  description: Permite espacios y Unicode; no truncar ni registrar. Hash Argon2id en el servidor.
+                  description: "Política de contraseña nueva: entre 12 y 128 puntos de código Unicode, al menos una mayúscula (Lu), un número (N) y un carácter especial (ni letra, ni número, ni espacio); los espacios se permiten pero no cuentan como especial. Se rechaza NUL. No se recorta, normaliza ni trunca; no registrar. Hash Argon2id en el servidor. Un incumplimiento devuelve 422. El inicio de sesión no aplica esta política: las contraseñas anteriores siguen siendo válidas."
               required:
               - contrasenaActual
               - nuevaContrasena
@@ -8637,7 +8637,7 @@ components:
           minLength: 12
           maxLength: 128
           writeOnly: true
-          description: Permite espacios y Unicode; no truncar ni registrar. Hash Argon2id en el servidor.
+          description: "Política de contraseña nueva: entre 12 y 128 puntos de código Unicode, al menos una mayúscula (Lu), un número (N) y un carácter especial (ni letra, ni número, ni espacio); los espacios se permiten pero no cuentan como especial. Se rechaza NUL. No se recorta, normaliza ni trunca; no registrar. Hash Argon2id en el servidor. Un incumplimiento devuelve 422. El inicio de sesión no aplica esta política: las contraseñas anteriores siguen siendo válidas."
       required:
       - token
       - nuevaContrasena
@@ -8852,7 +8852,7 @@ components:
           minLength: 12
           maxLength: 128
           writeOnly: true
-          description: Permite espacios y Unicode; no truncar ni registrar. Hash Argon2id en el servidor.
+          description: "Política de contraseña nueva: entre 12 y 128 puntos de código Unicode, al menos una mayúscula (Lu), un número (N) y un carácter especial (ni letra, ni número, ni espacio); los espacios se permiten pero no cuentan como especial. Se rechaza NUL. No se recorta, normaliza ni trunca; no registrar. Hash Argon2id en el servidor. Un incumplimiento devuelve 422. El inicio de sesión no aplica esta política: las contraseñas anteriores siguen siendo válidas."
         aceptacion:
           $ref: '#/components/schemas/AcceptanceInput'
       required:

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { AccountRole } from '../accounts/repositories/login-account.repository.js';
+import { isPasswordPolicyValid } from './password-policy.js';
 import {
   isRegistrationMailbox,
   normalizeRegistrationEmail,
@@ -11,8 +12,6 @@ export const RECOVERY_REISSUE_INTERVAL_MS = 60 * 1000;
 export const RECOVERY_ACKNOWLEDGEMENT = {
   mensaje: 'Si corresponde, recibirás instrucciones en el correo indicado.',
 } as const;
-
-const length = (value: string) => Array.from(value).length;
 
 /** Contract EmailInput: closed object. */
 export function parsePasswordRecoveryRequest(
@@ -47,10 +46,7 @@ export function parsePasswordResetInput(
     typeof token !== 'string' ||
     token.length < 32 ||
     token.length > 4096 ||
-    typeof nuevaContrasena !== 'string' ||
-    nuevaContrasena.includes('\0') ||
-    length(nuevaContrasena) < 12 ||
-    length(nuevaContrasena) > 128
+    !isPasswordPolicyValid(nuevaContrasena)
   )
     return { ok: false };
   return { ok: true, value: { token, newPassword: nuevaContrasena } };

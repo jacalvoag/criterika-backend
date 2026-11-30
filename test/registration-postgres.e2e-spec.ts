@@ -54,7 +54,7 @@ describe.skipIf(!integrationEnabled)(
         apellidos: 'Prueba',
         fechaNacimiento: '2000-02-29',
         correo: 'http-test@example.invalid',
-        contrasena: 'contraseña de prueba',
+        contrasena: 'Contraseña de prueba 1!',
         aceptacion: {
           terminosVersionId: documents.body.terminos.id,
           avisoVersionId: documents.body.avisoPrivacidad.id,
