@@ -106,6 +106,17 @@ export class PostgresAdminPlayerRepository {
         items.length > limit ? { playerId: items[limit - 1].id } : null,
     };
   }
+  /** PlayerSummary only: the economy and progress come from the economy capability. */
+  async summary(tx: PoolClient, id: string, at: Date) {
+    await requireAdministrativeRead(tx);
+    const now = serverInstant(() => at);
+    const { rows } = await tx.query<PlayerRow>(`${SELECT} AND c.id=$1`, [
+      id,
+      now,
+    ]);
+    return rows[0] ? this.project(rows[0]) : null;
+  }
+
   async get(tx: PoolClient, id: string, at: Date) {
     await requireAdministrativeRead(tx);
     const now = serverInstant(() => at);
