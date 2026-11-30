@@ -1,6 +1,11 @@
 import { beginCaseExecution } from './privacy-execution.js';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+import { EMAIL_CONFIRMATION_TTL_MS } from '../../modules/auth/repositories/security-mail.repository.js';
+import {
+  isRegistrationMailbox,
+  normalizeRegistrationEmail,
+} from '../../modules/auth/registration-email.js';
 import type { TransactionRunner } from '../../database/transaction-runner.js';
 import type { VerifiedAdmin } from '../../modules/security/admin-session-verifier.js';
 import { GameplayRepository } from '../../modules/gameplay/repositories/gameplay.repository.js';
@@ -16,7 +21,8 @@ export type PrivacyKind =
 interface PrivacyCase {
   id: string;
   tipo: PrivacyKind;
-  titular_cuenta_id: string;
+  /** Null until identity verification links an externally received case. */
+  titular_cuenta_id: string | null;
   identidad_verificada_en: Date | null;
   estado: string;
   rectificaciones_solicitadas: unknown;
@@ -101,14 +107,21 @@ export class PrivacyCases {
       clock,
     );
   }
+  /**
+   * A case received by the external channel has no holder yet: the operator
+   * names the holder account (`holderAccountId`) when attesting identity or
+   * representation. A verified mailbox alone never links an account.
+   */
   async verifyIdentity(
     admin: VerifiedAdmin,
     id: string,
     reason: string,
     clock = () => new Date(),
+    holderAccountId?: string,
   ) {
     requireUuid(id);
     requireReason(reason);
+    if (holderAccountId !== undefined) requireUuid(holderAccountId);
     return this.admin(
       admin,
       async (tx, at) => {
@@ -116,6 +129,23 @@ export class PrivacyCases {
         if (
           request.estado !== 'RECIBIDA' &&
           request.estado !== 'VERIFICANDO_IDENTIDAD'
+        )
+          throw new PrivacyOperationError('CASE_STATE_CONFLICT');
+        if (!request.titular_cuenta_id) {
+          if (!holderAccountId)
+            throw new PrivacyOperationError('HOLDER_REQUIRED');
+          const { rowCount } = await tx.query(
+            "SELECT 1 FROM criterika.cuentas WHERE id=$1 AND rol='JUGADOR' FOR UPDATE",
+            [holderAccountId],
+          );
+          if (!rowCount) throw new PrivacyOperationError('ACCOUNT_NOT_FOUND');
+          await tx.query(
+            'UPDATE criterika.solicitudes_privacidad SET titular_cuenta_id=$2 WHERE id=$1',
+            [id, holderAccountId],
+          );
+        } else if (
+          holderAccountId &&
+          holderAccountId !== request.titular_cuenta_id
         )
           throw new PrivacyOperationError('CASE_STATE_CONFLICT');
         // Operator attests a proportional verification; a mailbox/UUID alone never sets this field.
@@ -188,6 +218,16 @@ export class PrivacyCases {
       admin,
       async (tx, at) => {
         const request = await lockCase(tx, id);
+        if (
+          request.estado === 'EN_EJECUCION' &&
+          request.tipo === 'RECTIFICACION'
+        ) {
+          // Waiting for the new address: running it again re-issues the
+          // confirmation (the earlier token stops working), nothing else.
+          const pending = await approvedEmail(tx, id);
+          if (pending) await issueEmailConfirmation(tx, request, pending, at);
+          return { status: request.estado };
+        }
         if (['EN_EJECUCION', 'COMPLETADA'].includes(request.estado))
           return { status: request.estado };
         if (request.estado !== 'RESUELTA' || !request.identidad_verificada_en)
@@ -211,15 +251,24 @@ export class PrivacyCases {
           await completeCase(tx, id, at);
           return { status: 'COMPLETADA' };
         }
+        // Identity verification links the holder; nothing runs without one.
+        if (!request.titular_cuenta_id)
+          throw new PrivacyOperationError('HOLDER_REQUIRED');
         if (request.tipo === 'ACCESO')
           return { status: 'READY_FOR_PRIVATE_EXPORT' };
         if (request.tipo === 'CANCELACION')
           return enqueueCancellation(tx, request.titular_cuenta_id, id, at);
+        let pendingEmail: string | null = null;
         if (request.tipo === 'RECTIFICACION')
           for (const change of resolution.rectificaciones_aprobadas as {
             campo: string;
             valor: string;
           }[]) {
+            if (change.campo === 'correo') {
+              // Never changed here: the new address must confirm it first.
+              pendingEmail = change.valor;
+              continue;
+            }
             if (
               !['nombre', 'apellidos', 'fecha_nacimiento'].includes(
                 change.campo,
@@ -244,6 +293,15 @@ export class PrivacyCases {
               [request.titular_cuenta_id, change.valor],
             );
           }
+        if (pendingEmail) {
+          await issueEmailConfirmation(tx, request, pendingEmail, at);
+          await beginCaseExecution(tx, id, at);
+          await tx.query(
+            "UPDATE criterika.solicitudes_privacidad SET estado='EN_EJECUCION',version=version+1 WHERE id=$1",
+            [id],
+          );
+          return { status: 'EN_EJECUCION' };
+        }
         if (request.tipo === 'OPOSICION' || request.tipo === 'REVOCACION') {
           const purposes = (
             await tx.query(
@@ -396,6 +454,58 @@ export async function admitPrivacyCase(
       [id, purpose],
     );
   return { id };
+}
+
+/** The approved new address of a rectification, if the resolution has one. */
+async function approvedEmail(tx: PoolClient, id: string) {
+  const { rows } = await tx.query<{ valor: string }>(
+    `SELECT c->>'valor' AS valor FROM criterika.resoluciones_privacidad r,
+       jsonb_array_elements(r.rectificaciones_aprobadas) c
+     WHERE r.solicitud_id=$1 AND r.resultado IN ('PROCEDENTE','PARCIAL') AND c->>'campo'='correo'`,
+    [id],
+  );
+  return rows[0]?.valor ?? null;
+}
+
+/**
+ * Creates the one-use confirmation for an approved new address, keyed to the
+ * holder and the case. No secret exists yet: the security mail worker arms
+ * the token when it sends it, so this command needs no mail keys. Earlier
+ * confirmations of the case stop working. Uniqueness is checked here and
+ * again when the address confirms.
+ */
+async function issueEmailConfirmation(
+  tx: PoolClient,
+  request: PrivacyCase,
+  raw: string,
+  at: Date,
+) {
+  const email = normalizeRegistrationEmail(raw);
+  if (!isRegistrationMailbox(email))
+    throw new PrivacyOperationError('INVALID_RECTIFICATION');
+  const { rowCount } = await tx.query(
+    'SELECT 1 FROM criterika.cuentas WHERE correo_normalizado=$1 AND id<>$2',
+    [email, request.titular_cuenta_id],
+  );
+  if (rowCount) throw new PrivacyOperationError('EMAIL_UNAVAILABLE');
+  await tx.query(
+    `UPDATE criterika.desafios_verificacion SET usado_en=$2,mensaje_envio_cifrado=NULL
+     WHERE solicitud_privacidad_id=$1 AND finalidad='RECTIFICACION_CORREO' AND usado_en IS NULL`,
+    [request.id, at],
+  );
+  await tx.query(
+    `INSERT INTO criterika.desafios_verificacion
+     (clase,finalidad,cuenta_id,solicitud_privacidad_id,correo_destino,verificador_hash,creado_en,expira_en)
+     VALUES('CONFIRMACION_CORREO','RECTIFICACION_CORREO',$1,$2,$3,$4,$5,$6)`,
+    [
+      request.titular_cuenta_id,
+      request.id,
+      email,
+      randomBytes(32),
+      at,
+      new Date(at.getTime() + EMAIL_CONFIRMATION_TTL_MS),
+    ],
+  );
 }
 
 async function lockCase(tx: PoolClient, id: string): Promise<PrivacyCase> {

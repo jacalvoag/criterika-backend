@@ -44,6 +44,20 @@ export const PROBLEMS = {
     detail:
       'Credenciales, código, token o sesión no válidos. No revela si existe una cuenta.',
   },
+  /** Privacy intake codes and rectified email tokens: unknown, wrong, used or exhausted. */
+  CODE_INVALID: {
+    status: 401,
+    title: 'Unauthorized',
+    detail:
+      'Credenciales, código, token o sesión no válidos. No revela si existe una cuenta.',
+  },
+  /** Only for a credential that would otherwise be accepted. */
+  CODE_EXPIRED: {
+    status: 401,
+    title: 'Unauthorized',
+    detail:
+      'Credenciales, código, token o sesión no válidos. No revela si existe una cuenta.',
+  },
   ACCOUNT_RESTRICTED: {
     status: 403,
     title: 'Forbidden',
