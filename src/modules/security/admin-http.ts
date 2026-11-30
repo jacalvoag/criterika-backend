@@ -29,9 +29,13 @@ export const ADMIN_PROBLEM_STATUS = {
   STRUCTURE_LOCKED: 409,
   INSUFFICIENT_GEMS: 409,
   LIFE_CAP_EXCEEDED: 409,
+  MEDIA_IN_USE: 409,
   VERSION_CONFLICT: 412,
+  PAYLOAD_TOO_LARGE: 413,
+  UNSUPPORTED_MEDIA_TYPE: 415,
   VALIDATION_FAILED: 422,
   IF_MATCH_REQUIRED: 428,
+  SERVICE_UNAVAILABLE: 503,
 } as const;
 export type AdminProblemCode = keyof typeof ADMIN_PROBLEM_STATUS;
 
@@ -48,6 +52,7 @@ const _covered: Record<AdminWriteRejectionCode, true> = {
   REAUTHENTICATION_REQUIRED: true,
   INSUFFICIENT_GEMS: true,
   LIFE_CAP_EXCEEDED: true,
+  MEDIA_IN_USE: true,
 };
 void _covered;
 

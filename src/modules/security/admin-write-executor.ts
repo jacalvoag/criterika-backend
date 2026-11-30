@@ -18,7 +18,8 @@ export type AdminWriteRejectionCode =
   | 'REQUEST_IN_PROGRESS'
   | 'REAUTHENTICATION_REQUIRED'
   | 'INSUFFICIENT_GEMS'
-  | 'LIFE_CAP_EXCEEDED';
+  | 'LIFE_CAP_EXCEEDED'
+  | 'MEDIA_IN_USE';
 
 /**
  * Thrown by `persist` (or by the executor) to reject the operation. It is an

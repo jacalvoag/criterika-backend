@@ -71,6 +71,8 @@ export type RateLimitedOperation =
   | 'admin_unit_publish'
   | 'admin_unit_disable'
   | 'admin_unit_enable'
+  | 'admin_media_upload'
+  | 'admin_media_delete'
   | 'admin_level_list'
   | 'admin_level_detail'
   | 'admin_level_create'

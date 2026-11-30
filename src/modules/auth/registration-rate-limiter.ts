@@ -63,6 +63,8 @@ const LIMITS: Record<Operation, number> = {
   admin_unit_publish: 20,
   admin_unit_disable: 20,
   admin_unit_enable: 20,
+  admin_media_upload: 20,
+  admin_media_delete: 20,
   admin_level_list: 60,
   admin_level_detail: 60,
   admin_level_create: 20,
