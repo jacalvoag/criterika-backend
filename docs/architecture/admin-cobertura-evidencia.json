@@ -416,49 +416,49 @@
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
-    "pr": null,
+    "pr": 115,
     "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
   },
   "POST /admin/players/{playerId}/sanctions": {
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
-    "pr": null,
+    "pr": 115,
     "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
   },
   "GET /admin/sanctions/{sanctionId}": {
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
-    "pr": null,
+    "pr": 115,
     "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
   },
   "POST /admin/sanctions/{sanctionId}/revocations": {
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
-    "pr": null,
+    "pr": 115,
     "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
   },
   "GET /admin/review-cases": {
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
-    "pr": null,
+    "pr": 115,
     "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
   },
   "GET /admin/review-cases/{caseId}": {
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
-    "pr": null,
+    "pr": 115,
     "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
   },
   "POST /admin/review-cases/{caseId}/resolutions": {
     "bloque": "A8",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-sanciones-http",
-    "pr": null,
+    "pr": 115,
     "evidencia": "admin-moderation-request.spec; test/admin-moderation-postgres.e2e-spec; docs/architecture/admin-moderacion.md"
   },
   "GET /admin/privacy/requests": {
