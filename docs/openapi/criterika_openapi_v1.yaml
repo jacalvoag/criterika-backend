@@ -1080,10 +1080,12 @@ paths:
       summary: Cargar o reemplazar imagen de perfil
       description: 'Imagen opcional, no exige rostro. Máximo 5 MiB y 4096x4096; eliminar metadatos. Reemplazo retira
         archivo anterior al completar y programa limpieza segura si falla. El tipo se identifica por contenido
-        (firma y estructura), no por nombre ni Content-Type de la parte: otro contenido es 415 UNSUPPORTED_MEDIA_TYPE;
-        imagen dañada o mayor a 4096x4096 es 422 VALIDATION_FAILED en `archivo`; más de 5 MiB es 413
-        PAYLOAD_TOO_LARGE sin leer el resto del cuerpo (Connection: close). Se guarda la imagen normalizada, sin
-        texto, EXIF/GPS, XMP, ICC ni bytes posteriores al fin de la imagen. La misma clave con el mismo archivo
+        (firma), no por nombre ni Content-Type de la parte: otro contenido es 415 UNSUPPORTED_MEDIA_TYPE; más de
+        5 MiB es 413 PAYLOAD_TOO_LARGE sin leer el resto del cuerpo (Connection: close). Después la imagen se
+        decodifica: si no se puede decodificar es 422 VALIDATION_FAILED con IMAGE_INVALID en `archivo`; mayor a
+        4096x4096 es 422 VALIDATION_FAILED con IMAGE_DIMENSIONS_EXCEEDED. Se aplica la orientación EXIF y se
+        vuelve a codificar en el mismo formato, solo el primer cuadro si es animada, sin texto, EXIF/GPS, XMP,
+        ICC ni bytes posteriores al fin de la imagen. La misma clave con el mismo archivo
         repite la respuesta; con otro archivo es 409 IDEMPOTENCY_KEY_REUSED. Activar o retirar avatar incrementa
         la versión (ETag) del perfil. Almacenamiento no disponible: 503 SERVICE_UNAVAILABLE con Retry-After.
         Límite por dirección: 20 por minuto.'

@@ -142,8 +142,8 @@ describe('PlayerMediaService.replaceAvatar', () => {
 
   it('imagen ilegible o demasiado grande en píxeles: 422 sin tocar base ni almacenamiento', async () => {
     const { d, service } = setup();
-    const broken = Buffer.from(PNG);
-    broken[20] ^= 1;
+    // Cut inside the image data: the decoder cannot finish it.
+    const broken = PNG.subarray(0, PNG.length - 20);
     expect(await replace(service, broken)).toEqual({
       kind: 'rejected',
       code: 'VALIDATION_FAILED',

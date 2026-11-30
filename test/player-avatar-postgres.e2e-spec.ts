@@ -302,8 +302,9 @@ describe.skipIf(!integrationEnabled)(
         415,
         'UNSUPPORTED_MEDIA_TYPE',
       );
-      const damaged = png();
-      damaged[20] ^= 1;
+      // Cut inside the image data: the decoder cannot finish it.
+      const full = png();
+      const damaged = full.subarray(0, full.length - 20);
       const invalid = await put(damaged);
       expectProblem(invalid, 422, 'VALIDATION_FAILED');
       expect(invalid.body.errors).toEqual([

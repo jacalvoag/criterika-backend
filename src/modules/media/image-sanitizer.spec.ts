@@ -1,143 +1,41 @@
-import { crc32, deflateSync } from 'node:zlib';
-import { inspectImage, MAX_IMAGE_DIMENSION } from './image-sanitizer.js';
+import sharp from 'sharp';
+import {
+  inspectImage,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGE_DIMENSION,
+} from './image-sanitizer.js';
 
-function chunk(type: string, data: Buffer = Buffer.alloc(0)) {
-  const head = Buffer.alloc(8);
-  head.writeUInt32BE(data.length, 0);
-  head.write(type, 4, 'latin1');
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])) >>> 0);
-  return Buffer.concat([head, data, crc]);
+const EXIF = { IFD0: { Copyright: 'Nombre Real', ImageDescription: 'GPS' } };
+
+function canvas(width: number, height: number, alpha = false) {
+  return sharp({
+    create: {
+      width,
+      height,
+      channels: alpha ? 4 : 3,
+      background: alpha
+        ? { r: 200, g: 10, b: 10, alpha: 0.5 }
+        : { r: 200, g: 10, b: 10 },
+    },
+  });
 }
 
-const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-
-/** Grayscale 8-bit, non-interlaced: one filter byte plus `width` bytes per row. */
-function png(
-  width: number,
-  height: number,
-  options: {
-    extra?: Buffer[];
-    rows?: Buffer;
-    trailer?: Buffer;
-    interlace?: number;
-  } = {},
-) {
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 0;
-  ihdr[12] = options.interlace ?? 0;
-  // Filter byte 0 followed by `width` gray samples on every row.
-  const rows =
-    options.rows ??
-    Buffer.concat(
-      Array.from({ length: height }, () =>
-        Buffer.concat([Buffer.from([0]), Buffer.alloc(width, 7)]),
-      ),
-    );
-  return Buffer.concat([
-    PNG_SIGNATURE,
-    chunk('IHDR', ihdr),
-    ...(options.extra ?? []),
-    chunk('IDAT', deflateSync(rows)),
-    chunk('IEND'),
-    options.trailer ?? Buffer.alloc(0),
-  ]);
-}
-
-function segment(marker: number, payload: Buffer) {
-  const head = Buffer.from([0xff, marker, 0, 0]);
-  head.writeUInt16BE(payload.length + 2, 2);
-  return Buffer.concat([head, payload]);
-}
-
-function jpeg(
-  width: number,
-  height: number,
-  options: { sof?: number; components?: number; trailer?: Buffer } = {},
-) {
-  const components = options.components ?? 3;
-  const sof = Buffer.alloc(6 + components * 3);
-  sof[0] = 8;
-  sof.writeUInt16BE(height, 1);
-  sof.writeUInt16BE(width, 3);
-  sof[5] = components;
-  for (let i = 0; i < components; i++) sof.set([i + 1, 0x11, 0], 6 + i * 3);
-  const sos = Buffer.alloc(4 + components * 2);
-  sos[0] = components;
-  for (let i = 0; i < components; i++) sos.set([i + 1, 0], 1 + i * 2);
-  sos.set([0, 63, 0], 1 + components * 2);
-  return Buffer.concat([
-    Buffer.from([0xff, 0xd8]),
-    segment(0xe0, Buffer.from('JFIF\0\x01\x01\0\0\x01\0\x01\0\0', 'latin1')),
-    segment(0xe1, Buffer.from('Exif\0\0GPS 19.4326,-99.1332', 'latin1')),
-    segment(0xfe, Buffer.from('comentario privado', 'utf8')),
-    segment(0xdb, Buffer.alloc(65, 1)),
-    segment(options.sof ?? 0xc0, sof),
-    segment(0xc4, Buffer.alloc(29, 0)),
-    segment(0xda, sos),
-    Buffer.from([0x12, 0xff, 0x00, 0x34, 0xff, 0xd0, 0x56]),
-    Buffer.from([0xff, 0xd9]),
-    options.trailer ?? Buffer.alloc(0),
-  ]);
-}
-
-function riffChunk(type: string, data: Buffer) {
-  const head = Buffer.alloc(8);
-  head.write(type, 0, 'latin1');
-  head.writeUInt32LE(data.length, 4);
-  return Buffer.concat([
-    head,
-    data,
-    data.length % 2 ? Buffer.alloc(1) : Buffer.alloc(0),
-  ]);
-}
-
-function riff(chunks: Buffer[]) {
-  const body = Buffer.concat([Buffer.from('WEBP', 'latin1'), ...chunks]);
-  const head = Buffer.alloc(8);
-  head.write('RIFF', 0, 'latin1');
-  head.writeUInt32LE(body.length, 4);
-  return Buffer.concat([head, body]);
-}
-
-function vp8l(width: number, height: number) {
-  const data = Buffer.alloc(10, 0);
-  data[0] = 0x2f;
-  data.writeUInt32LE(((width - 1) | ((height - 1) << 14)) >>> 0, 1);
-  return riffChunk('VP8L', data);
-}
-
-function vp8(width: number, height: number) {
-  const data = Buffer.alloc(14, 0);
-  data[0] = 0x10; // key frame, version 0, show_frame
-  data.set([0x9d, 0x01, 0x2a], 3);
-  data.writeUInt16LE(width, 6);
-  data.writeUInt16LE(height, 8);
-  return riffChunk('VP8 ', data);
-}
-
-function vp8x(width: number, height: number, flags: number) {
-  const data = Buffer.alloc(10, 0);
-  data[0] = flags;
-  data.writeUIntLE(width - 1, 4, 3);
-  data.writeUIntLE(height - 1, 7, 3);
-  return riffChunk('VP8X', data);
+async function expectNoMetadata(data: Buffer) {
+  const meta = await sharp(data).metadata();
+  expect(meta.exif).toBeUndefined();
+  expect(meta.xmp).toBeUndefined();
+  expect(meta.icc).toBeUndefined();
+  expect(meta.orientation).toBeUndefined();
+  expect(data.toString('latin1')).not.toContain('Nombre Real');
 }
 
 describe('inspectImage', () => {
-  it('acepta PNG válido, conserva píxeles y retira texto, EXIF y bytes sobrantes', async () => {
-    const original = png(3, 2, {
-      extra: [
-        chunk('tEXt', Buffer.from('Author\0Nombre Real', 'latin1')),
-        chunk('eXIf', Buffer.from('MM\0*GPS', 'latin1')),
-        chunk('gAMA', Buffer.from([0, 0, 0xb1, 0x8f])),
-      ],
-      trailer: Buffer.from('<?php echo 1; ?>'),
-    });
-    const result = await inspectImage(original);
+  it('PNG: vuelve a codificar sin EXIF ni bytes posteriores al fin', async () => {
+    const source = await canvas(3, 2).withExif(EXIF).png().toBuffer();
+    expect((await sharp(source).metadata()).exif).toBeDefined();
+    const result = await inspectImage(
+      Buffer.concat([source, Buffer.from('<?php echo 1; ?>')]),
+    );
     expect(result).toMatchObject({
       ok: true,
       contentType: 'image/png',
@@ -145,140 +43,98 @@ describe('inspectImage', () => {
       height: 2,
     });
     if (!result.ok) return;
-    const text = result.data.toString('latin1');
-    expect(text).not.toContain('Nombre Real');
-    expect(text).not.toContain('eXIf');
-    expect(text).not.toContain('php');
-    expect(text).toContain('gAMA');
-    expect(result.data.subarray(-12)).toEqual(chunk('IEND'));
+    expect((await sharp(result.data).metadata()).format).toBe('png');
+    expect(result.data.toString('latin1')).not.toContain('php');
+    await expectNoMetadata(result.data);
   });
 
-  it('rechaza PNG con CRC alterado, datos comprimidos incompletos o filtros inválidos', async () => {
-    const broken = png(2, 2);
-    broken[PNG_SIGNATURE.length + 8 + 13] ^= 0xff;
-    expect(await inspectImage(broken)).toEqual({
-      ok: false,
-      reason: 'INVALID_IMAGE',
+  it('JPEG: aplica la orientación EXIF y luego retira los metadatos', async () => {
+    const source = await canvas(40, 20)
+      .withExif(EXIF)
+      .withMetadata({ orientation: 6 })
+      .jpeg()
+      .toBuffer();
+    expect((await sharp(source).metadata()).orientation).toBe(6);
+    const result = await inspectImage(source);
+    expect(result).toMatchObject({
+      ok: true,
+      contentType: 'image/jpeg',
+      width: 20,
+      height: 40,
     });
-    expect(
-      await inspectImage(png(4, 4, { rows: Buffer.alloc(3 * 5) })),
-    ).toEqual({ ok: false, reason: 'INVALID_IMAGE' });
-    expect(await inspectImage(png(2, 2, { rows: Buffer.alloc(6, 9) }))).toEqual(
-      { ok: false, reason: 'INVALID_IMAGE' },
-    );
+    if (!result.ok) return;
+    expect((await sharp(result.data).metadata()).format).toBe('jpeg');
+    await expectNoMetadata(result.data);
   });
 
-  it('acepta PNG entrelazado con el tamaño exacto de sus siete pasadas', async () => {
-    // 2x2 grayscale Adam7: passes 1 (1x1), 6 (1x1), 7 (2x1) -> 2 + 2 + 3 bytes.
-    const rows = Buffer.from([0, 1, 0, 2, 0, 3, 4]);
-    expect(await inspectImage(png(2, 2, { rows, interlace: 1 }))).toMatchObject(
-      { ok: true, width: 2, height: 2 },
-    );
+  it('WebP: conserva el canal alfa y retira EXIF e ICC', async () => {
+    const source = await canvas(8, 8, true)
+      .withExif(EXIF)
+      .withIccProfile('p3')
+      .webp()
+      .toBuffer();
+    expect((await sharp(source).metadata()).icc).toBeDefined();
+    const result = await inspectImage(source);
+    expect(result).toMatchObject({
+      ok: true,
+      contentType: 'image/webp',
+      width: 8,
+      height: 8,
+    });
+    if (!result.ok) return;
+    const meta = await sharp(result.data).metadata();
+    expect(meta.format).toBe('webp');
+    expect(meta.hasAlpha).toBe(true);
+    await expectNoMetadata(result.data);
   });
 
-  it('rechaza dimensiones mayores a 4096 antes de descomprimir', async () => {
-    const result = await inspectImage(
-      png(MAX_IMAGE_DIMENSION + 1, 1, { rows: Buffer.alloc(1) }),
+  it('WebP animado: conserva solo el primer cuadro', async () => {
+    // Distinct colors: libwebp merges identical frames into one.
+    const frames = await Promise.all(
+      ['red', 'blue'].map((background) =>
+        sharp({ create: { width: 6, height: 4, channels: 3, background } })
+          .png()
+          .toBuffer(),
+      ),
     );
-    expect(result).toEqual({ ok: false, reason: 'DIMENSIONS_EXCEEDED' });
+    const source = await sharp(frames, { join: { animated: true } })
+      .webp()
+      .toBuffer();
+    expect((await sharp(source).metadata()).pages).toBe(2);
+    const result = await inspectImage(source);
+    expect(result).toMatchObject({ ok: true, width: 6, height: 4 });
+    if (!result.ok) return;
+    expect((await sharp(result.data).metadata()).pages ?? 1).toBe(1);
   });
 
-  it('acepta JPEG base y progresivo sin segmentos APPn ni comentarios', async () => {
-    for (const sof of [0xc0, 0xc2]) {
-      const result = await inspectImage(
-        jpeg(640, 480, { sof, trailer: Buffer.from('zip') }),
-      );
-      expect(result).toMatchObject({
-        ok: true,
-        contentType: 'image/jpeg',
-        width: 640,
-        height: 480,
+  it('lo que sharp no puede decodificar es INVALID_IMAGE', async () => {
+    const png = await canvas(4, 4).png().toBuffer();
+    const jpeg = await canvas(4, 4).jpeg().toBuffer();
+    for (const bytes of [
+      Buffer.concat([png.subarray(0, 8), Buffer.from('basura')]),
+      png.subarray(0, png.length / 2),
+      Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(32)]),
+      // JPEG body behind a PNG signature: the signature decides the type.
+      Buffer.concat([png.subarray(0, 8), jpeg]),
+    ])
+      expect(await inspectImage(bytes)).toEqual({
+        ok: false,
+        reason: 'INVALID_IMAGE',
       });
-      if (!result.ok) return;
-      const text = result.data.toString('latin1');
-      expect(text).not.toContain('Exif');
-      expect(text).not.toContain('JFIF');
-      expect(text).not.toContain('comentario');
-      expect(result.data.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]));
-      expect(result.data.subarray(-2)).toEqual(Buffer.from([0xff, 0xd9]));
-      // Entropy-coded data, stuffed bytes and restart markers are preserved.
-      expect(result.data.includes(Buffer.from([0x12, 0xff, 0x00, 0x34]))).toBe(
-        true,
-      );
-    }
   });
 
-  it('rechaza JPEG sin fin, aritmético, CMYK o con dimensiones excesivas', async () => {
-    const truncated = jpeg(10, 10).subarray(0, -2);
-    expect(await inspectImage(truncated)).toEqual({
-      ok: false,
-      reason: 'INVALID_IMAGE',
-    });
-    expect(await inspectImage(jpeg(10, 10, { sof: 0xc9 }))).toEqual({
-      ok: false,
-      reason: 'INVALID_IMAGE',
-    });
-    expect(await inspectImage(jpeg(10, 10, { components: 4 }))).toEqual({
-      ok: false,
-      reason: 'INVALID_IMAGE',
-    });
-    expect(await inspectImage(jpeg(5000, 10))).toEqual({
+  it('un lado mayor a 4096 es DIMENSIONS_EXCEEDED aunque el total de píxeles quepa', async () => {
+    const wide = await canvas(MAX_IMAGE_DIMENSION + 1, 1).png().toBuffer();
+    expect(await inspectImage(wide)).toEqual({
       ok: false,
       reason: 'DIMENSIONS_EXCEEDED',
     });
-    expect(await inspectImage(jpeg(10, 0))).toEqual({
-      ok: false,
-      reason: 'INVALID_IMAGE',
-    });
   });
 
-  it('acepta WebP simple con pérdida y sin pérdida', async () => {
-    expect(await inspectImage(riff([vp8(320, 200)]))).toMatchObject({
-      ok: true,
-      contentType: 'image/webp',
-      width: 320,
-      height: 200,
-    });
-    expect(await inspectImage(riff([vp8l(17, 9)]))).toMatchObject({
-      ok: true,
-      width: 17,
-      height: 9,
-    });
-  });
-
-  it('WebP extendido: retira EXIF, XMP e ICC y conserva el canal alfa', async () => {
-    const original = riff([
-      vp8x(8, 8, 0x10 | 0x08 | 0x04 | 0x20),
-      riffChunk('ICCP', Buffer.from('perfil')),
-      riffChunk('ALPH', Buffer.from([0, 1, 2])),
-      vp8(8, 8),
-      riffChunk('EXIF', Buffer.from('GPS privado')),
-      riffChunk('XMP ', Buffer.from('<x:xmpmeta/>')),
-    ]);
-    const result = await inspectImage(original);
-    expect(result).toMatchObject({ ok: true, width: 8, height: 8 });
-    if (!result.ok) return;
-    const text = result.data.toString('latin1');
-    expect(text).not.toContain('GPS');
-    expect(text).not.toContain('xmpmeta');
-    expect(text).not.toContain('perfil');
-    expect(text).toContain('ALPH');
-    expect(result.data[20]).toBe(0x10);
-    expect(result.data.readUInt32LE(4)).toBe(result.data.length - 8);
-  });
-
-  it('rechaza WebP animado, con lienzo distinto o con tamaño RIFF falso', async () => {
-    expect(await inspectImage(riff([vp8x(8, 8, 0x02), vp8(8, 8)]))).toEqual({
-      ok: false,
-      reason: 'INVALID_IMAGE',
-    });
-    expect(await inspectImage(riff([vp8x(9, 8, 0), vp8(8, 8)]))).toEqual({
-      ok: false,
-      reason: 'INVALID_IMAGE',
-    });
-    const lying = riff([vp8l(4, 4)]);
-    lying.writeUInt32LE(lying.length + 100, 4);
-    expect(await inspectImage(lying)).toEqual({
+  it('no decodifica más de 5 MiB aunque la firma sea válida', async () => {
+    const png = await canvas(1, 1).png().toBuffer();
+    const huge = Buffer.concat([png, Buffer.alloc(MAX_IMAGE_BYTES)]);
+    expect(await inspectImage(huge)).toEqual({
       ok: false,
       reason: 'INVALID_IMAGE',
     });

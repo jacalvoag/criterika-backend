@@ -8,7 +8,7 @@ Implementa `PUT /me/avatar`, `DELETE /me/avatar` y `GET /media/{mediaId}` (prefi
 | --- | --- |
 | `media/player-media-http.controller.ts` | Entrada HTTP delgada: clave de idempotencia, multipart, cabeceras y traducción a problem+json. |
 | `media/multipart-upload.ts` | Lee un único campo `archivo` sin pasar de 5 MiB + 16 KiB: rechaza un `Content-Length` mayor sin leer y corta un cuerpo real mayor al cruzar el límite. |
-| `media/image-sanitizer.ts` | Identifica PNG, JPEG o WebP por firma, recorre toda la estructura, rechaza lo que no se puede mostrar con seguridad y reconstruye el archivo solo con los datos de imagen. |
+| `media/image-sanitizer.ts` | Identifica PNG, JPEG o WebP por firma, decodifica con `sharp` y vuelve a codificar en el mismo formato, orientada y sin metadatos. |
 | `media/player-media.service.ts` | Orden registro → almacenamiento → activación, idempotencia, revalidación de sesión y lectura autorizada. |
 | `media/repositories/player-media.repository.ts` | SQL de `archivos` y `cuentas.avatar_archivo_id`; la regla de lectura vive en una sola consulta. |
 | `media/media-objects.port.ts` | Puerto `MediaObjects` (`put` sin sobrescribir, `read`) y token `MEDIA_OBJECTS`. |
@@ -22,20 +22,23 @@ No hay bucket nuevo. La clave es `${PRIVACY_S3_PREFIX}media/avatar/<uuid>`, gene
 SQL y S3 no son una transacción. El reemplazo usa la coordinación de dos fases existente de `archivos`:
 
 1. Transacción corta: sesión vigente y fila `AVATAR` en `PENDIENTE_BORRADO` con `eliminar_despues_de = ahora + 1 h`.
-2. Fuera de SQL: `put-object` con `--if-none-match *` de la imagen normalizada.
+2. Fuera de SQL: `put-object` con `--if-none-match *` de la imagen ya recodificada.
 3. Transacción con la clave: bloqueo de cuenta y sesión, reclamo de clave, sesión, activación (`ACTIVO` solo si sigue pendiente, sin reserva y antes del plazo), cambio de `avatar_archivo_id` con `version + 1`, el anterior a `PENDIENTE_BORRADO` con plazo inmediato, sesión otra vez y respuesta guardada.
 
 Si algo falla entre pasos, la fila queda pendiente y el worker la borra al vencer; un `put` que sí llegó a S3 se borra con ella y uno que no llegó responde `ABSENT`. Si el worker ya reservó la fila, la activación responde 409 y no se pierde el avatar anterior. El avatar vigente nunca entra en la lista del worker, aunque una inconsistencia lo dejara pendiente.
 
 ## Validación de la imagen
 
-- Tipo por contenido: firma y estructura. Nombre, extensión y `Content-Type` de la parte se ignoran. Otro contenido (PDF, GIF, SVG): 415.
-- PNG: CRC de cada chunk, `IHDR` válido, `IDAT` contiguos, `IEND`; los datos se descomprimen (en el pool de hilos, acotado al tamaño declarado) y deben medir exactamente lo esperado, con filtros válidos, también en entrelazado Adam7. Se conservan `IHDR`, `PLTE` (indexadas), `IDAT`, `IEND`, `tRNS`, `gAMA`, `cHRM` y `sRGB`.
-- JPEG: Huffman base, extendido o progresivo de 8 bits con 1 o 3 componentes. Se descartan todos los `APPn` (JFIF, EXIF/GPS, XMP, ICC, Adobe) y `COM`. Aritméticos, sin pérdida, jerárquicos o CMYK: 422.
-- WebP: `VP8` de cuadro clave o `VP8L`; extendido sin animación y con lienzo igual al flujo. Se conservan `ALPH` y el flujo; se descartan `ICCP`, `EXIF`, `XMP` y desconocidos. El tamaño `RIFF` debe ser real.
-- Dimensiones entre 1 y 4096 por lado, comprobadas antes de descomprimir. Se descarta todo lo posterior al marcador final (por ejemplo un ZIP o script pegado).
+Antes de decodificar:
 
-Límite conocido: sin dependencias nuevas no se decodifican los píxeles de JPEG ni WebP; se valida la estructura y se conservan los datos comprimidos tal cual. Al quitar EXIF se pierde la orientación EXIF; el cliente debe enviar la imagen ya orientada.
+- Tipo por firma. Nombre, extensión y `Content-Type` de la parte se ignoran. Otro contenido (PDF, GIF, SVG): 415.
+- Tamaño: más de 5 MiB es 413 en el multipart; el sanitizador tampoco decodifica nada mayor.
+
+Decodificación con `sharp` (`failOn: 'error'`, `limitInputPixels` de 4096 x 4096, solo el primer cuadro):
+
+- Lo que `sharp` no puede decodificar, o cuyo formato real no coincide con la firma: 422 `IMAGE_INVALID`.
+- Un lado mayor a 4096 o más píxeles que el límite: 422 `IMAGE_DIMENSIONS_EXCEEDED`. Los lados se leen del encabezado antes de decodificar los píxeles.
+- `rotate()` aplica la orientación EXIF y luego la imagen se vuelve a codificar en el mismo formato (PNG, JPEG o WebP), sin metadatos: sin EXIF/GPS, XMP, ICC, texto ni comentarios. Lo posterior al marcador final (por ejemplo un ZIP o script pegado) no sobrevive. Una imagen animada conserva solo el primer cuadro; WebP y PNG conservan el canal alfa.
 
 ## Lectura: `GET /media/{mediaId}`
 
@@ -83,5 +86,4 @@ No se probó contra RDS ni contra el bucket real, y no se ejecutó el worker con
 - Acceso `ADMINISTRADOR` a `/media/{mediaId}` (gestión de contenido y expedientes) con la autorización administrativa de A6/A9.
 - Carga administrativa `POST /admin/media` y borrado de medios no usados (A6), reutilizando este puerto y el sanitizador.
 - Adjuntos de evidencia (P5): el contrato es distinto (PDF, 10 MiB, cinco por solicitud); debe reutilizar `MediaObjects`, el lector multipart y la regla de lectura, no otro almacenamiento.
-- Decodificación completa de píxeles: requiere aprobar una dependencia nativa (por ejemplo `sharp`).
 - Aceptación en AWS para José: con `PRIVACY_S3_BUCKET`, `PRIVACY_S3_PREFIX` y `AWS_REGION` del despliegue, cargar un PNG con EXIF desde una cuenta ficticia, comprobar que el objeto existe bajo `media/avatar/`, que `GET /media/{id}` devuelve la imagen sin EXIF, reemplazarla, esperar el ciclo de `maintenance:purge` y comprobar que el objeto anterior y sus versiones desaparecieron.
