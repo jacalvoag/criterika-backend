@@ -80,7 +80,7 @@ export class PublicRegistrationIdempotency {
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         i.key,
       ) ||
-      !/^(?:\/api\/v1\/auth\/registrations(?:\/[0-9a-f-]{36}\/(?:resend|verify))?|\/api\/v1\/auth\/sessions|\/api\/v1\/auth\/refresh|\/api\/v1\/auth\/password-reset-requests|\/api\/v1\/auth\/password-resets|\/api\/v1\/admin\/auth\/challenges(?:\/[0-9a-f-]{36}\/(?:resend|verify))?|\/api\/v1\/admin\/auth\/refresh)$/.test(
+      !/^(?:\/api\/v1\/auth\/registrations(?:\/[0-9a-f-]{36}\/(?:resend|verify))?|\/api\/v1\/auth\/sessions|\/api\/v1\/auth\/refresh|\/api\/v1\/auth\/password-reset-requests|\/api\/v1\/auth\/password-resets|\/api\/v1\/admin\/auth\/challenges(?:\/[0-9a-f-]{36}\/(?:resend|verify))?|\/api\/v1\/admin\/auth\/refresh|\/api\/v1\/privacy\/intake-challenges(?:\/[0-9a-f-]{36}\/(?:resend|verify))?|\/api\/v1\/privacy\/requests(?:\/[0-9a-f-]{36}\/attachments)?|\/api\/v1\/privacy\/email-confirmations)$/.test(
         i.route,
       ) ||
       fingerprint.length !== 32
