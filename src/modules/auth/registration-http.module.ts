@@ -59,6 +59,9 @@ import { AdminLegalHttpController } from '../legal/admin-legal-http.controller.j
 import { AdminLegalCursorProtection } from '../legal/admin-legal-cursor.js';
 import { AdminLegalQueryService } from '../legal/admin-legal-query.service.js';
 import { AdminLegalDraftHttpController } from '../legal/admin-legal-draft-http.controller.js';
+import { AdminLegalPublicationHttpController } from '../legal/admin-legal-publication-http.controller.js';
+import { AdminLegalPublicationService } from '../legal/admin-legal-publication.service.js';
+import { PostgresLegalPublicationRepository } from '../legal/repositories/legal-publication.repository.js';
 import { AdminLegalDraftService } from '../legal/admin-legal-draft.service.js';
 import { PostgresLegalDraftRepository } from '../legal/repositories/legal-draft.repository.js';
 import { PostgresAdminLegalReadRepository } from '../legal/repositories/admin-legal-read.repository.js';
@@ -186,6 +189,7 @@ export class RegistrationHttpModule {
         AdminPrivacyHttpController,
         AdminLegalHttpController,
         AdminLegalDraftHttpController,
+        AdminLegalPublicationHttpController,
         MaintenanceHttpController,
         DictionaryHttpController,
         CollectionHttpController,
@@ -301,6 +305,34 @@ export class RegistrationHttpModule {
               sessions,
               drafts,
               idempotency,
+            }),
+        },
+        {
+          provide: AdminLegalPublicationService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminPlayerWriteRepository,
+            REGISTRATION_SETTINGS,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            writes: PostgresAdminPlayerWriteRepository,
+            settings: RegistrationSettings,
+          ) =>
+            new AdminLegalPublicationService({
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              publication: new PostgresLegalPublicationRepository(
+                settings.privacy,
+              ),
+              identity: writes,
             }),
         },
         PostgresMaintenanceReadRepository,
