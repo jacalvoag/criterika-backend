@@ -555,9 +555,9 @@
   "POST /admin/legal/documents/{documentVersionId}/publish": {
     "bloque": "A10",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
+    "rama": "feat/jose-admin-publicacion-legal-http",
     "pr": null,
-    "evidencia": null
+    "evidencia": "test/admin-legal-publication-postgres.e2e-spec; docs/architecture/admin-publicacion-legal.md"
   },
   "GET /admin/audit-events": {
     "bloque": "EXISTENTE",

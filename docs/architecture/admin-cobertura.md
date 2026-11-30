@@ -4,7 +4,7 @@ Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/ope
 
 Para regenerar: `ADMIN_COVERAGE_UPDATE=1 npx vitest run src/operations/admin/admin-coverage.spec.ts`.
 
-Operaciones bajo `/admin`: 83. Con controlador registrado: 82. Pendientes: 1.
+Operaciones bajo `/admin`: 83. Con controlador registrado: 83. Pendientes: 0.
 
 | Método | Ruta relativa a `/api/v1` | Bloque | Estado | Rama / PR | Evidencia |
 | --- | --- | --- | --- | --- | --- |
@@ -87,7 +87,7 @@ Operaciones bajo `/admin`: 83. Con controlador registrado: 82. Pendientes: 1.
 | POST | `/admin/legal/documents` | A10 | Implementada (existente) | — | test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres) |
 | GET | `/admin/legal/documents/{documentVersionId}` | A10 | Implementada (existente) | — | test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres) |
 | PUT | `/admin/legal/documents/{documentVersionId}` | A10 | Implementada (existente) | — | test/admin-legal-documents.e2e-spec; test/admin-legal-drafts.e2e-spec (y variantes -postgres) |
-| POST | `/admin/legal/documents/{documentVersionId}/publish` | A10 | Pendiente | — | — |
+| POST | `/admin/legal/documents/{documentVersionId}/publish` | A10 | Implementada | `feat/jose-admin-publicacion-legal-http` | test/admin-legal-publication-postgres.e2e-spec; docs/architecture/admin-publicacion-legal.md |
 | GET | `/admin/audit-events` | EXISTENTE | Implementada (existente) | — | test/admin-audit-events.e2e-spec; test/admin-audit-events-postgres.e2e-spec |
 | GET | `/admin/audit-events/{auditEventId}` | EXISTENTE | Implementada (existente) | — | test/admin-audit-events.e2e-spec; test/admin-audit-events-postgres.e2e-spec |
 | GET | `/admin/maintenance/status` | EXISTENTE | Implementada (existente) | — | test/admin-maintenance-status.e2e-spec; test/admin-maintenance-postgres.e2e-spec |
