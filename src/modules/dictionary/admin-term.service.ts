@@ -4,12 +4,15 @@ import { PersistenceInvariantError } from '../../database/persistence-values.js'
 import { AdminPageCursor } from '../security/admin-page-cursor.js';
 import type { VerifiedAdmin } from '../security/admin-session-verifier.js';
 import type { AdminSnapshotReader } from '../security/admin-snapshot-reader.js';
-import {
-  AdminWriteRejection,
-  type AdminWriteExecutor,
-  type AdminWriteRejectionCode,
+import type {
+  AdminWriteExecutor,
+  AdminWriteRejectionCode,
 } from '../security/admin-write-executor.js';
-import { MAX_MATCHABLE_VERSION } from '../legal/admin-legal-draft-request.js';
+import {
+  runAdminWrite,
+  type AdminWriteSpec,
+} from '../security/admin-write-service.js';
+import { MAX_MATCHABLE_VERSION } from '../security/admin-request.js';
 import type { AdminTermQuery, TermFields } from './admin-term-request.js';
 import { projectAdminTerm, type AdminTermView } from './admin-term-view.js';
 import type {
@@ -50,16 +53,6 @@ export interface AdminTermDependencies {
 type Saved =
   | { kind: 'saved'; term: AdminTermSnapshot }
   | { kind: 'not_found' | 'version_conflict' | 'state_conflict' | 'in_use' };
-
-const REJECTION: Record<
-  'not_found' | 'version_conflict' | 'state_conflict' | 'in_use',
-  AdminWriteRejectionCode
-> = {
-  not_found: 'RESOURCE_NOT_FOUND',
-  version_conflict: 'VERSION_CONFLICT',
-  state_conflict: 'STATE_CONFLICT',
-  in_use: 'STATE_CONFLICT',
-};
 
 /**
  * Administrative dictionary: two snapshot reads and five audited writes. The
@@ -248,49 +241,35 @@ export class AdminTermService {
     });
   }
 
-  private async write(
+  private write(
     admin: VerifiedAdmin,
-    op: {
-      method: 'POST' | 'PATCH' | 'DELETE';
-      route: string;
-      key: string;
-      requestId: string;
-      motivo?: string;
-      fingerprint: unknown;
-      status: 200 | 201 | 204;
-      run: (
-        tx: PoolClient,
-      ) => Promise<Saved | { kind: 'deleted' } | { kind: 'in_use' }>;
+    op: Omit<AdminWriteSpec<AdminTermSnapshot>, 'project' | 'run'> & {
+      run: (tx: PoolClient) => Promise<Saved | { kind: 'deleted' }>;
     },
   ): Promise<TermWriteResult> {
-    const result = await this.d.executor.execute(admin, {
-      method: op.method,
-      route: op.route,
-      key: op.key,
-      requestId: op.requestId,
-      ...(op.motivo === undefined ? {} : { motivo: op.motivo }),
-      fingerprint: op.fingerprint,
-      persist: async (tx) => {
-        const outcome = await op.run(tx);
-        if (outcome.kind === 'saved')
-          return {
-            status: op.status,
-            body: projectAdminTerm(outcome.term) as unknown as JsonValue,
-          };
-        if (outcome.kind === 'deleted') return { status: 204, body: null };
-        throw new AdminWriteRejection(REJECTION[outcome.kind]);
+    return runAdminWrite<AdminTermSnapshot, AdminTermView>(
+      this.d.executor,
+      admin,
+      {
+        ...op,
+        run: async (tx) => {
+          const outcome = await op.run(tx);
+          return outcome.kind === 'saved'
+            ? { kind: 'saved', value: outcome.term }
+            : outcome;
+        },
+        project: (term) => projectAdminTerm(term) as unknown as JsonValue,
       },
-    });
-    if (result.kind === 'rejected') return result;
-    return {
-      kind: 'saved',
-      status: result.status,
-      term:
-        result.status === 204
-          ? null
-          : (result.body as unknown as AdminTermView),
-      replayed: result.replayed,
-    };
+    ).then((r) =>
+      r.kind === 'rejected'
+        ? r
+        : {
+            kind: 'saved',
+            status: r.status,
+            term: r.body,
+            replayed: r.replayed,
+          },
+    );
   }
 }
 

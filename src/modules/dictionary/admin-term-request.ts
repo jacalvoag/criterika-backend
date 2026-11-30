@@ -98,20 +98,7 @@ export function parseTermBody(
     : { ok: true, value: out };
 }
 
-/** ReasonInput: only `motivo`, 10 to 500 characters once trimmed. */
-export function parseReasonBody(body: unknown): Parsed<string> {
-  if (
-    !isPlainObject(body) ||
-    Object.keys(body).length !== 1 ||
-    !Object.hasOwn(body, 'motivo') ||
-    typeof body.motivo !== 'string'
-  )
-    return { ok: false, reason: 'INVALID_REQUEST' };
-  const motivo = body.motivo.trim();
-  if (motivo.includes('\0') || length(motivo) < 10 || length(motivo) > 500)
-    return { ok: false, reason: 'VALIDATION_FAILED' };
-  return { ok: true, value: motivo };
-}
+export { parseReasonBody } from '../security/admin-request.js';
 
 export interface AdminTermQuery {
   limit: number;
