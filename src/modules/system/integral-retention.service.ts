@@ -27,6 +27,7 @@ export class IntegralRetentionService {
       audit: 0,
       arco: 0,
       scheduled: 0,
+      media: 0,
       attachmentMetadata: 0,
       filesDeleted: 0,
       filesHeld: 0,
@@ -39,6 +40,7 @@ export class IntegralRetentionService {
       ['arco', this.repository.purgeArcoChallenges.bind(this.repository)],
       ['cases', this.repository.purgeClosedCases.bind(this.repository)],
       ['scheduled', this.repository.scheduleAttachments.bind(this.repository)],
+      ['media', this.repository.sweepUnusedMedia.bind(this.repository)],
     ] as const) {
       for (let pass = 0; pass < 20; pass++) {
         if (signal?.aborted) {
