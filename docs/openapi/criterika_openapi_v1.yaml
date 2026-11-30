@@ -28,7 +28,7 @@ info:
     Refresh administrativo requiere X-CSRF-Guard: 1 y Origin permitido, sin CORS con comodín.
     El código administrativo se exige en cada NUEVA sesión, no en cada renovación de acceso.
     El reloj del servidor es la autoridad. Códigos de un uso: 10 minutos, cinco intentos,
-    reenvío a partir de 60 segundos; enlace de recuperación: un uso y 10 minutos.
+    reenvío a partir de 60 segundos; código de recuperación de seis dígitos: un uso, 10 minutos, cinco intentos incorrectos y reenvío a partir de 60 segundos.
     Contraseñas de 12 a 128 caracteres, sin truncamiento; hash Argon2id.
     Permisos por rol y propiedad del recurso. Recursos de otro jugador devuelven 404.
     Exportación y cancelación requieren confirmación de identidad dentro de los últimos cinco minutos.
@@ -594,8 +594,7 @@ paths:
       tags:
       - Autenticación
       summary: Restablecer contraseña e invalidar sesiones
-      description: Enlace de diez minutos, un uso. Invalida sesiones previas y códigos de recuperación pendientes.
-        No registra token ni contraseña.
+      description: "Restablece la contraseña con el correo y el código de seis dígitos recibido por correo (vigencia de diez minutos, un solo uso, cinco intentos incorrectos por código). El correo normalizado delimita el desafío activo; el código no se busca globalmente. Un código incorrecto, vencido, agotado, usado, reemplazado por un reenvío o de otra cuenta, y una cuenta inexistente, deshabilitada o sin correo confirmado, producen la misma respuesta 401 CODE_INVALID. Invalida sesiones previas y desafíos de recuperación pendientes. No registra el código ni la contraseña."
       x-roles:
       - PUBLICO
       security: []
@@ -608,8 +607,9 @@ paths:
             schema:
               $ref: '#/components/schemas/ResetPasswordInput'
             example:
-              token: Ejemplo de revisiónxxxxxxxxxxxxx
-              nuevaContrasena: Ejemplo de revisión
+              correo: persona@example.invalid
+              codigo: '004217'
+              nuevaContrasena: Ejemplo-de-revision-2026
       responses:
         '204':
           description: Restablecer contraseña e invalidar sesiones.
@@ -8626,11 +8626,17 @@ components:
       type: object
       additionalProperties: false
       properties:
-        token:
+        correo:
           type: string
-          minLength: 32
-          maxLength: 4096
+          format: email
+          maxLength: 254
+        codigo:
+          type: string
+          pattern: '^[0-9]{6}$'
+          minLength: 6
+          maxLength: 6
           writeOnly: true
+          description: "Seis dígitos ASCII, con ceros a la izquierda. No se recorta ni se trunca."
         nuevaContrasena:
           type: string
           format: password
@@ -8639,7 +8645,8 @@ components:
           writeOnly: true
           description: "Política de contraseña nueva: entre 12 y 128 puntos de código Unicode, al menos una mayúscula (Lu), un número (N) y un carácter especial (ni letra, ni número, ni espacio); los espacios se permiten pero no cuentan como especial. Se rechaza NUL. No se recorta, normaliza ni trunca; no registrar. Hash Argon2id en el servidor. Un incumplimiento devuelve 422. El inicio de sesión no aplica esta política: las contraseñas anteriores siguen siendo válidas."
       required:
-      - token
+      - correo
+      - codigo
       - nuevaContrasena
     Acknowledgement:
       type: object
