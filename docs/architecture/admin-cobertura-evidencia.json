@@ -345,16 +345,16 @@
   "POST /admin/media": {
     "bloque": "A6",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
+    "rama": "feat/jose-admin-medios-http",
     "pr": null,
-    "evidencia": null
+    "evidencia": "media-image-processor.spec; admin-media.service.spec; s3-object-storage.spec; test/admin-media-postgres.e2e-spec; docs/architecture/admin-medios.md"
   },
   "DELETE /admin/media/{mediaId}": {
     "bloque": "A6",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
+    "rama": "feat/jose-admin-medios-http",
     "pr": null,
-    "evidencia": null
+    "evidencia": "media-image-processor.spec; admin-media.service.spec; s3-object-storage.spec; test/admin-media-postgres.e2e-spec; docs/architecture/admin-medios.md"
   },
   "GET /admin/players": {
     "bloque": "A7",
