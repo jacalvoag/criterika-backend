@@ -233,58 +233,58 @@
   "GET /admin/units/{unitId}/card": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-cartas-http",
+    "pr": 112,
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
   },
   "PUT /admin/units/{unitId}/card": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-cartas-http",
+    "pr": 112,
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
   },
   "GET /admin/cards/{cardId}": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-cartas-http",
+    "pr": 112,
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
   },
   "POST /admin/cards/{cardId}/publish": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-cartas-http",
+    "pr": 112,
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
   },
   "POST /admin/cards/{cardId}/disable": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-cartas-http",
+    "pr": 112,
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
   },
   "POST /admin/cards/{cardId}/enable": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-cartas-http",
+    "pr": 112,
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
   },
   "POST /admin/cards/{cardId}/evolutions/{stage}/disable": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-cartas-http",
+    "pr": 112,
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
   },
   "POST /admin/cards/{cardId}/evolutions/{stage}/enable": {
     "bloque": "A5",
     "estadoInicial": "PENDIENTE",
-    "rama": null,
-    "pr": null,
-    "evidencia": null
+    "rama": "feat/jose-admin-cartas-http",
+    "pr": 112,
+    "evidencia": "admin-card-request.spec; admin-card-view.spec; admin-card.service.spec; test/admin-cards.e2e-spec; test/admin-cards-postgres.e2e-spec; docs/architecture/admin-cartas.md"
   },
   "GET /admin/terms": {
     "bloque": "A2",
