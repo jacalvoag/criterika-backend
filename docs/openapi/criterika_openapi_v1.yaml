@@ -5548,6 +5548,8 @@ paths:
               $ref: '#/components/headers/IdempotencyReplayed'
             ETag:
               $ref: '#/components/headers/ETag'
+            X-Admin-Warning:
+              $ref: '#/components/headers/AdminWarning'
           content:
             application/json:
               schema:
@@ -13608,6 +13610,16 @@ components:
         type: integer
         minimum: 1
         maximum: 86400
+    AdminWarning:
+      description: Advertencia administrativa sin campo propio en el esquema cerrado AdminCard. El único valor
+        es LATER_STAGES_UNREACHABLE. Aparece al deshabilitar una etapa cuando alguna posterior sigue habilitada,
+        calculado sobre la carta devuelta. No se emite al habilitar. Una repetición idempotente conserva el
+        resultado original y repite la advertencia. No implica perder etapas adquiridas ni saltar el orden
+        secuencial de compra.
+      schema:
+        type: string
+        enum:
+        - LATER_STAGES_UNREACHABLE
     IdempotencyReplayed:
       description: true si se devuelve un resultado ya confirmado.
       schema:
