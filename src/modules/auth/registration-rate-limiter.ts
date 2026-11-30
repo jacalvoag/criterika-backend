@@ -40,6 +40,8 @@ const LIMITS: Record<Operation, number> = {
   audit_list: 60,
   audit_detail: 60,
   maintenance_status: 60,
+  admin_me: 60,
+  admin_dashboard: 60,
   dictionary_list: 60,
   dictionary_detail: 60,
   collection_list: 60,
