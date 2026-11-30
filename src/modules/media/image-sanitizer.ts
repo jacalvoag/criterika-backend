@@ -62,10 +62,14 @@ function decoder(bytes: Buffer) {
  * text, comments or trailing bytes). Anything sharp cannot decode is
  * INVALID_IMAGE; a side over 4096 px is DIMENSIONS_EXCEEDED.
  */
-export async function inspectImage(bytes: Buffer): Promise<ImageInspection> {
+export async function inspectImage(
+  bytes: Buffer,
+  /** Privacy evidence allows 10 MiB; avatars keep the 5 MiB default. */
+  maxBytes = MAX_IMAGE_BYTES,
+): Promise<ImageInspection> {
   const contentType = sniff(bytes);
   if (!contentType) return { ok: false, reason: 'UNSUPPORTED_TYPE' };
-  if (bytes.length > MAX_IMAGE_BYTES) return INVALID;
+  if (bytes.length > maxBytes) return INVALID;
   try {
     const meta = await decoder(bytes).metadata();
     if (meta.format !== SHARP_FORMAT[contentType]) return INVALID;

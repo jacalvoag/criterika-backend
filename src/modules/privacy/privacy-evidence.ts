@@ -1,0 +1,194 @@
+import { constants, inflateSync } from 'node:zlib';
+import { inspectImage, type ImageContentType } from '../media/image-sanitizer.js';
+
+/** PrivacyAttachmentInput: 10 MiB per file. */
+export const EVIDENCE_MAX_BYTES = 10 * 1024 * 1024;
+/** Total bytes a PDF may inflate to while its compressed streams are inspected. */
+const INFLATE_BUDGET_BYTES = 32 * 1024 * 1024;
+const TAIL_BYTES = 1024;
+
+export type EvidenceContentType = ImageContentType | 'application/pdf';
+export type EvidenceInspection =
+  | {
+      ok: true;
+      contentType: EvidenceContentType;
+      /** PDFs are kept byte for byte; images are re-encoded without metadata. */
+      data: Buffer;
+      width: number | null;
+      height: number | null;
+    }
+  | {
+      ok: false;
+      reason:
+        | 'UNSUPPORTED_TYPE'
+        | 'INVALID_FILE'
+        | 'ACTIVE_CONTENT'
+        | 'DIMENSIONS_EXCEEDED';
+    };
+type Failure = Extract<EvidenceInspection, { ok: false }>;
+const INVALID: Failure = { ok: false, reason: 'INVALID_FILE' };
+const ACTIVE: Failure = { ok: false, reason: 'ACTIVE_CONTENT' };
+
+/**
+ * PDF names that run code, open other files or carry other files. A PDF
+ * evidence is read by a person, so none of them is needed. URI links are kept.
+ */
+const ACTIVE_NAMES = new Set([
+  'JavaScript',
+  'JS',
+  'AA',
+  'OpenAction',
+  'Launch',
+  'EmbeddedFile',
+  'EmbeddedFiles',
+  'FileAttachment',
+  'RichMedia',
+  'XFA',
+  'SubmitForm',
+  'ImportData',
+  'GoToR',
+  'GoToE',
+  'Sound',
+  'Movie',
+]);
+/** Filters whose output cannot be inspected here; image codecs carry no names. */
+const OPAQUE_FILTERS = new Set([
+  'ASCIIHexDecode',
+  'ASCII85Decode',
+  'LZWDecode',
+  'RunLengthDecode',
+  'Crypt',
+  'AHx',
+  'A85',
+  'LZW',
+  'RL',
+]);
+
+/** Decodes `#xx` escapes, so `/J#61vaScript` is read as `/JavaScript`. */
+function names(text: string): string[] {
+  const found: string[] = [];
+  for (const match of text.matchAll(/\/([^\s/<>[\]()%{}]*)/g))
+    found.push(
+      match[1].replace(/#([0-9A-Fa-f]{2})/g, (_, hex: string) =>
+        String.fromCharCode(parseInt(hex, 16)),
+      ),
+    );
+  return found;
+}
+
+function hasActiveName(text: string): boolean | 'ENCRYPTED' {
+  for (const name of names(text)) {
+    if (name === 'Encrypt') return 'ENCRYPTED';
+    if (ACTIVE_NAMES.has(name)) return true;
+  }
+  return false;
+}
+
+/**
+ * Signature `%PDF-1.0`..`%PDF-2.0`, a final `startxref` that points to a
+ * cross-reference table or stream inside the file, `%%EOF` at the end and a
+ * document catalog. Then every name of the file and of its Flate streams is
+ * read: active content, encryption or filters that hide content are refused.
+ */
+function inspectPdf(bytes: Buffer): EvidenceInspection {
+  if (!/^%PDF-(?:1\.[0-7]|2\.0)[\r\n\s%]/.test(bytes.toString('latin1', 0, 10)))
+    return INVALID;
+  const tail = bytes.toString(
+    'latin1',
+    Math.max(0, bytes.length - TAIL_BYTES),
+  );
+  const end = /startxref\s+(\d{1,10})\s+%%EOF\s*$/.exec(tail);
+  if (!end) return INVALID;
+  const xref = Number(end[1]);
+  if (!(xref > 0 && xref < bytes.length)) return INVALID;
+  const atXref = bytes.toString('latin1', xref, xref + 32);
+  if (!/^(?:xref\s|\d+\s+\d+\s+obj\b)/.test(atXref)) return INVALID;
+
+  const text = bytes.toString('latin1');
+  // Stream bodies are binary: names are read only outside them, and inside
+  // the Flate ones once inflated, so random bytes never look like `/JS`.
+  const streams: { start: number; stop: number; keyword: number }[] = [];
+  const pattern = /\bstream(\r\n|\n)/g;
+  for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+    const start = match.index + match[0].length;
+    const stop = text.indexOf('endstream', start);
+    if (stop < 0) return INVALID;
+    streams.push({ start, stop, keyword: match.index });
+    pattern.lastIndex = stop;
+  }
+  let outside = '';
+  let cursor = 0;
+  for (const s of streams) {
+    outside += text.slice(cursor, s.start);
+    cursor = s.stop;
+  }
+  outside += text.slice(cursor);
+  const outer = hasActiveName(outside);
+  if (outer === 'ENCRYPTED') return INVALID;
+  if (outer) return ACTIVE;
+  if (!names(outside).includes('Root') || !/\/Type\s*\/Catalog\b/.test(outside))
+    return INVALID;
+
+  let budget = INFLATE_BUDGET_BYTES;
+  for (const { start, stop, keyword } of streams) {
+    const dictionaryStart = text.lastIndexOf('obj', keyword);
+    const dictionary = text.slice(
+      dictionaryStart < 0 ? 0 : dictionaryStart,
+      keyword,
+    );
+    const filters = names(dictionary);
+    if (filters.some((f) => OPAQUE_FILTERS.has(f))) return INVALID;
+    if (!filters.includes('FlateDecode') && !filters.includes('Fl')) continue;
+    let inflated: Buffer;
+    try {
+      // Partial output like lenient readers: a truncated stream is still read.
+      inflated = inflateSync(bytes.subarray(start, stop), {
+        finishFlush: constants.Z_SYNC_FLUSH,
+        maxOutputLength: budget,
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE')
+        return INVALID;
+      continue;
+    }
+    budget -= inflated.length;
+    if (budget <= 0) return INVALID;
+    const inner = hasActiveName(inflated.toString('latin1'));
+    if (inner === 'ENCRYPTED') return INVALID;
+    if (inner) return ACTIVE;
+  }
+  return {
+    ok: true,
+    contentType: 'application/pdf',
+    data: bytes,
+    width: null,
+    height: null,
+  };
+}
+
+/**
+ * Evidence attached to a privacy case: PNG/JPEG/WebP or PDF, identified by
+ * signature, never by name or declared type. Images reuse the avatar
+ * sanitizer (decoded, re-encoded, metadata removed); PDFs are checked by
+ * structure and refused when they carry active content.
+ */
+export async function inspectEvidence(
+  bytes: Buffer,
+): Promise<EvidenceInspection> {
+  if (bytes.length > EVIDENCE_MAX_BYTES) return INVALID;
+  if (bytes.toString('latin1', 0, 5) === '%PDF-') return inspectPdf(bytes);
+  const image = await inspectImage(bytes, EVIDENCE_MAX_BYTES);
+  if (image.ok)
+    return {
+      ok: true,
+      contentType: image.contentType,
+      data: image.data,
+      width: image.width,
+      height: image.height,
+    };
+  if (image.reason === 'UNSUPPORTED_TYPE')
+    return { ok: false, reason: 'UNSUPPORTED_TYPE' };
+  return image.reason === 'DIMENSIONS_EXCEEDED'
+    ? { ok: false, reason: 'DIMENSIONS_EXCEEDED' }
+    : INVALID;
+}
