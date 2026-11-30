@@ -33,8 +33,8 @@ Los resultados de las pruebas están en este informe, no en la matriz. «No veri
 | TypeScript, `nest build` | correctos |
 | oxlint `--type-aware` | solo las dos advertencias previas de `admin-auth.guard.spec.ts` |
 | Pruebas unitarias | 2206 aprobadas (182 archivos) |
-| Pruebas con aplicación real y PostgreSQL local (las 25 banderas, una por una, en serie) | 390 aprobadas en 25 archivos con base (privacidad: 82); el resto de las pruebas e2e sin base: 998 aprobadas, 392 omitidas por bandera. Sin fallos. En CI las pruebas con PostgreSQL de privacidad se omiten |
-| Persistencia (`vitest.config.persistence.ts`) | 856 de 857 aprobadas; falla `restauracion-privacidad`. En una primera ejecución falló además, de forma intermitente, `consulta-documentos-legales-admin-http` (aislada: 18/18; segunda ejecución completa sin ese fallo); la causa no se investigó |
+| Pruebas con aplicación real y PostgreSQL local (las 25 banderas, una por una, en serie) | 391 aprobadas en 25 archivos con base (privacidad: 83); el resto de las pruebas e2e sin base: 998 aprobadas, 393 omitidas por bandera. Sin fallos. En CI las pruebas con PostgreSQL de privacidad se omiten |
+| Persistencia (`vitest.config.persistence.ts`) | 856 de 857 aprobadas; falla `restauracion-privacidad`. El fallo intermitente de `consulta-documentos-legales-admin-http` visto en una ejecución anterior no se repitió en las dos siguientes; su causa no se investigó |
 
 La prueba `restauracion-privacidad` sigue fallando por el entorno: el servidor PostgreSQL local es 18.6 y el único `pg_dump` disponible es 16.15 (`pg_dump: error: aborting because of server version mismatch`). No hay cliente 18 instalable aquí. No se marcó como aprobada; debe repetirse donde `pg_dump` coincida con el servidor.
 
@@ -52,9 +52,13 @@ La prueba `restauracion-privacidad` sigue fallando por el entorno: el servidor P
 
 | Hallazgo | Commits (A9) | Pruebas | Resultado | Límites no verificados |
 | --- | --- | --- | --- | --- |
-| H1, limpieza del desafío pierde la confirmación pendiente | `fd19ef1` | e2e: ejecución, token vencido, limpieza real con rol de mantenimiento, reejecución con otra clave que reemite, confirmación (correo, sesiones, cierre); y con bloqueo vencido sin cerrar el caso | fallaban sin el arreglo; aprobadas con él | la limpieza se ejecutó con el repositorio real y un login de mantenimiento local, no con la tarea programada ni RDS |
+| H1, limpieza del desafío pierde la confirmación pendiente (primera corrección, insuficiente: deducía el efecto del correo de la cuenta) | `fd19ef1` | e2e: ejecución, token vencido, limpieza real con rol de mantenimiento, reejecución con otra clave que reemite, confirmación (correo, sesiones, cierre); y con bloqueo vencido sin cerrar el caso | fallaban sin el arreglo; aprobadas con él | la limpieza se ejecutó con el repositorio real y un login de mantenimiento local, no con la tarea programada ni RDS |
 | H2, el token vence esperando la cuenta | `3e5f717` | e2e: cuenta bloqueada desde otra conexión hasta después del vencimiento; 401 sin cambio, consumo ni cierre | fallaba sin el arreglo; aprobada con él | multiinstancia |
 | H3, candidatos obsoletos del emisor | `ec1bb23` | e2e: dos workers con el mismo candidato; reintento futuro respetado; desde nueve intentos sin undécima llamada | fallaban sin el arreglo; aprobadas con él | proveedor SMTP real |
+
+### H1, regresión de dos expedientes
+
+Una reproducción independiente (PostgreSQL 18.6, aplicación real) mostró que la corrección de `fd19ef1` reabría un efecto ya confirmado: si otro expediente de la misma cuenta cambiaba después el correo, el caso A volvía a `EN_PROCESO` y se reemitía un token para el correo anterior. Corrección: la confirmación es un hecho durable del expediente (`correoConfirmado` en la evidencia del paso `DATOS_OPERATIVOS`, escrito en la transacción que aplica el cambio), consultado por `unconfirmedEmail`; ya no se deduce de la cuenta ni del desafío. Commits `bbe7e04` (corrección), `b79b10a` (prueba adjunta de la revisión, que fallaba antes y pasa ahora, junto con las 82 anteriores: 83 de 83) y `788ddea` (guía). Se conservan la reemisión tras depurar un token nunca confirmado, el bloqueo vigente, la vigencia tras esperar la cuenta y la idempotencia. Límite: sin migración; el hecho vive en el JSON de evidencia del paso, no en una columna propia.
 
 Pruebas: `4d4dec1`. Al escribirlas se vio que la prueba anterior de espera por la fila del desafío no esperaba de verdad (la petición `supertest` se envía al esperarla, no al crearla): ahora arranca antes de liberar el bloqueo y sigue aprobando.
 
