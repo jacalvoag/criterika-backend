@@ -4,9 +4,12 @@ import { PersistenceInvariantError } from '../../../database/persistence-values.
 
 const MAX_BATCH = 500;
 /**
- * Only privacy evidence is covered. Other uses are referenced by cards,
- * stages and avatars, and need their own rule before they can be deleted.
+ * Privacy evidence and content media (card images and unit illustrations).
+ * Content media enters `PENDIENTE_BORRADO` only when nothing references it
+ * (administrative deletion and orphan scheduling check that under lock), and
+ * a card cannot reference a file that is not active. Avatars are not covered.
  */
+const USES = `('EVIDENCIA_PRIVACIDAD','CARTA_BASE','EVOLUCION','ILUSTRACION_UNIDAD')`;
 const USE = 'EVIDENCIA_PRIVACIDAD';
 
 export interface DueFile {
@@ -74,7 +77,7 @@ export class PostgresFileDeletionRepository {
       throw new PersistenceInvariantError();
     const { rows } = await tx.query<{ id: string; clave_objeto: string }>(
       `SELECT a.id, a.clave_objeto FROM criterika.archivos a
-       WHERE a.estado = 'PENDIENTE_BORRADO' AND a.uso = '${USE}'
+       WHERE a.estado = 'PENDIENTE_BORRADO' AND a.uso IN ${USES}
          AND (a.eliminar_despues_de IS NULL OR a.eliminar_despues_de <= $1)
          AND NOT (a.id = ANY($3::uuid[]))
          AND NOT ${HELD}
@@ -94,7 +97,7 @@ export class PostgresFileDeletionRepository {
     assertDate(now);
     const { rows } = await tx.query<{ total: string }>(
       `SELECT count(*)::text AS total FROM criterika.archivos a
-       WHERE a.estado = 'PENDIENTE_BORRADO' AND a.uso = '${USE}'
+       WHERE a.estado = 'PENDIENTE_BORRADO' AND a.uso IN ${USES}
          AND (a.eliminar_despues_de IS NULL OR a.eliminar_despues_de <= $1)
          AND ${HELD}`,
       [now],
