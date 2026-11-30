@@ -105,6 +105,15 @@ export interface AdminWriteOperation {
     tx: PoolClient,
     clock: () => Date,
   ): Promise<{ status: number; body: JsonValue }>;
+  /**
+   * Only for operations that demand a recent confirmation of identity on top of
+   * the ordinary session check. It must read the confirmation first and take
+   * the instant afterwards, so a slow query cannot leave an older instant.
+   * The executor asks after the key claim (so a replay is covered too) and
+   * again after `persist`, before the key is confirmed; false rolls back
+   * everything with REAUTHENTICATION_REQUIRED.
+   */
+  recentIdentity?(tx: PoolClient, clock: () => Date): Promise<boolean>;
 }
 
 export type AdminWriteResult =
@@ -120,7 +129,9 @@ export type AdminWriteResult =
  * the verified session. Lock order: account, session, idempotency key, then
  * whatever `persist` locks. The administrator is authorized again with a new
  * instant after each wait that can matter (the session lock, the key claim)
- * and once more after `persist`, before the key is confirmed; any rejection
+ * and once more after `persist`, before the key is confirmed; an operation
+ * that demands a recent confirmation of identity (`recentIdentity`) is also
+ * checked at both points, replays included. Any rejection
  * throws, so the effect, the audit rows and the key roll back together. A
  * replay returns the stored status and body, never the current state; a key
  * that expired is a conflict, never a new effect. READ COMMITTED, like the
@@ -160,6 +171,7 @@ export class AdminWriteExecutor {
           );
           // The claim may have waited on another holder of the same key.
           await this.authorize(tx, admin, clock, false);
+          await this.requireRecentIdentity(tx, op, clock);
           if (claim.kind === 'REPLAY')
             return {
               kind: 'done',
@@ -176,6 +188,7 @@ export class AdminWriteExecutor {
           const outcome = await op.persist(tx, clock);
           // `persist` can wait on row locks.
           await this.authorize(tx, admin, clock, false);
+          await this.requireRecentIdentity(tx, op, clock);
           await this.d.idempotency.confirm(
             tx,
             claim.id,
@@ -199,6 +212,15 @@ export class AdminWriteExecutor {
         };
       throw error;
     }
+  }
+
+  private async requireRecentIdentity(
+    tx: PoolClient,
+    op: AdminWriteOperation,
+    clock: () => Date,
+  ): Promise<void> {
+    if (op.recentIdentity && !(await op.recentIdentity(tx, clock)))
+      throw new AdminWriteRejection('REAUTHENTICATION_REQUIRED');
   }
 
   private async authorize(

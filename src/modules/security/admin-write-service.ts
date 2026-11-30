@@ -52,6 +52,8 @@ export interface AdminWriteSpec<T> {
   /** Status confirmed on success; 204 confirms no body. */
   status: 200 | 201 | 204;
   run(tx: PoolClient): Promise<WriteOutcome<T>>;
+  /** Policy of recent identity for sensitive operations; see AdminWriteOperation. */
+  recentIdentity?(tx: PoolClient, clock: () => Date): Promise<boolean>;
   /** The stored, replayable body: what the client was shown. */
   project(value: T): JsonValue;
 }
@@ -75,12 +77,14 @@ export async function runAdminWrite<T, B>(
     requestId: spec.requestId,
     ...(spec.motivo === undefined ? {} : { motivo: spec.motivo }),
     fingerprint: spec.fingerprint,
+    ...(spec.recentIdentity ? { recentIdentity: spec.recentIdentity } : {}),
     persist: async (tx) => {
       const outcome = await spec.run(tx);
       if (outcome.kind === 'saved')
         return { status: spec.status, body: spec.project(outcome.value) };
       if (outcome.kind === 'deleted') return { status: 204, body: null };
-      if (outcome.kind === 'rejected') throw new AdminWriteRejection(outcome.code);
+      if (outcome.kind === 'rejected')
+        throw new AdminWriteRejection(outcome.code);
       throw new AdminWriteRejection(
         REJECTION[outcome.kind],
         outcome.kind === 'invalid' ? outcome.errors : undefined,

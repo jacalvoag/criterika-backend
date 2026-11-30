@@ -357,6 +357,15 @@ export class AdminPlayerService {
       motivo: spec.motivo,
       fingerprint: spec.fingerprint,
       status: spec.status,
+      // Also enforced by the executor after the claim (replays included) and
+      // before confirming, so no wait in between can outlive the window.
+      recentIdentity: async (tx, clock) => {
+        const confirmed = await this.d.writes.identityConfirmedAt(
+          tx,
+          admin.sessionId,
+        );
+        return hasRecentIdentity(confirmed, clock());
+      },
       run: async (tx) => {
         // Fresh instant: null when the confirmation of identity is no longer recent.
         const recheck = async (): Promise<Date | null> => {
