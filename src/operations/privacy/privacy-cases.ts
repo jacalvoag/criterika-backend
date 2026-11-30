@@ -80,39 +80,23 @@ export class PrivacyCases {
     return this.admin(
       admin,
       async (tx, at) => {
-        const account = (
-          await tx.query(
-            "SELECT nombre,correo_presentacion FROM criterika.cuentas WHERE id=$1 AND rol='JUGADOR' FOR UPDATE",
-            [input.accountId],
-          )
-        ).rows[0];
-        if (!account) throw new PrivacyOperationError('ACCOUNT_NOT_FOUND');
-        const id = randomUUID();
-        await tx.query(
-          `INSERT INTO criterika.solicitudes_privacidad(id,folio,titular_cuenta_id,nombre_solicitante,correo_notificaciones,tipo,alcance,descripcion,rectificaciones_solicitadas,limite_respuesta_en)
-    VALUES($1::uuid,$1::uuid::text,$2,$3,$4,$5,'TODOS_MIS_DATOS',$6,$7,$8::timestamptz+interval '20 days')`,
-          [
-            id,
-            input.accountId,
-            account.nombre,
-            account.correo_presentacion,
-            input.type,
-            input.description,
-            JSON.stringify(
-              Object.entries(changes).map(([campo, valor]) => ({
-                campo,
-                valor,
-              })),
-            ),
-            at,
-          ],
+        const admitted = await admitPrivacyCase(
+          tx,
+          {
+            accountId: input.accountId,
+            type: input.type,
+            scope: 'TODOS_MIS_DATOS',
+            description: input.description,
+            rectifications: Object.entries(changes).map(([campo, valor]) => ({
+              campo,
+              valor,
+            })),
+            purposes: input.purposes ?? [],
+          },
+          at,
         );
-        for (const purpose of new Set(input.purposes ?? []))
-          await tx.query(
-            'INSERT INTO criterika.solicitud_finalidades VALUES($1,$2)',
-            [id, purpose],
-          );
-        return { id };
+        if (!admitted) throw new PrivacyOperationError('ACCOUNT_NOT_FOUND');
+        return admitted;
       },
       clock,
     );
@@ -346,6 +330,60 @@ export class PrivacyCases {
     );
   }
 }
+/** Response term counted from reception, shared by every admission channel. */
+export const PRIVACY_RESPONSE_DAYS = 20;
+
+/**
+ * Admission of a case for a player account, shared by the operator CLI and the
+ * player's own HTTP route: locks the account, takes the notification channel
+ * from it, uses the ID as folio and starts the response term at `at`.
+ * Rectifications use the internal field names that execute() applies.
+ * Returns null when the player account does not exist.
+ */
+export async function admitPrivacyCase(
+  tx: PoolClient,
+  input: {
+    accountId: string;
+    type: PrivacyKind;
+    scope: 'TODOS_MIS_DATOS' | 'DATOS_ESPECIFICOS';
+    description: string;
+    rectifications: { campo: string; valor: string }[];
+    purposes: readonly string[];
+  },
+  at: Date,
+): Promise<{ id: string } | null> {
+  const account = (
+    await tx.query(
+      "SELECT nombre,correo_presentacion FROM criterika.cuentas WHERE id=$1 AND rol='JUGADOR' FOR UPDATE",
+      [input.accountId],
+    )
+  ).rows[0];
+  if (!account) return null;
+  const id = randomUUID();
+  await tx.query(
+    `INSERT INTO criterika.solicitudes_privacidad(id,folio,titular_cuenta_id,nombre_solicitante,correo_notificaciones,tipo,alcance,descripcion,rectificaciones_solicitadas,recibida_en,limite_respuesta_en)
+    VALUES($1::uuid,$1::uuid::text,$2,$3,$4,$5,$6,$7,$8,$9,$9::timestamptz+make_interval(days=>$10))`,
+    [
+      id,
+      input.accountId,
+      account.nombre,
+      account.correo_presentacion,
+      input.type,
+      input.scope,
+      input.description,
+      JSON.stringify(input.rectifications),
+      at,
+      PRIVACY_RESPONSE_DAYS,
+    ],
+  );
+  for (const purpose of new Set(input.purposes))
+    await tx.query(
+      'INSERT INTO criterika.solicitud_finalidades VALUES($1,$2)',
+      [id, purpose],
+    );
+  return { id };
+}
+
 async function lockCase(tx: PoolClient, id: string): Promise<PrivacyCase> {
   const row = (
     await tx.query<PrivacyCase>(

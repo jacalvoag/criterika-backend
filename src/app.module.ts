@@ -14,6 +14,7 @@ import { LevelPreviewModule } from './modules/content/level-preview.module.js';
 import { PlayerShopModule } from './modules/economy/player-shop.module.js';
 import { CurrentAttemptModule } from './modules/gameplay/current-attempt.module.js';
 import { PlayerMediaModule } from './modules/media/player-media.module.js';
+import { PlayerPrivacyModule } from './modules/privacy/player-privacy.module.js';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { PlayerMediaModule } from './modules/media/player-media.module.js';
     PlayerShopModule,
     CurrentAttemptModule,
     PlayerMediaModule,
+    PlayerPrivacyModule,
   ],
   controllers: [AppController],
   providers: [

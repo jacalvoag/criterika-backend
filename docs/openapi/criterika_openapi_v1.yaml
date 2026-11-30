@@ -2725,7 +2725,9 @@ paths:
       tags:
       - Privacidad
       summary: Consultar responsable y canal de privacidad
-      description: Consultar responsable y canal de privacidad
+      description: 'Datos reales del despliegue (responsable, canal, instrucciones de identidad y política de
+        conservación) y aviso de privacidad vigente. Si falta alguno: 503 LEGAL_CONFIGURATION_MISSING, nunca un
+        contacto ficticio. Límite por dirección: 60 por minuto.'
       x-roles:
       - PUBLICO
       security: []
@@ -2840,9 +2842,12 @@ paths:
       tags:
       - Privacidad
       summary: Solicitar acceso, rectificación, cancelación u oposición
-      description: También admite revocación. Folio y plazos desde recepción; petición no se deniega solo por sanción.
-        El backend verifica identidad antes de entregar datos/aplicar cambios. CANCELACION total deriva al mismo
-        servicio que eliminación; no duplica expedientes pendientes equivalentes.
+      description: 'También admite revocación. Folio y plazos desde recepción (respuesta: 20 días); petición no
+        se deniega solo por sanción. El backend verifica identidad antes de entregar datos/aplicar cambios; la
+        rectificación no modifica el perfil al admitirse. CANCELACION total deriva al mismo servicio que eliminación;
+        no duplica expedientes pendientes equivalentes: otra CANCELACION de TODOS_MIS_DATOS abierta es 409
+        PRIVACY_REQUEST_PENDING. Finalidad desconocida o regla de tipo incumplida: 422 VALIDATION_FAILED con errors.
+        Límite por dirección: 20 por minuto.'
       x-roles:
       - JUGADOR
       parameters:
@@ -2897,7 +2902,8 @@ paths:
       tags:
       - Privacidad
       summary: Consultar expediente y resolución propios
-      description: Consultar expediente y resolución propios
+      description: 'Consultar expediente, resolución y mensajes propios. Un ID ajeno o inexistente es 404 sin
+        distinguirlos.'
       x-roles:
       - JUGADOR
       parameters:
@@ -2942,7 +2948,8 @@ paths:
       tags:
       - Privacidad
       summary: Aportar aclaración a solicitud propia
-      description: Aportar aclaración a solicitud propia
+      description: 'Aportar aclaración a solicitud propia. Expediente ajeno o inexistente: 404. Expediente COMPLETADA:
+        409 STATE_CONFLICT. Límite por dirección: 20 por minuto.'
       x-roles:
       - JUGADOR
       parameters:

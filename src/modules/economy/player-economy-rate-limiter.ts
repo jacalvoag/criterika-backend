@@ -22,7 +22,12 @@ export type PlayerEconomyRoute =
   | 'attempt_history'
   | 'avatar_replace'
   | 'avatar_delete'
-  | 'media_read';
+  | 'media_read'
+  | 'privacy_help'
+  | 'privacy_requests'
+  | 'privacy_request_detail'
+  | 'privacy_request_create'
+  | 'privacy_message_create';
 
 export type PlayerEconomyRateLimit =
   { allowed: true } | { allowed: false; retryAfterSeconds: number };
@@ -48,6 +53,7 @@ export const LIFE_PURCHASE_LIMIT_PER_IP = 20;
 export const AVATAR_WRITE_LIMIT_PER_IP = 20;
 /** A collection screen requests one image per obtained card and stage. */
 export const MEDIA_READ_LIMIT_PER_IP = 240;
+export const PRIVACY_WRITE_LIMIT_PER_IP = 20;
 
 /** Requests per address and route in one window. */
 export const PLAYER_ECONOMY_LIMITS: Readonly<
@@ -74,6 +80,12 @@ export const PLAYER_ECONOMY_LIMITS: Readonly<
   avatar_replace: AVATAR_WRITE_LIMIT_PER_IP,
   avatar_delete: AVATAR_WRITE_LIMIT_PER_IP,
   media_read: MEDIA_READ_LIMIT_PER_IP,
+  privacy_help: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  privacy_requests: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  privacy_request_detail: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  // Writes open or extend a case reviewed by a person: lower, like the purchases.
+  privacy_request_create: PRIVACY_WRITE_LIMIT_PER_IP,
+  privacy_message_create: PRIVACY_WRITE_LIMIT_PER_IP,
 };
 const MAX_ACTIVE_KEYS = 10_000;
 
