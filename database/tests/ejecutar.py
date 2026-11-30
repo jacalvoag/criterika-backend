@@ -61,7 +61,7 @@ class DatabaseTests(unittest.TestCase):
  def test_04_reaplicar(self):
   result=subprocess.run([sys.executable,ROOT/'aplicar.py'],text=True,capture_output=True)
   self.assertEqual(result.returncode,0,result.stderr)
-  with sandbox() as c:self.assertEqual(c.execute('SELECT count(*) FROM control_sql.migraciones').fetchone()[0],10)
+  with sandbox() as c:self.assertEqual(c.execute('SELECT count(*) FROM control_sql.migraciones').fetchone()[0],11)
  def test_05_integridad_archivos(self):
   with tempfile.TemporaryDirectory() as temp:
    dest=Path(temp)/'paquete';shutil.copytree(ROOT,dest,ignore=shutil.ignore_patterns('resultados.json','informe_pruebas.md'))
@@ -280,10 +280,10 @@ class DatabaseTests(unittest.TestCase):
    self.assertNotIn('JUGADOR',self.actor_types(dbname))
    new=Path(temp)/'actual';self.package(new)
    upgrade=self.install(new,dbname);self.assertEqual(upgrade.returncode,0,upgrade.stderr)
-   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006','0007','0008','0009','0010'])
+   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006','0007','0008','0009','0010','0011'])
    self.assertIn('JUGADOR',self.actor_types(dbname))
    again=self.install(new,dbname);self.assertEqual(again.returncode,0,again.stderr)
-   self.assertIn('Migracion 0002 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006','0007','0008','0009','0010'])
+   self.assertIn('Migracion 0002 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006','0007','0008','0009','0010','0011'])
    with connect(dbname=dbname) as c:
     self.assertEqual(c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='criterika'").fetchone()[0],54)
     self.assertEqual(c.execute("SELECT count(*) FROM pg_trigger WHERE tgname='z_auditoria_rectificacion'").fetchone()[0],1)
@@ -292,7 +292,7 @@ class DatabaseTests(unittest.TestCase):
   with self.temporary_database() as dbname, tempfile.TemporaryDirectory() as temp:
    dest=Path(temp)/'paquete';self.package(dest)
    result=self.install(dest,dbname);self.assertEqual(result.returncode,0,result.stderr)
-   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006','0007','0008','0009','0010'])
+   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006','0007','0008','0009','0010','0011'])
 
  def test_37_0002_alterada_se_rechaza_antes_y_despues_de_aplicarse(self):
   with tempfile.TemporaryDirectory() as temp:
@@ -369,14 +369,14 @@ class DatabaseTests(unittest.TestCase):
     c.execute("INSERT INTO criterika.eventos_auditoria(id,actor_tipo,accion,recurso_tipo,recurso_id,cambios_permitidos,request_id,resultado,expira_en) VALUES(%s,'SISTEMA','UPDATE','cuentas',%s,'[]',gen_random_uuid(),'CONFIRMADO',now()+interval '1 day')",(event,uid(901)))
    new=Path(temp)/'actual';self.package(new)
    upgrade=self.install(new,dbname);self.assertEqual(upgrade.returncode,0,upgrade.stderr)
-   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006','0007','0008','0009','0010'])
+   self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006','0007','0008','0009','0010','0011'])
    self.check_function(dbname)
    with connect(dbname=dbname) as c:
     self.assertEqual(c.execute('SELECT count(*) FROM criterika.eventos_auditoria WHERE id=%s',(event,)).fetchone()[0],1)
     self.assertEqual(c.execute('SELECT count(*) FROM criterika.cuentas').fetchone()[0],0)
     self.assertEqual(c.execute("SELECT count(*) FROM pg_trigger WHERE tgname='z_auditoria_rectificacion'").fetchone()[0],1)
    again=self.install(new,dbname);self.assertEqual(again.returncode,0,again.stderr)
-   self.assertIn('Migracion 0003 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006','0007','0008','0009','0010'])
+   self.assertIn('Migracion 0003 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname),['0001','0002','0003','0004','0005','0006','0007','0008','0009','0010','0011'])
    self.check_function(dbname)
 
  def test_42_0003_alterada_se_rechaza_y_un_fallo_la_revierte(self):
@@ -426,6 +426,107 @@ class DatabaseTests(unittest.TestCase):
    with connect(dbname=dbname) as c:
     rows=dict(c.execute('SELECT ruta_normalizada,ambito_publico FROM criterika.controles_idempotencia').fetchall())
     self.assertEqual(rows,{**{route:True for route in public},'/api/v1/me':False})
+
+ # --- Migración 0011: registro del acceso administrativo a datos personales ---
+ FN="criterika.registrar_acceso_datos_personales"
+ def access_events(self,c,player=PLAYER):
+  return c.execute("SELECT count(*) FROM criterika.eventos_auditoria WHERE accion='ACCESO_DATOS_PERSONALES' AND recurso_id=%s",(player,)).fetchone()[0]
+ def access_subjects(self,c):
+  return c.execute("SELECT count(*) FROM criterika.auditoria_sujetos s JOIN criterika.eventos_auditoria e ON e.id=s.evento_id WHERE e.accion='ACCESO_DATOS_PERSONALES'").fetchone()[0]
+ def rejected_access(self,c,error,player=PLAYER,request=None):
+  """El rechazo no deja evento ni sujeto: la llamada corre en un punto de guardado."""
+  before=(self.access_events(c,player),self.access_subjects(c))
+  with self.assertRaises(error):
+   with c.transaction():c.execute(f'SELECT {self.FN}(%s,%s)',(player,request))
+  self.assertEqual((self.access_events(c,player),self.access_subjects(c)),before)
+ def request_of(self,c,holder):
+  c.execute('RESET ROLE')
+  ident=c.execute("INSERT INTO criterika.solicitudes_privacidad(folio,titular_cuenta_id,nombre_solicitante,correo_notificaciones,tipo,alcance,descripcion,limite_respuesta_en) VALUES(%s,%s,'Solicitante ficticio','solicitante@example.invalid','ACCESO','TODOS_MIS_DATOS','Descripción ficticia',now()+interval '20 days') RETURNING id",('F-'+uuid.uuid4().hex[:10],holder)).fetchone()[0]
+  c.execute('SET LOCAL ROLE criterika_app');return ident
+
+ def test_45_acceso_datos_personales_propietario_permisos_y_search_path(self):
+  with sandbox() as c:
+   owner,secdef,config,acl,superuser=c.execute("""SELECT pg_get_userbyid(p.proowner),p.prosecdef,p.proconfig,p.proacl::text,
+    (SELECT rolsuper FROM pg_roles WHERE oid=p.proowner)
+    FROM pg_proc p WHERE p.oid='criterika.registrar_acceso_datos_personales(uuid,uuid)'::regprocedure""").fetchone()
+   self.assertEqual(owner,'criterika_owner');self.assertTrue(secdef);self.assertFalse(superuser)
+   self.assertIn('search_path=pg_catalog, criterika, pg_temp',config)
+   self.assertFalse(any(entry.startswith('=') for entry in (acl or '{}').strip('{}').split(',')))
+   oid="'criterika.registrar_acceso_datos_personales(uuid,uuid)'::regprocedure"
+   for role,expected in (('public',False),('criterika_app',True),('criterika_maintenance',False)):
+    self.assertEqual(c.execute(f"SELECT has_function_privilege(%s,{oid},'EXECUTE')",(role,)).fetchone()[0],expected,role)
+
+ def test_46_acceso_datos_personales_rechazos_no_dejan_evento_ni_sujeto(self):
+  with sandbox('JUGADOR',PLAYER,True) as c:
+   self.rejected_access(c,psycopg.errors.InsufficientPrivilege)
+  with sandbox('SISTEMA',None,True) as c:
+   self.rejected_access(c,psycopg.errors.InsufficientPrivilege)
+  with sandbox('ADMINISTRADOR',ADMIN,True) as c:
+   c.execute("SELECT set_config('criterika.actor_id',%s,true)",(str(PLAYER),))
+   self.rejected_access(c,psycopg.errors.InsufficientPrivilege)
+  with sandbox('ADMINISTRADOR',ADMIN,True) as c:
+   for short in ('','corto'):
+    c.execute("SELECT set_config('criterika.motivo',%s,true)",(short,))
+    self.rejected_access(c,psycopg.errors.InvalidParameterValue)
+  with sandbox('ADMINISTRADOR',ADMIN,True) as c:
+   c.execute("SELECT set_config('criterika.request_id','',true)")
+   self.rejected_access(c,psycopg.errors.InvalidParameterValue)
+  with sandbox('ADMINISTRADOR',ADMIN,True) as c:
+   self.rejected_access(c,psycopg.errors.NoDataFound,player=uuid.uuid4())
+   self.rejected_access(c,psycopg.errors.NoDataFound,player=ADMIN)
+  with sandbox('MANTENIMIENTO',None) as c:
+   foreign=self.request_of(c,OTHER)
+   context(c,'ADMINISTRADOR',ADMIN)
+   self.rejected_access(c,psycopg.errors.InvalidParameterValue,request=foreign)
+   self.rejected_access(c,psycopg.errors.InvalidParameterValue,request=uuid.uuid4())
+
+ def test_47_acceso_datos_personales_exito_con_evento_minimo_y_sujeto_correcto(self):
+  with sandbox('ADMINISTRADOR',ADMIN,True) as c:
+   event=c.execute(f'SELECT {self.FN}(%s)',(PLAYER,)).fetchone()[0]
+   row=c.execute("SELECT actor_tipo,administrador_id,accion,recurso_tipo,recurso_id,motivo,cambios_permitidos::text,resultado,request_id::text=current_setting('criterika.request_id') FROM criterika.eventos_auditoria WHERE id=%s",(event,)).fetchone()
+   self.assertEqual(row,('ADMINISTRADOR',ADMIN,'ACCESO_DATOS_PERSONALES','cuentas',PLAYER,'Prueba automatizada de integridad y concurrencia.','[]','CONFIRMADO',True))
+   self.assertEqual(c.execute('SELECT cuenta_id FROM criterika.auditoria_sujetos WHERE evento_id=%s',(event,)).fetchall(),[(PLAYER,)])
+   text=str(c.execute('SELECT to_jsonb(e)::text FROM criterika.eventos_auditoria e WHERE id=%s',(event,)).fetchone()[0])
+   self.assertNotRegex(text,r'Persona ficticia|Ejemplo|example\.invalid|2000-01-01|argon2')
+   self.assertTrue(c.execute('SELECT expira_en>now()+interval \'170 days\' FROM criterika.eventos_auditoria WHERE id=%s',(event,)).fetchone()[0])
+  with sandbox('MANTENIMIENTO',None) as c:
+   own=self.request_of(c,PLAYER)
+   context(c,'ADMINISTRADOR',ADMIN)
+   event=c.execute(f'SELECT {self.FN}(%s,%s)',(PLAYER,own)).fetchone()[0]
+   marker=c.execute('SELECT cambios_permitidos FROM criterika.eventos_auditoria WHERE id=%s',(event,)).fetchone()[0]
+   self.assertEqual(marker,[{'campo':'solicitud_privacidad_id','anterior':None,'posterior':None}])
+   self.assertNotIn(str(own),str(marker))
+
+ def test_48_acceso_datos_personales_instalacion_actualizacion_y_rollback(self):
+  with self.temporary_database() as dbname, tempfile.TemporaryDirectory() as temp:
+   old=Path(temp)/'anterior';self.package(old,upto='0010')
+   self.assertEqual(self.install(old,dbname).returncode,0)
+   self.assertEqual(self.versions(dbname)[-1],'0010')
+   with connect(dbname=dbname) as c:
+    self.assertEqual(c.execute("SELECT count(*) FROM pg_proc WHERE proname='registrar_acceso_datos_personales'").fetchone()[0],0)
+    c.execute("INSERT INTO criterika.eventos_auditoria(id,actor_tipo,accion,recurso_tipo,recurso_id,cambios_permitidos,request_id,resultado,expira_en) VALUES(%s,'SISTEMA','UPDATE','cuentas',%s,'[]',gen_random_uuid(),'CONFIRMADO',now()+interval '1 day')",(uid(910),uid(911)))
+   bad=Path(temp)/'defectuoso';self.package(bad)
+   p=bad/'migrations/0011_acceso_datos_personales/00_registro_acceso.sql';p.write_text(p.read_text()+'\nSELECT 1/0;\n')
+   self.reseal(bad,'migrations/0011_acceso_datos_personales')
+   self.assertNotEqual(self.install(bad,dbname).returncode,0)
+   self.assertEqual(self.versions(dbname)[-1],'0010')
+   with connect(dbname=dbname) as c:
+    self.assertEqual(c.execute("SELECT count(*) FROM pg_proc WHERE proname='registrar_acceso_datos_personales'").fetchone()[0],0)
+   new=Path(temp)/'actual';self.package(new)
+   upgrade=self.install(new,dbname);self.assertEqual(upgrade.returncode,0,upgrade.stderr)
+   self.assertEqual(self.versions(dbname)[-1],'0011')
+   again=self.install(new,dbname);self.assertEqual(again.returncode,0,again.stderr)
+   self.assertIn('Migracion 0011 ya aplicada',again.stdout);self.assertEqual(self.versions(dbname)[-1],'0011')
+   with connect(dbname=dbname) as c:
+    self.assertEqual(c.execute("SELECT count(*) FROM criterika.eventos_auditoria WHERE id=%s",(uid(910),)).fetchone()[0],1)
+    self.assertEqual(c.execute("SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE proname='registrar_acceso_datos_personales'").fetchone()[0],'criterika_owner')
+    self.assertEqual(c.execute("SELECT count(*) FROM pg_tables WHERE schemaname='criterika'").fetchone()[0],54)
+  with self.temporary_database() as dbname, tempfile.TemporaryDirectory() as temp:
+   dest=Path(temp)/'paquete';self.package(dest)
+   result=self.install(dest,dbname);self.assertEqual(result.returncode,0,result.stderr)
+   self.assertEqual(self.versions(dbname)[-1],'0011')
+   with connect(dbname=dbname) as c:
+    self.assertEqual(c.execute("SELECT count(*) FROM pg_proc WHERE proname='registrar_acceso_datos_personales'").fetchone()[0],1)
 
 if __name__=='__main__':
  suite=unittest.defaultTestLoader.loadTestsFromTestCase(DatabaseTests)
