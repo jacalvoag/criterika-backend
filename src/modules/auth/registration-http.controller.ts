@@ -61,7 +61,16 @@ export type RateLimitedOperation =
   | 'admin_term_publish'
   | 'admin_term_disable'
   | 'admin_term_enable'
-  | 'admin_term_delete';
+  | 'admin_term_delete'
+  | 'admin_unit_list'
+  | 'admin_unit_detail'
+  | 'admin_unit_create'
+  | 'admin_unit_reorder'
+  | 'admin_unit_patch'
+  | 'admin_unit_delete'
+  | 'admin_unit_publish'
+  | 'admin_unit_disable'
+  | 'admin_unit_enable';
 
 export const REGISTRATION_RATE_LIMITER = Symbol('REGISTRATION_RATE_LIMITER');
 

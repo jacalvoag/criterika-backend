@@ -68,6 +68,9 @@ import { PostgresAdminOverviewRepository } from '../admin/repositories/admin-ove
 import { AdminSnapshotReader } from '../security/admin-snapshot-reader.js';
 import { AdminWriteExecutor } from '../security/admin-write-executor.js';
 import { AdminPageCursor } from '../security/admin-page-cursor.js';
+import { AdminUnitHttpController } from '../content/admin-unit-http.controller.js';
+import { AdminUnitService } from '../content/admin-unit.service.js';
+import { PostgresAdminUnitRepository } from '../content/repositories/admin-unit.repository.js';
 import { AdminTermHttpController } from '../dictionary/admin-term-http.controller.js';
 import { AdminTermService } from '../dictionary/admin-term.service.js';
 import { PostgresAdminTermReadRepository } from '../dictionary/repositories/admin-term-read.repository.js';
@@ -137,6 +140,7 @@ export class RegistrationHttpModule {
         AuditHttpController,
         AdminOverviewHttpController,
         AdminTermHttpController,
+        AdminUnitHttpController,
         AdminLegalHttpController,
         AdminLegalDraftHttpController,
         MaintenanceHttpController,
@@ -352,6 +356,34 @@ export class RegistrationHttpModule {
             sessions: PostgresSessionAccessRepository,
             maintenance: PostgresMaintenanceReadRepository,
           ) => new MaintenanceQueryService({ runner, sessions, maintenance }),
+        },
+        PostgresAdminUnitRepository,
+        {
+          provide: AdminUnitService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminUnitRepository,
+            REGISTRATION_SETTINGS,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            units: PostgresAdminUnitRepository,
+            settings: RegistrationSettings,
+          ) =>
+            new AdminUnitService({
+              reader: new AdminSnapshotReader({ runner, sessions }),
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              units,
+              cursors: new AdminPageCursor(settings.idempotencyHmac, 'units'),
+            }),
         },
         PostgresAdminTermReadRepository,
         PostgresAdminTermWriteRepository,

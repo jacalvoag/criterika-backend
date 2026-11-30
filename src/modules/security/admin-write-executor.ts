@@ -12,6 +12,7 @@ export type AdminWriteRejectionCode =
   | 'RESOURCE_NOT_FOUND'
   | 'VERSION_CONFLICT'
   | 'STATE_CONFLICT'
+  | 'STRUCTURE_LOCKED'
   | 'VALIDATION_FAILED'
   | 'IDEMPOTENCY_KEY_REUSED'
   | 'REQUEST_IN_PROGRESS';
@@ -22,9 +23,19 @@ export type AdminWriteRejectionCode =
  * the audit rows and the idempotency key.
  */
 export class AdminWriteRejection extends Error {
-  constructor(readonly code: AdminWriteRejectionCode) {
+  constructor(
+    readonly code: AdminWriteRejectionCode,
+    readonly errors?: readonly ProblemDetailError[],
+  ) {
     super(code);
   }
+}
+
+/** One entry of the Problem `errors` array: no SQL, no personal data. */
+export interface ProblemDetailError {
+  path: string;
+  code: string;
+  message: string;
 }
 
 export interface AdminWriteDependencies {
@@ -95,7 +106,11 @@ export interface AdminWriteOperation {
 
 export type AdminWriteResult =
   | { kind: 'done'; status: number; body: JsonValue; replayed: boolean }
-  | { kind: 'rejected'; code: AdminWriteRejectionCode };
+  | {
+      kind: 'rejected';
+      code: AdminWriteRejectionCode;
+      errors?: readonly ProblemDetailError[];
+    };
 
 /**
  * The shared skeleton of administrative writes. Identity and actor come from
@@ -174,7 +189,11 @@ export class AdminWriteExecutor {
       );
     } catch (error) {
       if (error instanceof AdminWriteRejection)
-        return { kind: 'rejected', code: error.code };
+        return {
+          kind: 'rejected',
+          code: error.code,
+          ...(error.errors ? { errors: error.errors } : {}),
+        };
       throw error;
     }
   }

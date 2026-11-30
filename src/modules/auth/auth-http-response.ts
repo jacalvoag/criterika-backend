@@ -17,7 +17,11 @@ export function sendAuthResult(
   }
   if (result.status < 400)
     return response.status(result.status).json(result.body);
-  const problem = result.body as { code: string; retryAfterSeconds?: number };
+  const problem = result.body as {
+    code: string;
+    retryAfterSeconds?: number;
+    errors?: readonly { path: string; code: string; message: string }[];
+  };
   if (
     result.status === 429 &&
     Number.isInteger(problem.retryAfterSeconds) &&
@@ -26,14 +30,20 @@ export function sendAuthResult(
   ) {
     response.setHeader('Retry-After', String(problem.retryAfterSeconds));
   }
-  return response.status(result.status).type('application/problem+json').json({
-    type: 'about:blank',
-    title: 'No se pudo completar la solicitud',
-    status: result.status,
-    detail: 'No se pudo completar la solicitud.',
-    code: problem.code,
-    requestId,
-  });
+  return response
+    .status(result.status)
+    .type('application/problem+json')
+    .json({
+      type: 'about:blank',
+      title: 'No se pudo completar la solicitud',
+      status: result.status,
+      detail: 'No se pudo completar la solicitud.',
+      code: problem.code,
+      requestId,
+      ...(problem.errors && problem.errors.length > 0
+        ? { errors: problem.errors.slice(0, 100) }
+        : {}),
+    });
 }
 
 /**
