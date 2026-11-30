@@ -47,16 +47,38 @@ const challenges = async (purpose = 'RECUPERACION') =>
     creado_en: Date;
     expira_en: Date;
   }[];
-/** What the mail worker would send: the opaque token. */
-const tokenOf = async (index = -1) => {
+/** What the mail worker would send: the six-digit code of the latest challenge. */
+const codeOf = async (index = -1) => {
   const rows = await challenges();
   const row = rows.at(index)!;
   const payload = protection.recoverMail(row.id, row.mensaje_envio_cifrado!);
-  if (payload.kind !== 'RECOVERY') throw new Error('tipo');
-  return payload.token;
+  if (payload.kind !== 'RECOVERY_CODE') throw new Error('tipo');
+  return payload.code;
 };
-const reset = (token: string, newPassword = NEW, key = randomUUID()) =>
-  app.reset({ token, nuevaContrasena: newPassword }, key);
+const wrongCode = (code: string) => (code === '000000' ? '000001' : '000000');
+const reset = (
+  code: string,
+  newPassword = NEW,
+  key = randomUUID(),
+  email = EMAIL,
+) =>
+  app.reset({ correo: email, codigo: code, nuevaContrasena: newPassword }, key);
+const ageChallenges = (interval: string) =>
+  h.asOperator([
+    [
+      `UPDATE criterika.desafios_verificacion SET creado_en=creado_en-$1::interval,
+       expira_en=expira_en-$1::interval,reenvio_disponible_en=reenvio_disponible_en-$1::interval
+       WHERE finalidad='RECUPERACION'`,
+      [interval],
+    ],
+  ]);
+const failures = async () =>
+  (
+    await h.operator.query(
+      `SELECT intentos_fallidos,usado_en FROM criterika.desafios_verificacion
+       WHERE finalidad='RECUPERACION' ORDER BY creado_en DESC LIMIT 1`,
+    )
+  ).rows[0] as { intentos_fallidos: number; usado_en: Date | null };
 const loginStatus = async (email: string, password: string) =>
   (
     await h.loginApp.login(
@@ -69,7 +91,7 @@ beforeAll(() => h.prepare());
 beforeEach(() => h.reset());
 afterAll(() => h.close());
 
-it('solicitud conocida y desconocida devuelven el mismo acuse; solo la conocida deja un enlace', async () => {
+it('solicitud conocida y desconocida devuelven el mismo acuse; solo la conocida deja un desafío', async () => {
   const known = await requestLink();
   const unknown = await requestLink('nadie@example.invalid');
   expect(known.status).toBe(202);
@@ -83,7 +105,7 @@ it('solicitud conocida y desconocida devuelven el mismo acuse; solo la conocida 
   );
 });
 
-it('cuenta sin correo confirmado o en cancelación no recibe enlace, con la misma respuesta', async () => {
+it('cuenta sin correo confirmado o en cancelación no recibe código, con la misma respuesta', async () => {
   await h.asOperator([
     [
       'UPDATE criterika.cuentas SET correo_confirmado_en=NULL WHERE id=$1',
@@ -102,19 +124,49 @@ it('cuenta sin correo confirmado o en cancelación no recibe enlace, con la mism
   expect(await challenges()).toHaveLength(0);
 });
 
-it('un segundo envío en menos de un minuto no genera otro enlace', async () => {
+it('un segundo envío en menos de un minuto no genera otro código', async () => {
   await requestLink();
   await requestLink();
   await Promise.all([requestLink(), requestLink(), requestLink()]);
   expect(await challenges()).toHaveLength(1);
 });
 
-it('restablece la contraseña, revoca todas las sesiones y consume el enlace', async () => {
+it('el código es de seis dígitos y se conserva con ceros a la izquierda', async () => {
+  await requestLink();
+  const code = await codeOf();
+  expect(code).toMatch(/^[0-9]{6}$/);
+  const [row] = await challenges();
+  const clase = await h.operator.query(
+    'SELECT clase,reenvio_disponible_en FROM criterika.desafios_verificacion WHERE id=$1',
+    [row.id],
+  );
+  expect(clase.rows[0].clase).toBe('CODIGO');
+  expect(
+    clase.rows[0].reenvio_disponible_en.getTime() - row.creado_en.getTime(),
+  ).toBe(60_000);
+});
+
+it('un código con ceros a la izquierda restablece la contraseña', async () => {
+  await requestLink();
+  const [row] = await challenges();
+  const verifier = protection.recoveryCodeVerifier(row.id, PLAYER_ID, '000042');
+  await h.asOperator([
+    [
+      'UPDATE criterika.desafios_verificacion SET verificador_hash=$2 WHERE id=$1',
+      [row.id, verifier],
+    ],
+  ]);
+  expect((await reset('42')).status).toBe(422);
+  expect((await reset('000042')).status).toBe(204);
+  expect(await loginStatus(EMAIL, NEW)).toBe(200);
+});
+
+it('restablece la contraseña, revoca todas las sesiones y consume el código', async () => {
   const a = await h.login();
   const b = await h.login();
   const other = await h.login('otra@example.invalid');
   await requestLink();
-  const result = await reset(await tokenOf());
+  const result = await reset(await codeOf());
   expect(result).toMatchObject({ status: 204, replayed: false });
   expect((await h.session(a.sessionId)).revocada_en).not.toBeNull();
   expect((await h.session(b.sessionId)).revocada_en).not.toBeNull();
@@ -126,85 +178,195 @@ it('restablece la contraseña, revoca todas las sesiones y consume el enlace', a
   expect(row.mensaje_envio_cifrado).toBeNull();
 });
 
-it('el enlace es de un solo uso aunque se envíe con otra clave de idempotencia', async () => {
+it('el código es de un solo uso aunque se envíe con otra clave de idempotencia', async () => {
   await requestLink();
-  const token = await tokenOf();
-  expect((await reset(token)).status).toBe(204);
-  const again = await reset(token, 'Otra-contrasena-2027');
+  const code = await codeOf();
+  expect((await reset(code)).status).toBe(204);
+  const again = await reset(code, 'Otra-contrasena-2027');
   expect(again).toMatchObject({ status: 401, body: { code: 'CODE_INVALID' } });
   expect(await loginStatus(EMAIL, NEW)).toBe(200);
 });
 
 it('reintentar con la misma clave devuelve la respuesta guardada sin repetir el efecto', async () => {
   await requestLink();
-  const token = await tokenOf();
+  const code = await codeOf();
   const key = randomUUID();
-  expect(await reset(token, NEW, key)).toMatchObject({
+  expect(await reset(code, NEW, key)).toMatchObject({
     status: 204,
     replayed: false,
   });
-  expect(await reset(token, NEW, key)).toMatchObject({
+  expect(await reset(code, NEW, key)).toMatchObject({
     status: 204,
     replayed: true,
   });
-});
-
-it.each([
-  ['malformado', () => Promise.resolve('x'.repeat(65))],
-  ['otro secreto', async () => (await tokenOf()).slice(0, 22) + 'A'.repeat(43)],
-  [
-    'desafío desconocido',
-    async () => protection.issueRecovery(randomUUID()).token,
-  ],
-])('token %s: 401 CODE_INVALID y nada cambia', async (_n, make) => {
-  const a = await h.login();
-  await requestLink();
-  const result = await reset(await make());
-  expect(result).toMatchObject({ status: 401, body: { code: 'CODE_INVALID' } });
-  expect(await loginStatus(EMAIL, PASSWORD)).toBe(200);
-  expect((await h.session(a.sessionId)).revocada_en).toBeNull();
-  expect((await challenges())[0].usado_en).toBeNull();
-});
-
-it('un enlace vencido no restablece nada', async () => {
-  await requestLink();
-  const token = await tokenOf();
-  await h.asOperator([
-    [
-      `UPDATE criterika.desafios_verificacion SET creado_en=now()-interval '11 minutes',
-       expira_en=now()-interval '1 minute' WHERE finalidad='RECUPERACION'`,
-    ],
-  ]);
-  expect(await reset(token)).toMatchObject({ status: 401 });
-  expect(await loginStatus(EMAIL, PASSWORD)).toBe(200);
-});
-
-it('el restablecimiento invalida los demás enlaces pendientes de la cuenta', async () => {
-  await requestLink();
-  const first = await tokenOf();
-  await h.asOperator([
-    [
-      "UPDATE criterika.desafios_verificacion SET creado_en=now()-interval '2 minutes' WHERE finalidad='RECUPERACION'",
-    ],
-  ]);
-  await requestLink();
-  expect(await challenges()).toHaveLength(2);
-  const second = await tokenOf();
-  expect((await reset(second)).status).toBe(204);
-  expect(await reset(first, 'Tercera-contrasena-2026')).toMatchObject({
-    status: 401,
+  expect(await reset(code, 'Distinta-contrasena-2027', key)).toMatchObject({
+    status: 409,
+    body: { code: 'IDEMPOTENCY_KEY_REUSED' },
   });
   expect(await loginStatus(EMAIL, NEW)).toBe(200);
 });
 
-it('dos restablecimientos simultáneos con el mismo enlace: solo uno se aplica', async () => {
+it('un código incorrecto da 401 genérico, cuenta un fallo y no cambia nada', async () => {
+  const a = await h.login();
   await requestLink();
-  const token = await tokenOf();
+  const wrong = wrongCode(await codeOf());
+  const result = await reset(wrong);
+  expect(result).toMatchObject({ status: 401, body: { code: 'CODE_INVALID' } });
+  expect(await loginStatus(EMAIL, PASSWORD)).toBe(200);
+  expect((await h.session(a.sessionId)).revocada_en).toBeNull();
+  expect(await failures()).toMatchObject({
+    intentos_fallidos: 1,
+    usado_en: null,
+  });
+});
+
+it('el quinto fallo agota el desafío y el código correcto ya no sirve', async () => {
+  await requestLink();
+  const good = await codeOf();
+  const wrong = wrongCode(good);
+  for (let i = 1; i <= 5; i++) {
+    expect((await reset(wrong)).status).toBe(401);
+    expect((await failures()).intentos_fallidos).toBe(i);
+  }
+  const state = await failures();
+  expect(state.usado_en).not.toBeNull();
+  expect((await challenges())[0].mensaje_envio_cifrado).toBeNull();
+  expect(await reset(good)).toMatchObject({ status: 401 });
+  expect((await failures()).intentos_fallidos).toBe(5);
+  expect(await loginStatus(EMAIL, PASSWORD)).toBe(200);
+});
+
+it('un código correcto de otro correo o de otra cuenta no sirve', async () => {
+  await requestLink();
+  const code = await codeOf();
+  expect(
+    (await reset(code, NEW, randomUUID(), 'otra@example.invalid')).status,
+  ).toBe(401);
+  expect(
+    (await reset(code, NEW, randomUUID(), 'nadie@example.invalid')).status,
+  ).toBe(401);
+  expect(await loginStatus(EMAIL, PASSWORD)).toBe(200);
+  expect((await reset(code)).status).toBe(204);
+});
+
+it('el código de un desafío no valida otro: ligado a desafío y cuenta', async () => {
+  await requestLink();
+  const [row] = await challenges();
+  const forged = protection.recoveryCodeVerifier(row.id, ADMIN_ID, '123456');
+  await h.asOperator([
+    [
+      'UPDATE criterika.desafios_verificacion SET verificador_hash=$2 WHERE id=$1',
+      [row.id, forged],
+    ],
+  ]);
+  expect((await reset('123456')).status).toBe(401);
+});
+
+it('un código vencido no restablece nada', async () => {
+  await requestLink();
+  const code = await codeOf();
+  await ageChallenges('11 minutes');
+  expect(await reset(code)).toMatchObject({ status: 401 });
+  expect(await loginStatus(EMAIL, PASSWORD)).toBe(200);
+});
+
+it('un reenvío antes de 60 s no reemplaza el código; después de 60 s sí e invalida el anterior', async () => {
+  await requestLink();
+  const first = await codeOf();
+  await requestLink();
+  expect(await challenges()).toHaveLength(1);
+  await ageChallenges('61 seconds');
+  await requestLink();
+  const rows = await challenges();
+  expect(rows).toHaveLength(2);
+  expect(rows[0].usado_en).not.toBeNull();
+  expect(rows[0].mensaje_envio_cifrado).toBeNull();
+  const second = await codeOf();
+  if (second !== first) expect((await reset(first)).status).toBe(401);
+  expect((await reset(second)).status).toBe(204);
+});
+
+it('rotar desafíos no da intentos ilimitados: tope de emisiones por hora y fallos por desafío', async () => {
+  for (let i = 0; i < 5; i++) {
+    await requestLink();
+    await ageChallenges('61 seconds');
+  }
+  expect(await challenges()).toHaveLength(5);
+  await requestLink();
+  expect(await challenges()).toHaveLength(5);
+  await ageChallenges('1 hour');
+  await requestLink();
+  expect(await challenges()).toHaveLength(6);
+});
+
+it('el restablecimiento invalida los demás desafíos pendientes de la cuenta', async () => {
+  await requestLink();
+  await ageChallenges('2 minutes');
+  await requestLink();
+  const rows = await challenges();
+  expect(rows).toHaveLength(2);
+  expect(rows[0].usado_en).not.toBeNull();
+  expect((await reset(await codeOf())).status).toBe(204);
+  expect((await challenges()).every((r) => r.usado_en !== null)).toBe(true);
+});
+
+it('dos confirmaciones simultáneas con el mismo código: solo una se aplica', async () => {
+  await requestLink();
+  const code = await codeOf();
   const [x, y] = await Promise.all([
-    reset(token, 'Primera-contrasena-2026'),
-    reset(token, 'Segunda-contrasena-2026'),
+    reset(code, 'Primera-contrasena-2026'),
+    reset(code, 'Segunda-contrasena-2026'),
   ]);
   expect([x.status, y.status].sort()).toEqual([204, 401]);
+});
+
+it('fallos simultáneos no pierden incrementos y nunca pasan de cinco', async () => {
+  await requestLink();
+  const wrong = wrongCode(await codeOf());
+  const results = await Promise.all(
+    Array.from({ length: 8 }, () => reset(wrong)),
+  );
+  expect(results.every((r) => r.status === 401)).toBe(true);
+  expect(await failures()).toMatchObject({ intentos_fallidos: 5 });
+});
+
+it('una confirmación local inválida (contraseña débil) no consume ni cuenta fallos', async () => {
+  await requestLink();
+  const code = await codeOf();
+  expect((await reset(code, 'corta')).status).toBe(422);
+  expect((await reset(wrongCode(code), 'corta')).status).toBe(422);
+  expect(await failures()).toMatchObject({
+    intentos_fallidos: 0,
+    usado_en: null,
+  });
+  expect((await reset(code)).status).toBe(204);
+});
+
+it('cuenta inexistente, deshabilitada o sin confirmar responde igual que un código incorrecto', async () => {
+  const unknown = await reset(
+    '123456',
+    NEW,
+    randomUUID(),
+    'nadie@example.invalid',
+  );
+  await requestLink();
+  const wrong = await reset(wrongCode(await codeOf()));
+  expect(unknown).toMatchObject({ status: wrong.status, body: wrong.body });
+  await h.asOperator([
+    [
+      'UPDATE criterika.cuentas SET correo_confirmado_en=NULL WHERE id=$1',
+      [PLAYER_ID],
+    ],
+  ]);
+  expect((await reset(await codeOf())).status).toBe(401);
+});
+
+it('un enlace o token anterior ya no se acepta: el cuerpo legado se rechaza con 422', async () => {
+  const legacy = await app.reset(
+    { token: 'a'.repeat(65), nuevaContrasena: NEW },
+    randomUUID(),
+  );
+  expect(legacy.status).toBe(422);
 });
 
 it('un administrador también puede recuperar su contraseña y pierde sesiones y códigos pendientes', async () => {
@@ -221,7 +383,10 @@ it('un administrador también puede recuperar su contraseña y pierde sesiones y
     ],
   ]);
   await requestLink('admin1@example.invalid');
-  expect((await reset(await tokenOf())).status).toBe(204);
+  expect(
+    (await reset(await codeOf(), NEW, randomUUID(), 'admin1@example.invalid'))
+      .status,
+  ).toBe(204);
   const pending = await h.operator.query(
     `SELECT usado_en,mensaje_envio_cifrado FROM criterika.desafios_verificacion WHERE finalidad='LOGIN_ADMIN'`,
   );
@@ -234,17 +399,16 @@ it('un administrador también puede recuperar su contraseña y pierde sesiones y
   expect(role.rows[0].rol).toBe('ADMINISTRADOR');
 });
 
-describe('envío del correo', () => {
+describe('envío del correo (proveedor simulado, sin envíos reales)', () => {
   const worker = (send: (m: unknown) => Promise<unknown>) =>
     new SecurityMailWorker(
       h.pool,
       new PostgresSecurityMailRepository(),
       protection,
       { send } as never,
-      'https://app.example.invalid/recuperar',
     );
 
-  it('envía una vez el enlace al correo de la cuenta y borra el mensaje sellado', async () => {
+  it('envía una vez el código legible al correo de la cuenta y borra el mensaje sellado', async () => {
     await requestLink();
     const sent: { to: string; text: string; idempotencyKey: string }[] = [];
     const w = worker(async (m) => void sent.push(m as never));
@@ -252,22 +416,21 @@ describe('envío del correo', () => {
     expect(await w.drain(20)).toEqual({ sent: 0, failed: 0, skipped: 0 });
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe(EMAIL);
-    expect(sent[0].text).toContain(
-      'https://app.example.invalid/recuperar#token=',
-    );
+    expect(sent[0].text).toMatch(/\b[0-9]{6}\b/);
+    expect(sent[0].text).not.toContain('http');
     const [row] = await challenges();
     expect(row.estado_envio).toBe('ENVIADO');
     expect(row.mensaje_envio_cifrado).toBeNull();
   });
 
-  it('el token enviado restablece la contraseña', async () => {
+  it('el código enviado restablece la contraseña', async () => {
     await requestLink();
     let text = '';
     await worker(async (m) => void (text = (m as { text: string }).text)).drain(
       20,
     );
-    const token = /#token=([A-Za-z0-9_-]{65})/.exec(text)![1];
-    expect((await reset(token)).status).toBe(204);
+    const code = /\b([0-9]{6})\b/.exec(text)![1];
+    expect((await reset(code)).status).toBe(204);
   });
 
   it('un fallo de SMTP se reintenta en el siguiente ciclo', async () => {
@@ -287,10 +450,9 @@ describe('envío del correo', () => {
     expect(ok).toHaveBeenCalledTimes(1);
   });
 
-  it('un enlace vencido o ya usado no se envía y pierde su mensaje', async () => {
+  it('un desafío vencido, usado o reemplazado no se envía y pierde su mensaje', async () => {
     await requestLink();
-    const token = await tokenOf();
-    await reset(token);
+    await reset(await codeOf());
     const send = vi.fn(async () => undefined);
     expect(await worker(send).drain(20)).toEqual({
       sent: 0,

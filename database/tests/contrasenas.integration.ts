@@ -66,11 +66,18 @@ const own = <T>(work: (tx: PoolClient) => Promise<T>) =>
     { tipo: 'JUGADOR', actorId: player, requestId: randomUUID() },
     work,
   );
+/** Earlier challenges of the account are aged so the 60 s issuance guard does not apply between helper calls. */
 async function issue(accountId = player, hash = verifier) {
+  await operator.query(
+    `UPDATE criterika.desafios_verificacion SET creado_en=creado_en-interval '2 minutes',
+     expira_en=expira_en-interval '2 minutes',reenvio_disponible_en=reenvio_disponible_en-interval '2 minutes'
+     WHERE cuenta_id=$1 AND finalidad='RECUPERACION'`,
+    [accountId],
+  );
   const id = randomUUID();
   expect(
     await system((tx) =>
-      passwords.createRecovery(
+      passwords.createRecoveryCode(
         tx,
         { challengeId: id, accountId, verifierHash: hash, encryptedMail: mail },
         () => at,
@@ -79,8 +86,26 @@ async function issue(accountId = player, hash = verifier) {
   ).toBe(true);
   return id;
 }
-const reset = (id: string, hash = verifier, next = NEW, clock = () => at) =>
-  system((tx) => passwords.reset(tx, id, hash, next, clock));
+/** Confirms the code of the challenge's account; the verifier is the stored one unless overridden. */
+const reset = async (
+  id: string,
+  hash = verifier,
+  next = NEW,
+  clock = () => at,
+) => {
+  const owner = await operator.query<{ cuenta_id: string }>(
+    'SELECT cuenta_id FROM criterika.desafios_verificacion WHERE id=$1',
+    [id],
+  );
+  const account = owner.rows[0]?.cuenta_id ?? randomUUID();
+  return (
+    (
+      await system((tx) =>
+        passwords.resetWithCode(tx, account, () => hash, next, clock),
+      )
+    ).kind === 'verified'
+  );
+};
 const snapshot = async () => ({
   accounts: (
     await operator.query(
@@ -133,8 +158,10 @@ it('guarda solo verificador y mensaje cifrado, con vencimiento exacto de diez mi
     [id],
   );
   expect(rows[0]).toMatchObject({
-    clase: 'ENLACE_RECUPERACION',
+    clase: 'CODIGO',
     finalidad: 'RECUPERACION',
+    intentos_fallidos: 0,
+    reenvio_disponible_en: new Date(at.getTime() + 60_000),
     cuenta_id: player,
     correo_destino: 'cuenta10@example.test',
     verificador_hash: verifier,
@@ -192,9 +219,18 @@ it('rechaza reutilización sin cambiar la nueva credencial', async () => {
 it('rechaza verificador equivocado o handle inexistente sin efectos', async () => {
   const id = await issue(),
     before = await snapshot();
-  expect(await reset(id, Buffer.alloc(32, 2))).toBe(false);
   expect(await reset(randomUUID())).toBe(false);
   expect(await snapshot()).toEqual(before);
+  // A wrong verifier only counts one failure; nothing else changes.
+  expect(await reset(id, Buffer.alloc(32, 2))).toBe(false);
+  const after = await snapshot();
+  expect(after.accounts).toEqual(before.accounts);
+  expect(after.sessions).toEqual(before.sessions);
+  expect(after.challenges).toEqual(
+    before.challenges.map((c) =>
+      c.id === id ? { ...c, intentos_fallidos: 1 } : c,
+    ),
+  );
 });
 it.each([
   ['antes de creación', new Date(at.getTime() - 1)],
@@ -219,7 +255,7 @@ it.each(['clase', 'finalidad'] as const)(
     await system((tx) =>
       tx.query(
         column === 'clase'
-          ? "UPDATE criterika.desafios_verificacion SET clase='CODIGO' WHERE id=$1"
+          ? "UPDATE criterika.desafios_verificacion SET clase='ENLACE_RECUPERACION' WHERE id=$1"
           : "UPDATE criterika.desafios_verificacion SET finalidad='LOGIN_ADMIN' WHERE id=$1",
         [id],
       ),
@@ -230,14 +266,14 @@ it.each(['clase', 'finalidad'] as const)(
   },
 );
 it('mantiene los desafíos de otras finalidades al restablecer', async () => {
-  const id = await issue(),
-    adminChallenge = await issue();
+  const adminChallenge = await issue();
   await system((tx) =>
     tx.query(
       "UPDATE criterika.desafios_verificacion SET finalidad='LOGIN_ADMIN',clase='CODIGO' WHERE id=$1",
       [adminChallenge],
     ),
   );
+  const id = await issue();
   expect(await reset(id)).toBe(true);
   expect(
     (
@@ -263,7 +299,7 @@ it('no emite ni consume recuperación para cuentas en cancelación o correo sin 
     expect(await reset(id)).toBe(false);
     expect(
       await system((tx) =>
-        passwords.createRecovery(
+        passwords.createRecoveryCode(
           tx,
           {
             challengeId: randomUUID(),
@@ -287,7 +323,7 @@ it('no emite ni consume recuperación para cuentas en cancelación o correo sin 
 it('no crea desafíos para cuentas inexistentes y permite recuperar administradores sin cambiar su rol', async () => {
   expect(
     await system((tx) =>
-      passwords.createRecovery(
+      passwords.createRecoveryCode(
         tx,
         {
           challengeId: randomUUID(),
@@ -383,7 +419,15 @@ it('rechaza editar al otro jugador o usar un contexto público para cambio propi
     system((tx) => passwords.changeOwned(tx, player, OLD, NEW, () => at)),
   ).rejects.toBeInstanceOf(PersistenceInvariantError);
   await expect(
-    own((tx) => passwords.reset(tx, randomUUID(), verifier, NEW, () => at)),
+    own((tx) =>
+      passwords.resetWithCode(
+        tx,
+        player,
+        () => verifier,
+        NEW,
+        () => at,
+      ),
+    ),
   ).rejects.toBeInstanceOf(PersistenceInvariantError);
   expect(await snapshot()).toEqual(before);
 });
@@ -409,7 +453,17 @@ it('revierte consumo, hash, versión y sesiones si la transacción exterior fall
     before = await snapshot();
   await expect(
     system(async (tx) => {
-      expect(await passwords.reset(tx, id, verifier, NEW, () => at)).toBe(true);
+      expect(
+        (
+          await passwords.resetWithCode(
+            tx,
+            player,
+            () => verifier,
+            NEW,
+            () => at,
+          )
+        ).kind,
+      ).toBe('verified');
       await tx.query('SELECT 1/0');
     }),
   ).rejects.toMatchObject({ code: '22012' });
@@ -450,7 +504,7 @@ it('revierte todo si falla la invalidación de otro enlace pendiente', async () 
 it.each([Buffer.alloc(16), Buffer.alloc(0)])(
   'rechaza verificadores de longitud inválida',
   async (hash) => {
-    await expect(reset(randomUUID(), hash)).rejects.toBeInstanceOf(
+    await expect(reset(await issue(), hash)).rejects.toBeInstanceOf(
       PersistenceInvariantError,
     );
   },
@@ -487,7 +541,7 @@ it('rechaza mensaje vacío al emitir y hash idéntico al cambiar', async () => {
   const before = await snapshot();
   await expect(
     system((tx) =>
-      passwords.createRecovery(
+      passwords.createRecoveryCode(
         tx,
         {
           challengeId: randomUUID(),
@@ -550,7 +604,10 @@ it('vuelve a evaluar el vencimiento después de esperar el bloqueo de cuenta', a
         'SELECT pg_backend_pid() AS pid',
       );
       announce(rows[0].pid);
-      return passwords.reset(tx, id, verifier, NEW, clock);
+      return (
+        (await passwords.resetWithCode(tx, player, () => verifier, NEW, clock))
+          .kind === 'verified'
+      );
     });
     const pid = await started;
     let blocked = false;
