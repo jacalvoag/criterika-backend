@@ -1,6 +1,6 @@
 # Cobertura de operaciones administrativas
 
-Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/openapi/criterika_openapi_v1.yaml`, de los controladores registrados bajo `/api/v1/admin` y de `docs/architecture/admin-cobertura-evidencia.json`. «Definido en OpenAPI» no cuenta como implementado: solo hay «Implementada» cuando existe un controlador registrado, y la evidencia indica qué lo prueba.
+Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/openapi/criterika_openapi_v1.yaml`, de los controladores declarados bajo `/api/v1/admin` que además forman parte de la composición real de `AppModule` (módulos importados, incluidos los dinámicos) y de `docs/architecture/admin-cobertura-evidencia.json`. «Definido en OpenAPI» no cuenta como implementado: solo hay «Implementada» cuando existe un controlador declarado y compuesto en `AppModule`, y la evidencia indica qué lo prueba.
 
 Para regenerar: `ADMIN_COVERAGE_UPDATE=1 npx vitest run src/operations/admin/admin-coverage.spec.ts`.
 

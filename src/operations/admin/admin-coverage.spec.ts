@@ -1,9 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { Module, type DynamicModule } from '@nestjs/common';
+import { AppModule } from '../../app.module.js';
 import {
+  composedAdminOperations,
   contractOperations,
   coverageMarkdown,
   coverageRows,
+  declaredButNotComposed,
   type EvidenceFile,
 } from './admin-coverage.js';
 
@@ -19,7 +23,7 @@ const evidence = JSON.parse(
   ),
 ) as EvidenceFile;
 const MATRIX = `${root}docs/architecture/admin-cobertura.md`;
-const rows = () => coverageRows(openapi, `${root}src`, evidence);
+const rows = () => coverageRows(openapi, `${root}src`, evidence, AppModule);
 
 describe('cobertura de operaciones administrativas', () => {
   it('el contrato declara las 83 operaciones bajo /admin y la evidencia las cubre todas', () => {
@@ -50,6 +54,44 @@ describe('cobertura de operaciones administrativas', () => {
       (row) => row.evidence?.estadoInicial === 'EXISTENTE',
     ))
       expect(r.registered, `${r.key} dejó de estar registrada`).toBe(true);
+  });
+
+  it('ningún controlador administrativo declarado queda fuera de la composición de AppModule', () => {
+    expect(declaredButNotComposed(`${root}src`, AppModule)).toEqual([]);
+  });
+
+  it('quitar un controlador de la composición real hace desaparecer sus operaciones', () => {
+    const full = composedAdminOperations(AppModule);
+    const overview = ['GET /admin/me', 'GET /admin/dashboard'].filter((key) =>
+      full.has(key),
+    );
+    expect(overview).toHaveLength(2);
+    const dynamic = (
+      Reflect.getMetadata('imports', AppModule) as unknown[]
+    ).find(
+      (item): item is DynamicModule =>
+        typeof item === 'object' &&
+        item !== null &&
+        'controllers' in item &&
+        (item as DynamicModule).controllers?.some(
+          (c) => c.name === 'AdminOverviewHttpController',
+        ) === true,
+    );
+    expect(dynamic).toBeDefined();
+    @Module({
+      imports: [
+        {
+          ...dynamic!,
+          controllers: dynamic!.controllers!.filter(
+            (c) => c.name !== 'AdminOverviewHttpController',
+          ),
+        },
+      ],
+    })
+    class WithoutOverview {}
+    const partial = composedAdminOperations(WithoutOverview);
+    for (const key of overview) expect(partial.has(key)).toBe(false);
+    expect(partial.size).toBe(full.size - overview.length);
   });
 
   it('la matriz publicada está al día con el contrato y los controladores', () => {
