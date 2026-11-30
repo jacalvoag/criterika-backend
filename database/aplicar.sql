@@ -191,4 +191,18 @@ SELECT checksum = :'huella_0012' AS coincide FROM control_sql.migraciones WHERE 
 DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
 \endif
 \endif
+SELECT NOT EXISTS(SELECT 1 FROM control_sql.migraciones WHERE version='0013') AS pendiente \gset
+\if :pendiente
+BEGIN;
+\ir migrations/0013_auditoria_confirmacion_correo/00_registro_confirmacion.sql
+INSERT INTO control_sql.migraciones(version,descripcion,checksum) VALUES ('0013','Auditoria de la confirmacion del nuevo correo de una rectificacion', :'huella_0013');
+COMMIT;
+\else
+SELECT checksum = :'huella_0013' AS coincide FROM control_sql.migraciones WHERE version='0013' \gset
+\if :coincide
+\echo Migracion 0013 ya aplicada; sin cambios.
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Migracion aplicada modificada: agregar otra version'; END $$;
+\endif
+\endif
 SELECT pg_advisory_unlock(763151,1000);
