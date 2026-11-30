@@ -8,6 +8,7 @@ import {
 } from '../../operations/privacy/admin-authorization.js';
 import { PersonalExport } from '../../operations/privacy/personal-export.js';
 import type { PrivateObjectReader } from '../../operations/privacy/personal-export.js';
+import type { EmailRectification } from './email-rectification.js';
 import {
   completeCase,
   enqueueCancellation,
@@ -65,6 +66,7 @@ export interface AdminPrivacyDependencies {
     ): Promise<Date | null>;
   };
   objects: PrivateObjectReader;
+  emails: EmailRectification;
   requestCursors: AdminPageCursor;
   clock?: () => Date;
 }
@@ -641,6 +643,15 @@ export class AdminPrivacyService {
           'CORRECTION_NOT_REQUESTED',
           'Cada corrección debe ser una de las solicitadas.',
         );
+      if (
+        change.campo === 'CORREO' &&
+        (await this.d.privacy.emailInUse(tx, change.valor, row.titularCuentaId))
+      )
+        return invalid(
+          '/rectificacionesAprobadas',
+          'EMAIL_IN_USE',
+          'El correo solicitado ya pertenece a otra cuenta.',
+        );
       if (change.campo === 'FECHA_NACIMIENTO' && !adult(change.valor, at))
         return invalid(
           '/rectificacionesAprobadas',
@@ -731,6 +742,27 @@ export class AdminPrivacyService {
           if (!now)
             return { kind: 'rejected', code: 'REAUTHENTICATION_REQUIRED' };
           if (releasing) {
+            const awaiting = await this.d.emails.pending(tx, row.id, now);
+            if (awaiting) {
+              // The token is still valid, or it expired unused: a new one replaces it.
+              if (!awaiting.expired) return { kind: 'state_conflict' };
+              const address = (
+                resolution.rectificaciones as { campo: string; valor: string }[]
+              ).find((change) => change.campo === 'correo');
+              if (!address) return { kind: 'state_conflict' };
+              await this.d.emails.issue(tx, {
+                requestId: row.id,
+                accountId: row.titularCuentaId as string,
+                email: address.valor,
+                at: now,
+              });
+              return {
+                kind: 'saved',
+                value: projectExecution(
+                  await this.d.privacy.execution(tx, row.id),
+                ),
+              };
+            }
             const released = await releaseExpiredHolds(tx, now, row.id);
             // Still held: there is nothing to execute and nothing is recorded.
             if (released.length === 0) return { kind: 'state_conflict' };
@@ -813,6 +845,8 @@ export class AdminPrivacyService {
       }[]) {
         if (!Object.values(CORRECTION_COLUMNS).includes(change.campo as never))
           throw new PrivacyOperationError('INVALID_RECTIFICATION');
+        // The address changes only when its holder confirms it (below).
+        if (change.campo === 'correo') continue;
         if (change.campo === 'fecha_nacimiento' && !adult(change.valor, at))
           throw new PrivacyOperationError('INVALID_BIRTH_DATE');
         await tx.query(
@@ -820,6 +854,16 @@ export class AdminPrivacyService {
           [request.titularCuentaId, change.valor],
         );
       }
+      const address = (
+        resolution.rectificaciones as { campo: string; valor: string }[]
+      ).find((change) => change.campo === 'correo');
+      if (address)
+        await this.d.emails.issue(tx, {
+          requestId: request.id,
+          accountId: request.titularCuentaId as string,
+          email: address.valor,
+          at,
+        });
     } else {
       if (!resolution.purposes.length)
         throw new PrivacyOperationError('PURPOSE_REQUIRED');

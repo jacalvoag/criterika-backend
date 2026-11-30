@@ -30,6 +30,7 @@ const LIMITS: Record<Operation, number> = {
   session_revoke: 20,
   profile_get: 60,
   profile_update: 20,
+  email_confirmation: 10,
   acceptance_list: 60,
   acceptance_create: 20,
   learning_path: 60,

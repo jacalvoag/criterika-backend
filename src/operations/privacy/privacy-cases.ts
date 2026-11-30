@@ -384,12 +384,24 @@ export async function completeCase(
   ).rows[0];
   const execution = await beginCaseExecution(tx, id, at);
   const held = Boolean(execution) && hold?.active === true;
+  // An approved address that the holder has not confirmed is an effect still
+  // pending: the newest confirmation of the case decides it.
+  const awaiting = execution
+    ? (
+        await tx.query<{ until: Date; usado_en: Date | null }>(
+          `SELECT expira_en AS until,usado_en FROM criterika.desafios_verificacion
+            WHERE solicitud_privacidad_id=$1 AND finalidad='RECTIFICACION_CORREO'
+            ORDER BY creado_en DESC,id DESC LIMIT 1`,
+          [id],
+        )
+      ).rows.find((row) => !row.usado_en)
+    : undefined;
   if (execution) {
     await tx.query(
       `UPDATE criterika.pasos_ejecucion_privacidad SET estado='COMPLETADO',completado_en=$2,
          evidencia_minima=jsonb_build_object('aplica',tipo='DATOS_OPERATIVOS' OR (tipo='BLOQUEO_JUSTIFICADO' AND $3::boolean)),codigo_error=NULL
-       WHERE ejecucion_id=$1 AND NOT (tipo='BLOQUEO_JUSTIFICADO' AND $4::boolean)`,
-      [execution, at, hold?.until != null, held],
+       WHERE ejecucion_id=$1 AND NOT (tipo='BLOQUEO_JUSTIFICADO' AND $4::boolean) AND NOT (tipo='DATOS_OPERATIVOS' AND $5::boolean)`,
+      [execution, at, hold?.until != null, held, awaiting !== undefined],
     );
     if (held) {
       await tx.query(
@@ -398,14 +410,23 @@ export async function completeCase(
          WHERE ejecucion_id=$1 AND tipo='BLOQUEO_JUSTIFICADO'`,
         [execution, hold!.until],
       );
-    } else {
+    }
+    if (awaiting) {
+      await tx.query(
+        `UPDATE criterika.pasos_ejecucion_privacidad SET estado='EN_PROCESO',vencimiento_en=$2,reintentar_en=$2,
+           evidencia_minima=jsonb_build_object('aplica',true,'espera','CONFIRMACION_CORREO'),completado_en=NULL
+         WHERE ejecucion_id=$1 AND tipo='DATOS_OPERATIVOS'`,
+        [execution, awaiting.until],
+      );
+    }
+    if (!held && !awaiting) {
       await tx.query(
         "UPDATE criterika.ejecuciones_privacidad SET estado='COMPLETADA',completada_en=$2 WHERE id=$1",
         [execution, at],
       );
     }
   }
-  if (held) {
+  if (held || awaiting) {
     await tx.query(
       "UPDATE criterika.solicitudes_privacidad SET estado='EN_EJECUCION',version=version+(estado<>'EN_EJECUCION')::int WHERE id=$1",
       [id],
@@ -436,8 +457,11 @@ export async function releaseExpiredHolds(
       ORDER BY s.id FOR UPDATE OF s`,
     [at, id ?? null],
   );
-  for (const row of rows) await completeCase(tx, row.id, at);
-  return rows.map((row) => row.id);
+  const closed: string[] = [];
+  for (const row of rows)
+    if ((await completeCase(tx, row.id, at)) === 'COMPLETADA')
+      closed.push(row.id);
+  return closed;
 }
 /**
  * Restricts the account and enqueues its erasure. The operator inserts the job

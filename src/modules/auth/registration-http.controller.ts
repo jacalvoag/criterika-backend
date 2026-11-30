@@ -38,6 +38,7 @@ export type RateLimitedOperation =
   | 'session_revoke'
   | 'profile_get'
   | 'profile_update'
+  | 'email_confirmation'
   | 'acceptance_list'
   | 'acceptance_create'
   | 'learning_path'

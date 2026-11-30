@@ -270,6 +270,19 @@ export class PostgresAdminPrivacyRepository {
     );
   }
 
+  /** Whether another account already holds the address (normalized form). */
+  async emailInUse(
+    tx: PoolClient,
+    email: string,
+    ownerId: string | null,
+  ): Promise<boolean> {
+    const { rowCount } = await tx.query(
+      'SELECT 1 FROM criterika.cuentas WHERE correo_normalizado=$1 AND id IS DISTINCT FROM $2',
+      [email, ownerId],
+    );
+    return (rowCount ?? 0) > 0;
+  }
+
   async knownPurposes(tx: PoolClient, requestId: string): Promise<string[]> {
     const { rows } = await tx.query<{ finalidad_codigo: string }>(
       'SELECT finalidad_codigo FROM criterika.solicitud_finalidades WHERE solicitud_id=$1 ORDER BY 1',

@@ -7474,8 +7474,15 @@ paths:
       operationId: executePrivacyResolution
       tags:
       - Privacidad administrativa
-      summary: Ejecutar resolución procedente o parcial
-      description: 'Solo aplica acciones ya aprobadas, con identidad acreditada. Ejecuta de forma asíncrona y reintentable;
+      summary: Ejecutar resolución procedente o parcial, o cerrar una improcedente
+      description: 'Una resolución IMPROCEDENTE no tiene acciones que ejecutar: esta operación registra la constancia
+        de notificación (motivo) y cierra el expediente, sin exigir la identidad del titular, y responde 200 con el
+        expediente. Un bloqueo justificado vigente no impide ese cierre: sigue protegiendo los datos conservados.
+        Una resolución procedente o parcial solo aplica acciones ya aprobadas, con identidad acreditada, y responde
+        202. Con un bloqueo justificado vigente se aplica el efecto, pero el paso BLOQUEO_JUSTIFICADO queda pendiente,
+        el expediente EN_EJECUCION y la ejecución EN_PROCESO hasta el vencimiento; al vencer, repetir la operación
+        cierra el caso sin repetir efectos. La cancelación solo encola el borrado desde esta API (queda EN_EJECUCION);
+        el borrado físico lo realiza mantenimiento. Ejecuta de forma asíncrona y reintentable;
         cancelar retira datos/archivos, notifica a proveedores y controla respaldos/bloqueos. Rectificar correo
         exige confirmar destino antes de sustituirlo e invalida sesiones; corregir fecha a menor de edad restringe
         juego y tramita caso. OPOSICION/REVOCACION restringe finalidades indicadas, no borra cuenta sin petición
@@ -7505,6 +7512,19 @@ paths:
             example:
               motivo: Ejemplo de revisión
       responses:
+        '200':
+          description: Resolución improcedente cerrada con su constancia de notificación.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivacyRequest'
         '202':
           description: Ejecutar resolución procedente o parcial.
           headers:
