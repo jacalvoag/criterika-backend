@@ -334,16 +334,20 @@ export class PrivacyCases {
 export const PRIVACY_RESPONSE_DAYS = 20;
 
 /**
- * Admission of a case for a player account, shared by the operator CLI and the
- * player's own HTTP route: locks the account, takes the notification channel
- * from it, uses the ID as folio and starts the response term at `at`.
- * Rectifications use the internal field names that execute() applies.
- * Returns null when the player account does not exist.
+ * Admission of a case, shared by the operator CLI, the player's own HTTP route
+ * and the external channel. For an account: locks it and takes the name and
+ * notification channel from it. For the external channel (`requester`): no
+ * account is linked, since the requester may be a representative; the
+ * operator links the holder when verifying identity. Uses the ID as folio and
+ * starts the response term at `at`. Rectifications use the internal field
+ * names that execute() applies. Returns null when the account does not exist.
  */
 export async function admitPrivacyCase(
   tx: PoolClient,
-  input: {
-    accountId: string;
+  input: (
+    | { accountId: string; requester?: undefined }
+    | { accountId?: undefined; requester: { name: string; email: string } }
+  ) & {
     type: PrivacyKind;
     scope: 'TODOS_MIS_DATOS' | 'DATOS_ESPECIFICOS';
     description: string;
@@ -352,22 +356,32 @@ export async function admitPrivacyCase(
   },
   at: Date,
 ): Promise<{ id: string } | null> {
-  const account = (
-    await tx.query(
-      "SELECT nombre,correo_presentacion FROM criterika.cuentas WHERE id=$1 AND rol='JUGADOR' FOR UPDATE",
-      [input.accountId],
-    )
-  ).rows[0];
-  if (!account) return null;
+  let holder: { id: string | null; name: string; email: string };
+  if (input.requester) {
+    holder = { id: null, ...input.requester };
+  } else {
+    const account = (
+      await tx.query(
+        "SELECT nombre,correo_presentacion FROM criterika.cuentas WHERE id=$1 AND rol='JUGADOR' FOR UPDATE",
+        [input.accountId],
+      )
+    ).rows[0];
+    if (!account) return null;
+    holder = {
+      id: input.accountId,
+      name: account.nombre,
+      email: account.correo_presentacion,
+    };
+  }
   const id = randomUUID();
   await tx.query(
     `INSERT INTO criterika.solicitudes_privacidad(id,folio,titular_cuenta_id,nombre_solicitante,correo_notificaciones,tipo,alcance,descripcion,rectificaciones_solicitadas,recibida_en,limite_respuesta_en)
     VALUES($1::uuid,$1::uuid::text,$2,$3,$4,$5,$6,$7,$8,$9,$9::timestamptz+make_interval(days=>$10))`,
     [
       id,
-      input.accountId,
-      account.nombre,
-      account.correo_presentacion,
+      holder.id,
+      holder.name,
+      holder.email,
       input.type,
       input.scope,
       input.description,

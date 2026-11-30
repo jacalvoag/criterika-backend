@@ -7,7 +7,7 @@ import type {
 } from '../player-privacy-input.js';
 
 /** Contract field → column applied by PrivacyCases.execute (and P5 for the email). */
-const INTERNAL_FIELD: Record<CorrectionField, string> = {
+export const INTERNAL_FIELD: Record<CorrectionField, string> = {
   NOMBRE: 'nombre',
   APELLIDOS: 'apellidos',
   FECHA_NACIMIENTO: 'fecha_nacimiento',
