@@ -57,3 +57,7 @@ No recalcula la racha ni edita respuestas históricas.
 - Mutaciones comprobadas y restauradas: sin la nueva comprobación tras el bloqueo, sin el rechazo de saldo negativo, sin el conflicto por intento distinto.
 
 No ejecutado: RDS, SMTP/Brevo, S3, varias instancias, dispositivo real.
+
+## Conflictos con el estado persistido
+
+Una XP que quedaría negativa y una corrección de progreso sin nada que restaurar responden 409 `STATE_CONFLICT`, sin cambios ni evidencia; 422 queda reservado a entradas inválidas. Ambos casos están descritos en el OpenAPI (`adjustPlayerXp`, `restorePlayerProgress`) y las pruebas conservan la comprobación de ausencia de efectos.
