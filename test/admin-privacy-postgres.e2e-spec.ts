@@ -934,11 +934,9 @@ describe.skipIf(!integrationEnabled)(
         expect((await row(38)).estado).toBe('COMPLETADA');
       });
 
-      it('no ejecuta una improcedente, una no resuelta, una versión vieja ni sin identidad reciente', async () => {
-        await seedResolved(39, 'ACCESO', { resultado: 'IMPROCEDENTE' });
+      it('no ejecuta una no resuelta, una versión vieja ni sin identidad reciente', async () => {
         await seedRequest(40, { estado: 'EN_REVISION', verified: true });
         await seedResolved(41, 'ACCESO');
-        expect((await execute(39, V(1))).status).toBe(409);
         expect((await execute(40, V(1))).status).toBe(409);
         expect((await execute(41, V(3))).status).toBe(412);
         expect((await execute(41, undefined)).status).toBe(428);
@@ -1085,6 +1083,138 @@ describe.skipIf(!integrationEnabled)(
           expect((await row(65)).estado).toBe('RESUELTA');
           expect(await tables('ejecuciones_privacidad')).toBe(0);
           expect(await keys()).toBe(keysBefore);
+        });
+      });
+
+      describe('cierre de una resolución improcedente', () => {
+        const rejected = (
+          n: number,
+          tipo = 'RECTIFICACION',
+          o: { hold?: boolean; verified?: boolean } = {},
+        ) =>
+          seedResolved(n, tipo, {
+            resultado: 'IMPROCEDENTE',
+            hold: o.hold,
+          }).then(() =>
+            o.verified === false
+              ? seed(
+                  `UPDATE criterika.solicitudes_privacidad SET identidad_verificada_en=NULL WHERE id='${R(n)}'`,
+                )
+              : undefined,
+          );
+        const effects = async () => ({
+          ejecuciones: await tables('ejecuciones_privacidad'),
+          restricciones: await tables('restricciones_tratamiento'),
+          trabajos: await count(
+            'SELECT count(*)::int AS n FROM control_sql.trabajos_eliminacion',
+          ),
+          nombre: await accountName(),
+        });
+
+        it('cierra con la constancia de notificación y sin efectos sobre la cuenta ni ejecución', async () => {
+          await rejected(70, 'CANCELACION');
+          const before = await effects();
+          const r = await execute(70, V(1), {
+            body: { motivo: 'Notificada por el canal verificado, ref. 123.' },
+          });
+          expect(r.status, JSON.stringify(r.body)).toBe(200);
+          expect(r.body).toMatchObject({
+            id: R(70),
+            estado: 'COMPLETADA',
+            resolucion: { resultado: 'IMPROCEDENTE' },
+          });
+          expect(r.body.completadaEn).not.toBeNull();
+          expect(r.body.ejecuciones).toEqual([]);
+          expect(await effects()).toEqual(before);
+          const stored = await one(
+            `SELECT estado,notificada_resolucion_en AS notificada,limite_ejecucion_en AS limite
+               FROM criterika.solicitudes_privacidad WHERE id=$1`,
+            [R(70)],
+          );
+          expect(stored.estado).toBe('COMPLETADA');
+          expect(stored.notificada).not.toBeNull();
+          expect(stored.limite).toBeNull();
+          const notice = await one(
+            'SELECT mensaje_privado,notificada_en FROM criterika.comunicaciones_privacidad WHERE solicitud_id=$1',
+            [R(70)],
+          );
+          expect(notice.mensaje_privado).toBe(
+            'Notificada por el canal verificado, ref. 123.',
+          );
+          expect(notice.notificada_en).not.toBeNull();
+        });
+
+        it('no exige la identidad del titular, porque cerrar no revela nada', async () => {
+          await rejected(71, 'ACCESO', { verified: false });
+          const r = await execute(71, V(1));
+          expect(r.status, JSON.stringify(r.body)).toBe(200);
+          expect((await row(71)).estado).toBe('COMPLETADA');
+        });
+
+        it('la misma clave repite la respuesta; otra clave sobre el caso cerrado no añade avisos', async () => {
+          await rejected(72);
+          const key = KEY();
+          const first = await execute(72, V(1), { key });
+          const replay = await execute(72, V(1), { key });
+          expect([
+            replay.status,
+            replay.headers['idempotency-replayed'],
+          ]).toEqual([200, 'true']);
+          expect(replay.body).toEqual(first.body);
+          const closed = await row(72);
+          const other = await execute(72, `"v${closed.version}"`);
+          expect([other.status, other.body.code]).toEqual([
+            409,
+            'STATE_CONFLICT',
+          ]);
+          expect(await tables('comunicaciones_privacidad')).toBe(1);
+          expect((await row(72)).version).toBe(closed.version);
+        });
+
+        it('con un bloqueo cierra el caso y el bloqueo sigue protegiendo los datos conservados', async () => {
+          await rejected(73, 'CANCELACION', { hold: true });
+          const r = await execute(73, V(1));
+          expect(r.status, JSON.stringify(r.body)).toBe(200);
+          expect(r.body.resolucion.bloqueoHasta).not.toBeNull();
+          const kept = await one(
+            'SELECT bloqueo_hasta>now() AS vigente FROM criterika.resoluciones_privacidad WHERE solicitud_id=$1',
+            [R(73)],
+          );
+          expect(kept.vigente).toBe(true);
+          expect(await tables('ejecuciones_privacidad')).toBe(0);
+        });
+
+        it('un expediente sin resolver, versión vieja o identidad reciente vencida no se cierra', async () => {
+          await seedRequest(74, { estado: 'EN_REVISION', verified: true });
+          await rejected(75);
+          expect((await execute(74, V(1))).status).toBe(409);
+          expect((await execute(75, V(3))).status).toBe(412);
+          expect((await execute(75, undefined)).status).toBe(428);
+          await confirmIdentity(adminSession, "now()-interval '10 minutes'");
+          const stale = await execute(75, V(1));
+          expect([stale.status, stale.body.code]).toEqual([
+            403,
+            'REAUTHENTICATION_REQUIRED',
+          ]);
+          expect((await row(75)).estado).toBe('RESUELTA');
+          expect(await tables('comunicaciones_privacidad')).toBe(0);
+        });
+
+        it('si falla la auditoría no queda cierre parcial, aviso ni clave', async () => {
+          await rejected(76);
+          const keysBefore = await keys();
+          const r = await failAudit(() => execute(76, V(1)));
+          expect(r.status).toBeGreaterThanOrEqual(500);
+          expect((await row(76)).estado).toBe('RESUELTA');
+          expect(await tables('comunicaciones_privacidad')).toBe(0);
+          expect(await keys()).toBe(keysBefore);
+        });
+
+        it('el motivo es obligatorio: sin evidencia mínima no se cierra', async () => {
+          await rejected(77);
+          const r = await execute(77, V(1), { body: { motivo: 'corto' } });
+          expect(r.status).toBe(422);
+          expect((await row(77)).estado).toBe('RESUELTA');
         });
       });
     });
