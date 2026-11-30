@@ -115,119 +115,119 @@
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "POST /admin/units/{unitId}/levels": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "POST /admin/units/{unitId}/levels/order": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "GET /admin/levels/{levelId}": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "PATCH /admin/levels/{levelId}": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "DELETE /admin/levels/{levelId}": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "POST /admin/levels/{levelId}/publish": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "POST /admin/levels/{levelId}/disable": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "POST /admin/levels/{levelId}/enable": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "GET /admin/levels/{levelId}/activities": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "POST /admin/levels/{levelId}/activities": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "POST /admin/levels/{levelId}/activities/order": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "GET /admin/activities/{activityId}": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "PATCH /admin/activities/{activityId}": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "DELETE /admin/activities/{activityId}": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "POST /admin/activities/{activityId}/board-generations": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "POST /admin/activities/{activityId}/board-approval": {
     "bloque": "A4",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-niveles-actividades-http",
-    "pr": null,
+    "pr": 111,
     "evidencia": "admin-level-request.spec; admin-level-view.spec; admin-level.service.spec; admin-activity.service.spec; admin-activity-content.spec; test/admin-levels-activities.e2e-spec; test/admin-levels-activities-postgres.e2e-spec; docs/architecture/admin-niveles-actividades.md"
   },
   "GET /admin/units/{unitId}/card": {
