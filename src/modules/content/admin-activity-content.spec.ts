@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   parseActivityInput,
   parseActivityUpdate,
+  updateTypeErrors,
   readStoredContent,
   readStoredCriteria,
 } from './admin-activity-content.js';
@@ -162,48 +163,35 @@ describe('contenido y criterio de actividades administrativas', () => {
     ]);
   });
 
-  it('actualizar: al menos un campo; contenido o criterio solos deben ser del tipo actual; juntos pueden cambiarlo', () => {
-    expect(parseActivityUpdate({}, 'MEMORAMA')).toEqual({
+  it('actualizar: al menos un campo; juntos deben compartir tipo; solos se contrastan con el tipo actual', () => {
+    expect(parseActivityUpdate({})).toEqual({
       ok: false,
       reason: 'INVALID_REQUEST',
     });
-    expect(parseActivityUpdate({ tipo: 'X' }, 'MEMORAMA')).toEqual({
+    expect(parseActivityUpdate({ tipo: 'X' })).toEqual({
       ok: false,
       reason: 'INVALID_REQUEST',
     });
-    expect(parseActivityUpdate({ instrucciones: 'Nuevo' }, 'MEMORAMA').ok).toBe(
-      true,
-    );
-    expect(
-      parseActivityUpdate(
-        { contenido: clone(valid.MEMORAMA.contenido) },
-        'MEMORAMA',
-      ).ok,
-    ).toBe(true);
-    const alone = parseActivityUpdate(
-      { contenido: clone(valid.RELACIONAR.contenido) },
-      'MEMORAMA',
-    );
-    expect(
-      !alone.ok &&
-        alone.reason === 'VALIDATION_FAILED' &&
-        alone.errors[0]?.code,
-    ).toBe('TYPE_MISMATCH');
-    const both = parseActivityUpdate(
-      {
-        contenido: clone(valid.RELACIONAR.contenido),
-        criterio: clone(valid.RELACIONAR.criterio),
-      },
-      'MEMORAMA',
-    );
-    expect(both.ok).toBe(true);
-    const crossed = parseActivityUpdate(
-      {
-        contenido: clone(valid.RELACIONAR.contenido),
-        criterio: clone(valid.MEMORAMA.criterio),
-      },
-      'MEMORAMA',
-    );
+    expect(parseActivityUpdate({ instrucciones: 'Nuevo' }).ok).toBe(true);
+    const alone = parseActivityUpdate({
+      contenido: clone(valid.RELACIONAR.contenido),
+    });
+    expect(alone.ok).toBe(true);
+    if (alone.ok) {
+      expect(updateTypeErrors(alone.value, 'RELACIONAR')).toEqual([]);
+      expect(
+        updateTypeErrors(alone.value, 'MEMORAMA').map((e) => e.code),
+      ).toEqual(['TYPE_MISMATCH']);
+    }
+    const both = parseActivityUpdate({
+      contenido: clone(valid.RELACIONAR.contenido),
+      criterio: clone(valid.RELACIONAR.criterio),
+    });
+    expect(both.ok && updateTypeErrors(both.value, 'MEMORAMA')).toEqual([]);
+    const crossed = parseActivityUpdate({
+      contenido: clone(valid.RELACIONAR.contenido),
+      criterio: clone(valid.MEMORAMA.criterio),
+    });
     expect(crossed.ok).toBe(false);
   });
 

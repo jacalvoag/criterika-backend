@@ -350,12 +350,12 @@ export function parseActivityInput(
 export type ActivityChanges = Partial<ActivityInput>;
 
 /**
- * ActivityUpdate: at least one field. A content or criteria sent alone must
- * be of the activity's current type; sent together they may change it.
+ * ActivityUpdate: at least one field. Content and criteria sent together must
+ * share a type; whether a single one matches the activity's current type is
+ * checked against the stored activity with `updateTypeErrors`.
  */
 export function parseActivityUpdate(
   body: unknown,
-  currentType: MinigameType,
 ): ContentParsed<ActivityChanges> {
   return run((c) => {
     if (!isPlainObject(body)) return fail();
@@ -369,22 +369,37 @@ export function parseActivityUpdate(
       out.contenido = contentOf(c, body.contenido);
     if (Object.hasOwn(body, 'criterio'))
       out.criterio = criteriaOf(c, body.criterio);
-    const tipos = [out.contenido?.tipo, out.criterio?.tipo].filter(
-      (t): t is MinigameType => t !== undefined,
-    );
-    const target = tipos[0] ?? currentType;
-    const both = out.contenido !== undefined && out.criterio !== undefined;
     if (
-      tipos.some((t) => t !== target) ||
-      (!both && tipos.length > 0 && target !== currentType)
+      out.contenido &&
+      out.criterio &&
+      out.contenido.tipo !== out.criterio.tipo
     )
       c.add(
-        'contenido/tipo',
+        'criterio/tipo',
         'TYPE_MISMATCH',
-        'Contenido y criterio deben coincidir con el tipo de la actividad.',
+        'El criterio debe ser del tipo del contenido.',
       );
     return out;
   });
+}
+
+/** A content or criteria sent alone must keep the activity's type; together they may change it. */
+export function updateTypeErrors(
+  changes: ActivityChanges,
+  currentType: MinigameType,
+): ProblemDetailError[] {
+  if (changes.contenido && changes.criterio) return [];
+  const sent = changes.contenido ?? changes.criterio;
+  return sent && sent.tipo !== currentType
+    ? [
+        {
+          path: changes.contenido ? 'contenido/tipo' : 'criterio/tipo',
+          code: 'TYPE_MISMATCH',
+          message:
+            'Para cambiar el tipo hay que enviar contenido y criterio juntos.',
+        },
+      ]
+    : [];
 }
 
 /** Stored JSON back to typed values; null when it no longer satisfies the rules. */
