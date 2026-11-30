@@ -8,7 +8,13 @@ import {
 } from '../../operations/privacy/admin-authorization.js';
 import { PersonalExport } from '../../operations/privacy/personal-export.js';
 import type { PrivateObjectReader } from '../../operations/privacy/personal-export.js';
-import { completeCase } from '../../operations/privacy/privacy-cases.js';
+import type { EmailRectification } from './email-rectification.js';
+import type { PrivacyNotices } from './privacy-notices.js';
+import {
+  completeCase,
+  enqueueCancellation,
+  releaseExpiredHolds,
+} from '../../operations/privacy/privacy-cases.js';
 import { beginCaseExecution } from '../../operations/privacy/privacy-execution.js';
 import type { AdminPageCursor } from '../security/admin-page-cursor.js';
 import type { VerifiedAdmin } from '../security/admin-session-verifier.js';
@@ -61,6 +67,8 @@ export interface AdminPrivacyDependencies {
     ): Promise<Date | null>;
   };
   objects: PrivateObjectReader;
+  emails: EmailRectification;
+  notices: PrivacyNotices;
   requestCursors: AdminPageCursor;
   clock?: () => Date;
 }
@@ -120,6 +128,17 @@ export interface PrivacyRequestView {
   ejecuciones: PrivacyExecutionView[];
   rectificacionesSolicitadas: CorrectionView[];
   finalidadesSolicitadasIds: string[];
+  /** Email notices of the case; accepted by the SMTP server is not received by the holder. */
+  avisos: PrivacyNoticeView[];
+}
+
+export interface PrivacyNoticeView {
+  id: string;
+  tipo: 'MENSAJE' | 'AMPLIACION' | 'RESOLUCION';
+  estado: 'PENDIENTE' | 'ENVIADO' | 'ERROR';
+  intentos: number;
+  creadoEn: string;
+  aceptadoSmtpEn: string | null;
 }
 
 export type PrivacyReadResult<T> =
@@ -233,6 +252,14 @@ export function projectRequest(
     ejecuciones: detail.executions.map(projectExecution),
     rectificacionesSolicitadas: corrections(row.rectificaciones),
     finalidadesSolicitadasIds: detail.requestedPurposes,
+    avisos: detail.notices.map((n) => ({
+      id: n.id,
+      tipo: n.tipo,
+      estado: n.estado,
+      intentos: n.intentos,
+      creadoEn: n.creadoEn.toISOString(),
+      aceptadoSmtpEn: n.aceptadoSmtpEn?.toISOString() ?? null,
+    })),
   };
 }
 
@@ -461,6 +488,15 @@ export class AdminPrivacyService {
             input.id,
             input.fields.mensaje,
           );
+          await this.d.notices.enqueue(tx, {
+            requestId: input.id,
+            tipo: 'MENSAJE',
+            referenceId: message.id,
+            email: opened.row.correoNotificaciones,
+            folio: opened.row.folio,
+            detalle: null,
+            at: message.creadaEn,
+          });
           return { kind: 'saved', value: projectMessage(message) };
         },
         project: (value) => value as never,
@@ -511,14 +547,25 @@ export class AdminPrivacyService {
             )
           )
             return { kind: 'state_conflict' };
-          await this.d.privacy.addExtension(tx, {
+          const next = new Date(
+            +previous + (response ? RESPONSE_DAYS : EXECUTION_DAYS) * DAY_MS,
+          );
+          const extensionId = await this.d.privacy.addExtension(tx, {
             requestId: input.id,
             phase: input.fields.fase,
             previous,
-            next: new Date(
-              +previous + (response ? RESPONSE_DAYS : EXECUTION_DAYS) * DAY_MS,
-            ),
+            next,
             motivo: input.fields.motivo,
+            at,
+          });
+          // The reason is internal; the holder is told only the new deadline.
+          await this.d.notices.enqueue(tx, {
+            requestId: input.id,
+            tipo: 'AMPLIACION',
+            referenceId: extensionId,
+            email: row.correoNotificaciones,
+            folio: row.folio,
+            detalle: next.toISOString(),
             at,
           });
           return {
@@ -577,7 +624,7 @@ export class AdminPrivacyService {
           const now = await recheck();
           if (!now)
             return { kind: 'rejected', code: 'REAUTHENTICATION_REQUIRED' };
-          await this.d.privacy.saveResolution(tx, {
+          const resolutionId = await this.d.privacy.saveResolution(tx, {
             requestId: input.id,
             resultado: fields.resultado,
             motivo: fields.motivo,
@@ -589,6 +636,15 @@ export class AdminPrivacyService {
             purposes: fields.finalidadesAfectadasIds,
             kept: fields.datosConservados,
             until: fields.bloqueoHasta,
+            at: now,
+          });
+          await this.d.notices.enqueue(tx, {
+            requestId: input.id,
+            tipo: 'RESOLUCION',
+            referenceId: resolutionId,
+            email: row.correoNotificaciones,
+            folio: row.folio,
+            detalle: fields.resultado,
             at: now,
           });
           return {
@@ -637,6 +693,15 @@ export class AdminPrivacyService {
           'CORRECTION_NOT_REQUESTED',
           'Cada corrección debe ser una de las solicitadas.',
         );
+      if (
+        change.campo === 'CORREO' &&
+        (await this.d.privacy.emailInUse(tx, change.valor, row.titularCuentaId))
+      )
+        return invalid(
+          '/rectificacionesAprobadas',
+          'EMAIL_IN_USE',
+          'El correo solicitado ya pertenece a otra cuenta.',
+        );
       if (change.campo === 'FECHA_NACIMIENTO' && !adult(change.valor, at))
         return invalid(
           '/rectificacionesAprobadas',
@@ -678,8 +743,8 @@ export class AdminPrivacyService {
   execute(
     admin: VerifiedAdmin,
     input: Write & { id: string; motivo: string },
-  ): Promise<PrivacyWriteResult<PrivacyExecutionView>> {
-    return runSensitiveAdminWrite<PrivacyExecutionView>(
+  ): Promise<PrivacyWriteResult<PrivacyExecutionView | PrivacyRequestView>> {
+    return runSensitiveAdminWrite<PrivacyExecutionView | PrivacyRequestView>(
       this.d.executor,
       admin,
       this.identity(),
@@ -698,19 +763,66 @@ export class AdminPrivacyService {
           const opened = await this.open(tx, input.id, input.expectedVersion);
           if (!opened.ok) return opened.outcome;
           const { row } = opened;
-          if (row.estado !== 'RESUELTA') return { kind: 'state_conflict' };
+          const resolved = row.estado === 'RESUELTA';
+          // A case kept open only by a justified hold closes once it lapses.
+          const releasing =
+            row.estado === 'EN_EJECUCION' && row.tipo !== 'CANCELACION';
+          if (!resolved && !releasing) return { kind: 'state_conflict' };
+          const resolution = await this.d.privacy.resolutionOf(tx, row.id);
+          if (!resolution) return { kind: 'state_conflict' };
+          // A rejected case has nothing to execute: its closure only records
+          // the notification evidence. It reveals nothing, so it does not wait
+          // for the identity of the holder.
+          if (resolution.resultado === 'IMPROCEDENTE') {
+            if (!resolved) return { kind: 'state_conflict' };
+            const closedAt = await recheck();
+            if (!closedAt)
+              return { kind: 'rejected', code: 'REAUTHENTICATION_REQUIRED' };
+            await this.recordNotification(tx, row, input.motivo, closedAt);
+            await completeCase(tx, row.id, closedAt);
+            return {
+              kind: 'saved',
+              status: 200,
+              value: projectRequest(await this.d.privacy.detail(tx, row.id)),
+            };
+          }
           if (!row.identidadVerificadaEn)
             return { kind: 'rejected', code: 'IDENTITY_NOT_VERIFIED' };
-          const resolution = await this.d.privacy.resolutionOf(tx, row.id);
-          // A rejected case has nothing to execute.
-          if (!resolution || resolution.resultado === 'IMPROCEDENTE')
-            return { kind: 'state_conflict' };
-          // The erasure queue belongs to the maintenance role: the API role has
-          // no privilege on it, so a cancellation is executed by the operator.
-          if (row.tipo === 'CANCELACION') return { kind: 'state_conflict' };
           const now = await recheck();
           if (!now)
             return { kind: 'rejected', code: 'REAUTHENTICATION_REQUIRED' };
+          if (releasing) {
+            const awaiting = await this.d.emails.pending(tx, row.id, now);
+            if (awaiting) {
+              // The token is still valid, or it expired unused: a new one replaces it.
+              if (!awaiting.expired) return { kind: 'state_conflict' };
+              const address = (
+                resolution.rectificaciones as { campo: string; valor: string }[]
+              ).find((change) => change.campo === 'correo');
+              if (!address) return { kind: 'state_conflict' };
+              await this.d.emails.issue(tx, {
+                requestId: row.id,
+                accountId: row.titularCuentaId as string,
+                email: address.valor,
+                at: now,
+              });
+              return {
+                kind: 'saved',
+                value: projectExecution(
+                  await this.d.privacy.execution(tx, row.id),
+                ),
+              };
+            }
+            const released = await releaseExpiredHolds(tx, now, row.id);
+            // Still held: there is nothing to execute and nothing is recorded.
+            if (released.length === 0) return { kind: 'state_conflict' };
+            return {
+              kind: 'saved',
+              value: projectExecution(
+                await this.d.privacy.execution(tx, row.id),
+              ),
+            };
+          }
           try {
             await this.applyResolution(tx, row, resolution, input.motivo, now);
           } catch (error) {
@@ -725,16 +837,10 @@ export class AdminPrivacyService {
     );
   }
 
-  /**
-   * The approved actions of a resolution, with the same rules the operator
-   * uses: notification evidence first, then what the kind of case requires.
-   * Access closes here (its `motivo` records the delivery). A cancellation is not
-   * executed here: its queue is maintenance-only.
-   */
-  private async applyResolution(
+  /** The evidence that the resolution was notified, as the administrator reported it. */
+  private async recordNotification(
     tx: PoolClient,
     request: PrivacyRequestRow,
-    resolution: ResolutionRow,
     evidence: string,
     at: Date,
   ) {
@@ -743,11 +849,43 @@ export class AdminPrivacyService {
       [request.id, evidence, at],
     );
     await tx.query(
-      "UPDATE criterika.solicitudes_privacidad SET notificada_resolucion_en=$2,limite_ejecucion_en=$2::timestamptz+interval '15 days' WHERE id=$1",
+      'UPDATE criterika.solicitudes_privacidad SET notificada_resolucion_en=$2 WHERE id=$1',
+      [request.id, at],
+    );
+  }
+
+  /**
+   * The approved actions of a resolution, with the same rules the operator
+   * uses: notification evidence first, then what the kind of case requires.
+   * Access closes here (its `motivo` records the delivery). A cancellation only
+   * enqueues its erasure, through the definer function of migration 0012.
+   */
+  private async applyResolution(
+    tx: PoolClient,
+    request: PrivacyRequestRow,
+    resolution: ResolutionRow,
+    evidence: string,
+    at: Date,
+  ) {
+    await this.recordNotification(tx, request, evidence, at);
+    await tx.query(
+      "UPDATE criterika.solicitudes_privacidad SET limite_ejecucion_en=$2::timestamptz+interval '15 days' WHERE id=$1",
       [request.id, at],
     );
     if (request.tipo === 'ACCESO') {
       await completeCase(tx, request.id, at);
+      return;
+    }
+    if (request.tipo === 'CANCELACION') {
+      // Only the enqueueing is the API's: the physical erasure stays with
+      // maintenance, which closes the case when the job completes.
+      await enqueueCancellation(
+        tx,
+        request.titularCuentaId as string,
+        request.id,
+        at,
+        'API',
+      );
       return;
     }
     if (request.tipo === 'RECTIFICACION') {
@@ -757,6 +895,8 @@ export class AdminPrivacyService {
       }[]) {
         if (!Object.values(CORRECTION_COLUMNS).includes(change.campo as never))
           throw new PrivacyOperationError('INVALID_RECTIFICATION');
+        // The address changes only when its holder confirms it (below).
+        if (change.campo === 'correo') continue;
         if (change.campo === 'fecha_nacimiento' && !adult(change.valor, at))
           throw new PrivacyOperationError('INVALID_BIRTH_DATE');
         await tx.query(
@@ -764,6 +904,16 @@ export class AdminPrivacyService {
           [request.titularCuentaId, change.valor],
         );
       }
+      const address = (
+        resolution.rectificaciones as { campo: string; valor: string }[]
+      ).find((change) => change.campo === 'correo');
+      if (address)
+        await this.d.emails.issue(tx, {
+          requestId: request.id,
+          accountId: request.titularCuentaId as string,
+          email: address.valor,
+          at,
+        });
     } else {
       if (!resolution.purposes.length)
         throw new PrivacyOperationError('PURPOSE_REQUIRED');

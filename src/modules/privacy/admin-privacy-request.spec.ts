@@ -146,7 +146,7 @@ describe('resolución', () => {
       ),
     ).toBe('VALIDATION_FAILED');
   });
-  it('las correcciones son del contrato, únicas, con valor válido; el correo no se aplica aquí', () => {
+  it('las correcciones son del contrato, únicas, con valor válido; el correo se normaliza y solo es una autorización', () => {
     const one = parseResolution(
       resolution({
         rectificacionesAprobadas: [
@@ -155,8 +155,19 @@ describe('resolución', () => {
       }),
     );
     expect(one.ok).toBe(true);
+    const mail = parseResolution(
+      resolution({
+        rectificacionesAprobadas: [
+          { campo: 'CORREO', valor: '  Nuevo.Correo@Example.INVALID ' },
+        ],
+      }),
+    );
+    expect(mail.ok && mail.value.rectificacionesAprobadas).toEqual([
+      { campo: 'CORREO', valor: 'nuevo.correo@example.invalid' },
+    ]);
     for (const bad of [
-      [{ campo: 'CORREO', valor: 'a@example.invalid' }],
+      [{ campo: 'CORREO', valor: 'sin-arroba' }],
+      [{ campo: 'CORREO', valor: 'a@b@example.invalid' }],
       [{ campo: 'ROL', valor: 'ADMIN' }],
       [{ campo: 'FECHA_NACIMIENTO', valor: '2000-02-31' }],
       [

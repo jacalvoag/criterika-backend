@@ -10,7 +10,8 @@ import {
 
 /** What a repository answers for a write; anything but `saved` and `deleted` rolls everything back. */
 export type WriteOutcome<T> =
-  | { kind: 'saved'; value: T }
+  /** `status` overrides the one the write was declared with, when the outcome decides it. */
+  | { kind: 'saved'; value: T; status?: 200 | 201 | 202 }
   | { kind: 'deleted' }
   | { kind: 'not_found' }
   | { kind: 'version_conflict' }
@@ -86,7 +87,10 @@ export async function runAdminWrite<T, B>(
     persist: async (tx) => {
       const outcome = await spec.run(tx);
       if (outcome.kind === 'saved')
-        return { status: spec.status, body: spec.project(outcome.value) };
+        return {
+          status: outcome.status ?? spec.status,
+          body: spec.project(outcome.value),
+        };
       if (outcome.kind === 'deleted') return { status: 204, body: null };
       if (outcome.kind === 'rejected')
         throw new AdminWriteRejection(outcome.code);
