@@ -1,5 +1,11 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { RequestMethod, type DynamicModule, type Type } from '@nestjs/common';
+import {
+  METHOD_METADATA,
+  MODULE_METADATA,
+  PATH_METADATA,
+} from '@nestjs/common/constants.js';
 
 export interface CoverageEvidence {
   bloque: string;
@@ -65,12 +71,98 @@ export function registeredAdminOperations(srcDir: string): Set<string> {
   return registered;
 }
 
+type ModuleRef = Type | DynamicModule | { forwardRef: () => Type };
+
+const joinPath = (...parts: string[]) =>
+  '/' +
+  parts
+    .flatMap((part) => part.split('/'))
+    .filter((segment) => segment !== '')
+    .join('/');
+
+/**
+ * Controller classes reachable from `root` through the module graph that Nest
+ * would instantiate: static imports, dynamic modules and forward references.
+ * A controller file that no module lists is not part of the result.
+ */
+export function composedControllers(root: Type): Set<Type> {
+  const controllers = new Set<Type>();
+  const visited = new Set<Type>();
+  const visit = (ref: ModuleRef) => {
+    if ('forwardRef' in ref) return visit(ref.forwardRef());
+    const dynamic = 'module' in ref ? ref : undefined;
+    const moduleClass = dynamic ? dynamic.module : (ref as Type);
+    const list = (key: string, extra: unknown) =>
+      [
+        ...((Reflect.getMetadata(key, moduleClass) as unknown[] | undefined) ??
+          []),
+        ...((extra as unknown[] | undefined) ?? []),
+      ] as never[];
+    for (const controller of list(
+      MODULE_METADATA.CONTROLLERS,
+      dynamic?.controllers,
+    ) as Type[])
+      controllers.add(controller);
+    if (!visited.has(moduleClass)) {
+      visited.add(moduleClass);
+      for (const imported of list(
+        MODULE_METADATA.IMPORTS,
+        dynamic?.imports,
+      ) as ModuleRef[])
+        visit(imported);
+    } else if (dynamic?.imports) {
+      for (const imported of dynamic.imports as ModuleRef[]) visit(imported);
+    }
+  };
+  visit(root);
+  return controllers;
+}
+
+/** Operations under /admin whose controller is part of the real module composition. */
+export function composedAdminOperations(root: Type): Set<string> {
+  const operations = new Set<string>();
+  for (const controller of composedControllers(root)) {
+    const base = Reflect.getMetadata(PATH_METADATA, controller) as
+      string | string[] | undefined;
+    const prefix = joinPath(...[base ?? ''].flat());
+    const adminBase = /^\/api\/v1(\/admin(?:\/.*)?)$/.exec(prefix);
+    if (!adminBase) continue;
+    for (const name of Object.getOwnPropertyNames(controller.prototype)) {
+      const handler = controller.prototype[name] as object;
+      const method = Reflect.getMetadata(METHOD_METADATA, handler) as
+        RequestMethod | undefined;
+      if (method === undefined || typeof handler !== 'function') continue;
+      const sub = [
+        (Reflect.getMetadata(PATH_METADATA, handler) as
+          string | string[] | undefined) ?? '',
+      ].flat();
+      const verb = RequestMethod[method];
+      if (verb === undefined || verb === 'ALL') continue;
+      operations.add(
+        `${verb} ${normalize(joinPath(adminBase[1] ?? '', ...sub))}`,
+      );
+    }
+  }
+  return operations;
+}
+
+/** Declared in a controller file but missing from the composition: dead routes. */
+export function declaredButNotComposed(srcDir: string, root: Type): string[] {
+  const composed = composedAdminOperations(root);
+  return [...registeredAdminOperations(srcDir)]
+    .filter((key) => !composed.has(key))
+    .sort();
+}
+
 export function coverageRows(
   openapi: string,
   srcDir: string,
   evidence: EvidenceFile,
+  root: Type,
 ): CoverageRow[] {
-  const registered = registeredAdminOperations(srcDir);
+  const declared = registeredAdminOperations(srcDir);
+  const composed = composedAdminOperations(root);
+  const registered = new Set([...declared].filter((key) => composed.has(key)));
   return contractOperations(openapi).map((key) => {
     const [method = '', path = ''] = key.split(' ');
     return {
@@ -88,7 +180,7 @@ export function coverageMarkdown(rows: CoverageRow[]): string {
   const lines = [
     '# Cobertura de operaciones administrativas',
     '',
-    'Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/openapi/criterika_openapi_v1.yaml`, de los controladores registrados bajo `/api/v1/admin` y de `docs/architecture/admin-cobertura-evidencia.json`. «Definido en OpenAPI» no cuenta como implementado: solo hay «Implementada» cuando existe un controlador registrado, y la evidencia indica qué lo prueba.',
+    'Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/openapi/criterika_openapi_v1.yaml`, de los controladores declarados bajo `/api/v1/admin` que además forman parte de la composición real de `AppModule` (módulos importados, incluidos los dinámicos) y de `docs/architecture/admin-cobertura-evidencia.json`. «Definido en OpenAPI» no cuenta como implementado: solo hay «Implementada» cuando existe un controlador declarado y compuesto en `AppModule`, y la evidencia indica qué lo prueba.',
     '',
     'Para regenerar: `ADMIN_COVERAGE_UPDATE=1 npx vitest run src/operations/admin/admin-coverage.spec.ts`.',
     '',
