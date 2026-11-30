@@ -7,18 +7,15 @@ import {
 } from './security-mail-protection.js';
 
 /** Subject and text of each security mail; the token or code is never logged. */
-export function composeSecurityMail(
-  payload: SecurityMailPayload,
-  recoveryUrl: string,
-): { subject: string; text: string } {
+export function composeSecurityMail(payload: SecurityMailPayload): {
+  subject: string;
+  text: string;
+} {
   const until = payload.expiresAt.toISOString();
-  if (payload.kind === 'RECOVERY') {
-    const where = recoveryUrl
-      ? `Abre este enlace: ${recoveryUrl}#token=${payload.token}`
-      : `Tu código de recuperación es: ${payload.token}`;
+  if (payload.kind === 'RECOVERY_CODE') {
     return {
-      subject: 'Recuperación de contraseña de Criterika',
-      text: `Solicitaste restablecer tu contraseña. ${where}\nVence ${until} y solo puede usarse una vez. Si no lo solicitaste, ignora este mensaje.`,
+      subject: 'Código para recuperar tu contraseña de Criterika',
+      text: `Tu código de recuperación es ${payload.code}. Escríbelo en la aplicación junto con tu correo y tu nueva contraseña.\nVence en 10 minutos (${until}) y solo puede usarse una vez. Si no lo solicitaste, ignora este mensaje.`,
     };
   }
   return {
@@ -33,7 +30,6 @@ export class SecurityMailWorker {
     private readonly repository: PostgresSecurityMailRepository,
     private readonly protection: SecurityMailProtection,
     private readonly mailer: Pick<Mailer, 'send'>,
-    private readonly recoveryUrl: string = '',
   ) {}
 
   /** Called by the bounded internal scheduler after commit, never by a route directly. */
@@ -72,14 +68,14 @@ export class SecurityMailWorker {
               row.mensaje_envio_cifrado,
             );
             const expected =
-              row.finalidad === 'RECUPERACION' ? 'RECOVERY' : 'ADMIN_CODE';
+              row.finalidad === 'RECUPERACION' ? 'RECOVERY_CODE' : 'ADMIN_CODE';
             if (
               payload.kind !== expected ||
               payload.destinationEmail !== row.correo_destino ||
               payload.expiresAt.getTime() !== row.expira_en.getTime()
             )
               throw new Error('Mensaje no válido.');
-            message = composeSecurityMail(payload, this.recoveryUrl);
+            message = composeSecurityMail(payload);
           } catch {
             // A message that cannot be recovered must not block the others.
             await this.repository.failed(client, c.id);

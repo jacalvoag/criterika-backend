@@ -72,37 +72,46 @@ describe('PasswordRecoveryApplication.request', () => {
 });
 
 describe('PasswordRecoveryApplication.reset', () => {
-  const body = { token: 'a'.repeat(65), nuevaContrasena: 'Nueva-segura-2026' };
-  it('204 cuando el enlace se consume y la contraseña se deriva antes de la transacción', async () => {
+  const body = {
+    correo: ' Persona@Example.INVALID ',
+    codigo: '004217',
+    nuevaContrasena: 'Nueva-segura-2026',
+  };
+  it('204 cuando el código se consume y la contraseña se deriva antes de la transacción', async () => {
     const { app, hash, reset } = build();
     const r = await app.reset(body, KEY);
     expect(r).toMatchObject({ status: 204, replayed: false });
     expect(hash).toHaveBeenCalledWith('Nueva-segura-2026');
     expect(reset).toHaveBeenCalledWith(
       tx,
-      body.token,
+      'persona@example.invalid',
+      '004217',
       '$argon2id$hash',
       expect.any(Date),
     );
   });
-  it('enlace inválido, vencido o usado: 401 CODE_INVALID genérico', async () => {
+  it('código inválido, vencido, agotado o usado: 401 CODE_INVALID genérico', async () => {
     const { app } = build(false);
     expect(await app.reset(body, KEY)).toMatchObject({
       status: 401,
       body: { code: 'CODE_INVALID' },
     });
   });
-  it('la huella no guarda el token ni la contraseña en claro fuera del HMAC', async () => {
+  it('la huella enlaza correo, código y contraseña en claro fuera del HMAC', async () => {
     const { app, fingerprint } = build();
     await app.reset(body, KEY);
     expect(fingerprint).toHaveBeenCalledWith(
       { key: KEY, route: '/api/v1/auth/password-resets' },
-      { token: body.token, nuevaContrasena: body.nuevaContrasena },
+      {
+        correo: 'persona@example.invalid',
+        codigo: '004217',
+        nuevaContrasena: body.nuevaContrasena,
+      },
     );
   });
   it.each([
     [{ ...body, nuevaContrasena: 'corta' }, KEY, 422],
-    [{ token: 'corto', nuevaContrasena: body.nuevaContrasena }, KEY, 422],
+    [{ ...body, codigo: '12345' }, KEY, 422],
     [body, undefined, 400],
   ])(
     'entrada inválida -> %i sin derivar la contraseña',

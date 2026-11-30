@@ -11,50 +11,28 @@ const protection = new SecurityMailProtection(
   Buffer.alloc(32, 1),
   Buffer.alloc(32, 2),
 );
-const token = protection.issueRecovery(ID).token;
 
 describe('composeSecurityMail', () => {
-  it('recuperación con URL: enlace con el token en el fragmento', () => {
-    const m = composeSecurityMail(
-      {
-        kind: 'RECOVERY',
-        challengeId: ID,
-        destinationEmail: 'a@example.invalid',
-        token,
-        expiresAt: exp,
-      },
-      'https://app.example.invalid/recuperar',
-    );
-    expect(m.text).toContain(
-      `https://app.example.invalid/recuperar#token=${token}`,
-    );
-    expect(m.text).toContain(exp.toISOString());
-  });
-  it('recuperación sin URL: solo el código', () => {
-    const m = composeSecurityMail(
-      {
-        kind: 'RECOVERY',
-        challengeId: ID,
-        destinationEmail: 'a@example.invalid',
-        token,
-        expiresAt: exp,
-      },
-      '',
-    );
-    expect(m.text).toContain(token);
+  it('recuperación: código legible de seis dígitos, vigencia y sin enlace', () => {
+    const m = composeSecurityMail({
+      kind: 'RECOVERY_CODE',
+      challengeId: ID,
+      destinationEmail: 'a@example.invalid',
+      code: '004217',
+      expiresAt: exp,
+    });
+    expect(m.text).toContain('004217');
+    expect(m.text).toContain('10 minutos');
     expect(m.text).not.toContain('http');
   });
   it('código administrativo', () => {
-    const m = composeSecurityMail(
-      {
-        kind: 'ADMIN_CODE',
-        challengeId: ID,
-        destinationEmail: 'a@example.invalid',
-        code: '123456',
-        expiresAt: exp,
-      },
-      '',
-    );
+    const m = composeSecurityMail({
+      kind: 'ADMIN_CODE',
+      challengeId: ID,
+      destinationEmail: 'a@example.invalid',
+      code: '123456',
+      expiresAt: exp,
+    });
     expect(m.subject).toContain('administrativo');
     expect(m.text).toContain('123456');
   });
@@ -77,13 +55,9 @@ function build(row: Record<string, unknown> | null, sealed: Uint8Array | null) {
     failed: vi.fn(),
   };
   const send = vi.fn();
-  const worker = new SecurityMailWorker(
-    pool,
-    repository as never,
-    protection,
-    { send },
-    '',
-  );
+  const worker = new SecurityMailWorker(pool, repository as never, protection, {
+    send,
+  });
   return { worker, repository, send };
 }
 const goodRow = {
@@ -94,10 +68,10 @@ const goodRow = {
 };
 const sealRecovery = () =>
   protection.protectMail({
-    kind: 'RECOVERY',
+    kind: 'RECOVERY_CODE',
     challengeId: ID,
     destinationEmail: 'a@example.invalid',
-    token,
+    code: '004217',
     expiresAt: exp,
   });
 

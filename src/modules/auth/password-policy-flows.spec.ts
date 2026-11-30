@@ -22,7 +22,11 @@ const registration = (contrasena: string) =>
     { serverDate: '2026-11-29', leapDayAnniversary: 'FEBRUARY_28' },
   ).ok;
 const recovery = (nuevaContrasena: string) =>
-  parsePasswordResetInput({ token: 'a'.repeat(64), nuevaContrasena }).ok;
+  parsePasswordResetInput({
+    correo: 'a@example.invalid',
+    codigo: '123456',
+    nuevaContrasena,
+  }).ok;
 const change = (nuevaContrasena: string) =>
   parsePlayerPasswordChangeInput({
     contrasenaActual: 'Historica-clave-1',

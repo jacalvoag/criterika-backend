@@ -1,18 +1,16 @@
-import { createHmac, randomBytes, randomInt } from 'node:crypto';
+import { createHmac, randomInt } from 'node:crypto';
 import { ProtectedPayloadCipher } from '../../database/protected-payload.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const RECOVERY_DOMAIN = 'criterika:password-recovery:v1\0';
+const RECOVERY_CODE_DOMAIN = 'criterika:password-recovery-code:v1\0';
 const ADMIN_DOMAIN = 'criterika:admin-login-code:v1\0';
-// 16 bytes of challenge ID and 32 secret bytes, both base64url without padding.
-const TOKEN = /^([A-Za-z0-9_-]{22})([A-Za-z0-9_-]{43})$/;
 
 export type SecurityMailPayload =
   | {
-      kind: 'RECOVERY';
+      kind: 'RECOVERY_CODE';
       challengeId: string;
       destinationEmail: string;
-      token: string;
+      code: string;
       expiresAt: Date;
     }
   | {
@@ -42,45 +40,37 @@ export class SecurityMailProtection {
     this.box = new ProtectedPayloadCipher(encryptionKey);
   }
 
-  /** The public token is one opaque value: challenge handle plus random secret. */
-  issueRecovery(challengeId: string): { token: string; verifier: Buffer } {
-    const id = challengeId.toLowerCase();
-    if (!UUID.test(id)) throw new RangeError('Identificador inválido.');
-    const handle = Buffer.from(id.replaceAll('-', ''), 'hex').toString(
-      'base64url',
-    );
-    const secret = randomBytes(32).toString('base64url');
-    return {
-      token: handle + secret,
-      verifier: this.recoveryVerifier(id, secret),
-    };
+  /** Six digits from the CSPRNG, zero padded: `000042` is a valid code. */
+  generateRecoveryCode(): string {
+    return randomInt(1_000_000).toString().padStart(6, '0');
   }
 
-  parseRecoveryToken(
-    token: unknown,
-  ): { challengeId: string; verifier: Buffer } | null {
-    if (typeof token !== 'string') return null;
-    const match = TOKEN.exec(token);
-    if (!match) return null;
-    const raw = Buffer.from(match[1], 'base64url');
-    if (raw.length !== 16 || raw.toString('base64url') !== match[1])
-      return null;
-    const hex = raw.toString('hex');
-    const challengeId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-    if (Buffer.from(match[2], 'base64url').toString('base64url') !== match[2])
-      return null;
-    return {
-      challengeId,
-      verifier: this.recoveryVerifier(challengeId, match[2]),
-    };
-  }
-
-  private recoveryVerifier(challengeId: string, secret: string): Buffer {
+  /**
+   * Verifier of a recovery code. Six digits are enumerable, so the stored value
+   * is a keyed HMAC bound to the challenge, the account and the purpose; the
+   * key stays outside the database and the domain is separate from the
+   * registration and administrator codes.
+   */
+  recoveryCodeVerifier(
+    challengeId: string,
+    accountId: string,
+    code: string,
+  ): Buffer {
+    const challenge = challengeId.toLowerCase();
+    const account = accountId.toLowerCase();
+    if (
+      !UUID.test(challenge) ||
+      !UUID.test(account) ||
+      !/^[0-9]{6}$/.test(code)
+    )
+      throw new RangeError('Código inválido.');
     return createHmac('sha256', this.key)
-      .update(RECOVERY_DOMAIN)
-      .update(challengeId)
+      .update(RECOVERY_CODE_DOMAIN)
+      .update(challenge)
       .update('\0')
-      .update(secret)
+      .update(account)
+      .update('\0RECUPERACION\0')
+      .update(code)
       .digest();
   }
 
@@ -123,15 +113,15 @@ export class SecurityMailProtection {
       )
         throw new Error();
       if (
-        v.kind === 'RECOVERY' &&
-        typeof v.token === 'string' &&
-        TOKEN.test(v.token)
+        v.kind === 'RECOVERY_CODE' &&
+        typeof v.code === 'string' &&
+        /^\d{6}$/.test(v.code)
       )
         return {
-          kind: 'RECOVERY',
+          kind: 'RECOVERY_CODE',
           challengeId,
           destinationEmail: v.destinationEmail,
-          token: v.token,
+          code: v.code,
           expiresAt,
         };
       if (

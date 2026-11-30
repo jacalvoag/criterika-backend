@@ -7,8 +7,9 @@ import {
   normalizeRegistrationEmail,
 } from './registration-email.js';
 
-/** Recovery links last ten minutes (contract); one account may receive one per minute. */
-export const RECOVERY_REISSUE_INTERVAL_MS = 60 * 1000;
+import { RECOVERY_CODE_TTL_MS } from './password-recovery-limits.js';
+
+export { RECOVERY_REISSUE_INTERVAL_MS } from './password-recovery-limits.js';
 export const RECOVERY_ACKNOWLEDGEMENT = {
   mensaje: 'Si corresponde, recibirás instrucciones en el correo indicado.',
 } as const;
@@ -30,26 +31,37 @@ export function parsePasswordRecoveryRequest(
   return isRegistrationMailbox(email) ? { ok: true, email } : { ok: false };
 }
 
-/** Contract ResetPasswordInput: opaque token of 32..4096 characters and a new password. */
-export function parsePasswordResetInput(
-  body: unknown,
-): { ok: true; value: { token: string; newPassword: string } } | { ok: false } {
+/**
+ * Contract ResetPasswordInput: email, a code of exactly six ASCII digits and
+ * the new password. The code is never trimmed or truncated.
+ */
+export function parsePasswordResetInput(body: unknown):
+  | {
+      ok: true;
+      value: { email: string; code: string; newPassword: string };
+    }
+  | { ok: false } {
   if (
     body === null ||
     typeof body !== 'object' ||
     Array.isArray(body) ||
-    Object.keys(body).sort().join() !== 'nuevaContrasena,token'
+    Object.keys(body).sort().join() !== 'codigo,correo,nuevaContrasena'
   )
     return { ok: false };
-  const { token, nuevaContrasena } = body as Record<string, unknown>;
+  const { correo, codigo, nuevaContrasena } = body as Record<string, unknown>;
+  if (typeof correo !== 'string' || correo.length > 254) return { ok: false };
+  const email = normalizeRegistrationEmail(correo);
   if (
-    typeof token !== 'string' ||
-    token.length < 32 ||
-    token.length > 4096 ||
+    !isRegistrationMailbox(email) ||
+    typeof codigo !== 'string' ||
+    !/^[0-9]{6}$/.test(codigo) ||
     !isPasswordPolicyValid(nuevaContrasena)
   )
     return { ok: false };
-  return { ok: true, value: { token, newPassword: nuevaContrasena } };
+  return {
+    ok: true,
+    value: { email, code: codigo, newPassword: nuevaContrasena },
+  };
 }
 
 export interface PasswordRecoveryDependencies {
@@ -65,35 +77,36 @@ export interface PasswordRecoveryDependencies {
     } | null>;
   };
   recoveries: {
-    createRecovery(
+    createRecoveryCode(
       tx: PoolClient,
       input: {
         challengeId: string;
         accountId: string;
         verifierHash: Uint8Array;
         encryptedMail: Uint8Array;
-        notIssuedAfter: Date;
       },
       clock: () => Date,
     ): Promise<boolean>;
-    reset(
+    resetWithCode(
       tx: PoolClient,
-      challengeId: string,
-      verifierHash: Uint8Array,
+      accountId: string,
+      verifierFor: (challengeId: string) => Uint8Array,
       newPasswordHash: string,
       clock: () => Date,
-    ): Promise<boolean>;
+    ): Promise<{ kind: 'verified' } | { kind: 'invalid' }>;
   };
   protection: {
-    issueRecovery(challengeId: string): { token: string; verifier: Buffer };
-    parseRecoveryToken(
-      token: unknown,
-    ): { challengeId: string; verifier: Buffer } | null;
+    generateRecoveryCode(): string;
+    recoveryCodeVerifier(
+      challengeId: string,
+      accountId: string,
+      code: string,
+    ): Buffer;
     protectMail(payload: {
-      kind: 'RECOVERY';
+      kind: 'RECOVERY_CODE';
       challengeId: string;
       destinationEmail: string;
-      token: string;
+      code: string;
       expiresAt: Date;
     }): Uint8Array;
   };
@@ -108,7 +121,8 @@ export interface PasswordRecoveryDependencies {
 export class PasswordRecoveryService {
   constructor(private readonly deps: PasswordRecoveryDependencies) {}
 
-  async request(tx: PoolClient, email: string, at: Date): Promise<void> {
+  /** The normalized email delimits the account; the code is never searched globally. */
+  private async eligibleAccount(tx: PoolClient, email: string) {
     const account =
       (await this.deps.accounts.findByNormalizedEmail(tx, email, 'JUGADOR')) ??
       (await this.deps.accounts.findByNormalizedEmail(
@@ -121,43 +135,59 @@ export class PasswordRecoveryService {
       account.situacionOperativa !== 'HABILITADA' ||
       !account.correoConfirmadoEn
     )
-      return;
+      return null;
+    return account;
+  }
+
+  async request(tx: PoolClient, email: string, at: Date): Promise<void> {
+    const account = await this.eligibleAccount(tx, email);
+    if (!account) return;
     const challengeId = randomUUID();
-    const { token, verifier } = this.deps.protection.issueRecovery(challengeId);
-    await this.deps.recoveries.createRecovery(
+    const code = this.deps.protection.generateRecoveryCode();
+    await this.deps.recoveries.createRecoveryCode(
       tx,
       {
         challengeId,
         accountId: account.id,
-        notIssuedAfter: new Date(at.getTime() - RECOVERY_REISSUE_INTERVAL_MS),
-        verifierHash: verifier,
+        verifierHash: this.deps.protection.recoveryCodeVerifier(
+          challengeId,
+          account.id,
+          code,
+        ),
         encryptedMail: this.deps.protection.protectMail({
-          kind: 'RECOVERY',
+          kind: 'RECOVERY_CODE',
           challengeId,
           destinationEmail: email,
-          token,
-          expiresAt: new Date(at.getTime() + 10 * 60 * 1000),
+          code,
+          expiresAt: new Date(at.getTime() + RECOVERY_CODE_TTL_MS),
         }),
       },
       () => at,
     );
   }
 
-  /** False for every failure (malformed, unknown, used, expired, wrong secret). */
+  /** False for every failure (no account, no active code, wrong code, expired, exhausted). */
   async reset(
     tx: PoolClient,
-    token: string,
+    email: string,
+    code: string,
     newPasswordHash: string,
     at: Date,
   ): Promise<boolean> {
-    const parsed = this.deps.protection.parseRecoveryToken(token);
-    if (!parsed) return false;
-    return this.deps.recoveries.reset(
+    const account = await this.eligibleAccount(tx, email);
+    if (!account) return false;
+    const result = await this.deps.recoveries.resetWithCode(
       tx,
-      parsed.challengeId,
-      parsed.verifier,
+      account.id,
+      (challengeId) =>
+        this.deps.protection.recoveryCodeVerifier(
+          challengeId,
+          account.id,
+          code,
+        ),
       newPasswordHash,
       () => at,
     );
+    return result.kind === 'verified';
   }
 }

@@ -21,7 +21,8 @@ export interface PasswordRecoveryApplicationDependencies {
     request(tx: PoolClient, email: string, at: Date): Promise<void>;
     reset(
       tx: PoolClient,
-      token: string,
+      email: string,
+      code: string,
       newPasswordHash: string,
       at: Date,
     ): Promise<boolean>;
@@ -65,9 +66,10 @@ export class PasswordRecoveryApplication {
     const parsed = parsePasswordResetInput(body);
     if (!parsed.ok) return { ...reject('VALIDATION_FAILED'), replayed: false };
     const intention = { key: parsedKey.value, route: PASSWORD_RESET_ROUTE };
-    // The fingerprint binds token and password without storing them.
+    // The fingerprint binds email, code and password without storing them.
     const fingerprint = this.deps.idempotency.fingerprint(intention, {
-      token: parsed.value.token,
+      correo: parsed.value.email,
+      codigo: parsed.value.code,
       nuevaContrasena: parsed.value.newPassword,
     });
     // Argon2id runs before any SQL lock.
@@ -78,7 +80,8 @@ export class PasswordRecoveryApplication {
       async (tx, clock) => {
         const done = await this.deps.recovery.reset(
           tx,
-          parsed.value.token,
+          parsed.value.email,
+          parsed.value.code,
           newHash,
           clock(),
         );
