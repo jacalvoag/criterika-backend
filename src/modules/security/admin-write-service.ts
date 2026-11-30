@@ -77,7 +77,12 @@ export async function runAdminWrite<T, B>(
     requestId: spec.requestId,
     ...(spec.motivo === undefined ? {} : { motivo: spec.motivo }),
     fingerprint: spec.fingerprint,
-    ...(spec.recentIdentity ? { recentIdentity: spec.recentIdentity } : {}),
+    ...(spec.recentIdentity
+      ? {
+          recentIdentity: (tx: PoolClient, clock: () => Date) =>
+            spec.recentIdentity!(tx, clock),
+        }
+      : {}),
     persist: async (tx) => {
       const outcome = await spec.run(tx);
       if (outcome.kind === 'saved')
