@@ -46,11 +46,15 @@ describe.skipIf(!integrationEnabled)(
     const control: {
       failPut: boolean;
       lostAck: boolean;
+      puts: number;
+      beforePut?: () => Promise<void>;
       afterPut?: () => void;
-    } = { failPut: false, lostAck: false };
+    } = { failPut: false, lostAck: false, puts: 0 };
     const storage: WritableObjectStorage = {
       prefix: 'privacy/',
       put: async (key, body, type) => {
+        control.puts += 1;
+        await control.beforePut?.();
         if (control.failPut) throw new Error('fallo de prueba');
         if (objects.has(key)) throw new Error('existe');
         objects.set(key, { body, type });
@@ -335,6 +339,8 @@ describe.skipIf(!integrationEnabled)(
       objects.clear();
       control.failPut = false;
       control.lostAck = false;
+      control.puts = 0;
+      delete control.beforePut;
       delete control.afterPut;
     });
 
@@ -825,6 +831,160 @@ describe.skipIf(!integrationEnabled)(
         } finally {
           client.release();
         }
+      });
+    });
+
+    describe('carrera entre la carga y el mantenimiento', () => {
+      const RESERVE = 'Reservar la carga de un medio.';
+      const reservation = async () =>
+        (
+          await one(
+            "SELECT id FROM criterika.archivos WHERE estado='REGISTRADO'",
+          )
+        ).id as string;
+      /** Runs `after` once the reservation is committed and before the upload continues. */
+      const afterReserve = (after: () => Promise<void>) => {
+        const runner = app.get(TransactionRunner);
+        const original = runner.run.bind(runner);
+        return vi.spyOn(runner, 'run').mockImplementation(async (ctx, work) => {
+          const result = await original(ctx, work);
+          if (ctx.motivo === RESERVE) await after();
+          return result;
+        });
+      };
+      const maintenance = async (at: Date) => {
+        const swept = await sweep(at);
+        await cycle(at);
+        return swept;
+      };
+
+      it('si el mantenimiento gana antes de que la carga proteja la reserva: conflicto y ninguna escritura', async () => {
+        let swept = -1;
+        const spy = afterReserve(async () => {
+          swept = await maintenance(minutes(61));
+        });
+        let r: request.Response;
+        try {
+          r = await upload({ file: await png() });
+        } finally {
+          spy.mockRestore();
+        }
+        expect(swept).toBe(1);
+        expect([r.status, r.body.code]).toEqual([409, 'STATE_CONFLICT']);
+        expect(control.puts).toBe(0);
+        expect(objects.size).toBe(0);
+        expect([await stateOf('ACTIVO'), await stateOf('REGISTRADO')]).toEqual([
+          0, 0,
+        ]);
+        expect(await stateOf('BORRADO')).toBe(1);
+      });
+
+      it('si la carga gana: el barrido omite la reserva protegida y se confirma un solo archivo con su objeto', async () => {
+        let release!: () => void;
+        let reached!: () => void;
+        const inPut = new Promise<void>((resolve) => (reached = resolve));
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        control.beforePut = async () => {
+          reached();
+          await gate;
+        };
+        const pending = Promise.resolve(
+          upload({ file: await png() }).then((r) => r),
+        );
+        await inPut;
+        expect(await sweep(minutes(61))).toBe(0);
+        expect(await stateOf('REGISTRADO')).toBe(1);
+        release();
+        const r = await pending;
+        expect(r.status, JSON.stringify(r.body)).toBe(201);
+        expect([
+          await stateOf('ACTIVO'),
+          await stateOf('REGISTRADO'),
+          objects.size,
+          control.puts,
+        ]).toEqual([1, 0, 1, 1]);
+        expect([...objects.keys()]).toEqual([`privacy/media/${r.body.id}`]);
+        expect(await maintenance(minutes(61))).toBe(0);
+        expect(objects.size).toBe(1);
+      });
+
+      it('si la reserva deja de estar disponible mientras se espera su fila: se revalida y no se escribe', async () => {
+        const holder = await operator.connect();
+        let held = false;
+        const spy = afterReserve(async () => {
+          await holder.query('BEGIN');
+          await holder.query(
+            'SELECT 1 FROM criterika.archivos WHERE id=$1 FOR UPDATE',
+            [await reservation()],
+          );
+          held = true;
+        });
+        let pending: Promise<request.Response>;
+        try {
+          pending = Promise.resolve(
+            upload({ file: await png() }).then((r) => r),
+          );
+          for (let i = 0; !held && i < 400; i++)
+            await new Promise((x) => setTimeout(x, 25));
+          await waitUntilBlocked();
+          await holder.query(
+            "SELECT criterika.establecer_contexto('MANTENIMIENTO',NULL,gen_random_uuid(),'Mantenimiento de prueba.')",
+          );
+          await holder.query(
+            "UPDATE criterika.archivos SET estado='PENDIENTE_BORRADO',eliminar_despues_de=now() WHERE estado='REGISTRADO'",
+          );
+          await holder.query('COMMIT');
+        } finally {
+          spy.mockRestore();
+          holder.release();
+        }
+        const r = await pending;
+        expect([r.status, r.body.code]).toEqual([409, 'STATE_CONFLICT']);
+        expect([control.puts, objects.size, await stateOf('ACTIVO')]).toEqual([
+          0, 0, 0,
+        ]);
+        expect(await stateOf('PENDIENTE_BORRADO')).toBe(1);
+      });
+
+      it('si la sesión vence durante esa espera: 401, sin escritura y la reserva queda recuperable', async () => {
+        const holder = await operator.connect();
+        let held = false;
+        const spy = afterReserve(async () => {
+          await holder.query('BEGIN');
+          await holder.query(
+            'SELECT 1 FROM criterika.archivos WHERE id=$1 FOR UPDATE',
+            [await reservation()],
+          );
+          held = true;
+        });
+        vi.useFakeTimers({ toFake: ['Date'] });
+        let pending: Promise<request.Response>;
+        try {
+          pending = Promise.resolve(
+            upload({ file: await png() }).then((r) => r),
+          );
+          for (let i = 0; !held && i < 400; i++)
+            await new Promise((x) => setTimeout(x, 25));
+          await waitUntilBlocked();
+          vi.setSystemTime(Date.now() + 9 * 3_600_000);
+          await holder.query('COMMIT');
+        } finally {
+          spy.mockRestore();
+          holder.release();
+        }
+        let r: request.Response;
+        try {
+          r = await pending;
+        } finally {
+          vi.useRealTimers();
+        }
+        expect(r.status).toBe(401);
+        expect([control.puts, objects.size, await stateOf('ACTIVO')]).toEqual([
+          0, 0, 0,
+        ]);
+        expect(await stateOf('PENDIENTE_BORRADO')).toBe(1);
+        expect((await cycle(minutes(10 * 60))).failures).toEqual([]);
+        expect(await stateOf('BORRADO')).toBe(1);
       });
     });
 
