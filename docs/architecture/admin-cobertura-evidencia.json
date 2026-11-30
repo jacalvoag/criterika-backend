@@ -556,7 +556,7 @@
     "bloque": "A10",
     "estadoInicial": "PENDIENTE",
     "rama": "feat/jose-admin-publicacion-legal-http",
-    "pr": null,
+    "pr": 119,
     "evidencia": "test/admin-legal-publication-postgres.e2e-spec; docs/architecture/admin-publicacion-legal.md"
   },
   "GET /admin/audit-events": {
