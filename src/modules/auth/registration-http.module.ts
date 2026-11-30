@@ -84,6 +84,7 @@ import { AdminPrivacyHttpController } from '../privacy/admin-privacy-http.contro
 import { EmailConfirmationApplication } from '../privacy/email-confirmation-application.js';
 import { EmailConfirmationHttpController } from '../privacy/email-confirmation-http.controller.js';
 import { EmailRectification } from '../privacy/email-rectification.js';
+import { PrivacyNotices } from '../privacy/privacy-notices.js';
 import { AdminPrivacyService } from '../privacy/admin-privacy.service.js';
 import { PostgresAdminPrivacyRepository } from '../privacy/repositories/admin-privacy.repository.js';
 import { privateDocumentReader } from '../privacy/private-document-reader.js';
@@ -547,6 +548,7 @@ export class RegistrationHttpModule {
               identity: writes,
               objects: privateDocumentReader(process.env),
               emails: new EmailRectification(protection),
+              notices: new PrivacyNotices(protection),
               requestCursors: new AdminPageCursor(
                 settings.idempotencyHmac,
                 'privacy-requests',

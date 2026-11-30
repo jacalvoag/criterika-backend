@@ -11105,6 +11105,46 @@ components:
           maxLength: 2000
       required:
       - mensaje
+    PrivacyNotice:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        tipo:
+          type: string
+          enum:
+          - MENSAJE
+          - AMPLIACION
+          - RESOLUCION
+        estado:
+          type: string
+          enum:
+          - PENDIENTE
+          - ENVIADO
+          - ERROR
+        intentos:
+          type: integer
+          minimum: 0
+          maximum: 10
+        creadoEn:
+          type: string
+          format: date-time
+          description: Instante UTC RFC 3339, con sufijo Z.
+        aceptadoSmtpEn:
+          anyOf:
+          - type: string
+            format: date-time
+            description: Instante UTC RFC 3339, con sufijo Z.
+          - type: 'null'
+      required:
+      - id
+      - tipo
+      - estado
+      - intentos
+      - creadoEn
+      - aceptadoSmtpEn
     PrivacyMessage:
       type: object
       additionalProperties: false
@@ -13177,8 +13217,16 @@ components:
             maxLength: 64
           minItems: 0
           maxItems: 30
+        avisos:
+          type: array
+          description: Avisos por correo del expediente. ENVIADO significa aceptado por el servidor SMTP; no prueba
+            que el titular lo haya recibido.
+          items:
+            $ref: '#/components/schemas/PrivacyNotice'
+          minItems: 0
       required:
       - id
+      - avisos
       - folio
       - tipo
       - estado

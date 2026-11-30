@@ -33,6 +33,18 @@ export interface ResolutionRow {
   bloqueoHasta: Date | null;
   purposes: string[];
 }
+/** Delivery state of an email notice; SMTP acceptance is the last fact the system knows. */
+export interface NoticeRow {
+  solicitudId: string;
+  id: string;
+  tipo: 'MENSAJE' | 'AMPLIACION' | 'RESOLUCION';
+  estado: 'PENDIENTE' | 'ENVIADO' | 'ERROR';
+  intentos: number;
+  creadoEn: Date;
+  aceptadoSmtpEn: Date | null;
+  codigoError: string | null;
+}
+
 export interface MessageRow {
   id: string;
   solicitudId: string;
@@ -55,6 +67,7 @@ export interface PrivacyRequestDetail {
   executions: ExecutionRow[];
   evidence: string[];
   requestedPurposes: string[];
+  notices: NoticeRow[];
 }
 
 const REQUEST = `SELECT s.id,s.folio,s.titular_cuenta_id AS "titularCuentaId",s.nombre_solicitante AS "nombreSolicitante",
@@ -247,10 +260,10 @@ export class PostgresAdminPrivacyRepository {
       motivo: string;
       at: Date;
     },
-  ): Promise<void> {
-    await tx.query(
+  ): Promise<string> {
+    const { rows } = await tx.query<{ id: string }>(
       `INSERT INTO criterika.ampliaciones_privacidad(solicitud_id,fase,vencimiento_anterior,vencimiento_nuevo,motivo,registrada_en)
-       VALUES($1,$2,$3,$4,$5,$6)`,
+       VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
       [
         input.requestId,
         input.phase,
@@ -268,6 +281,7 @@ export class PostgresAdminPrivacyRepository {
       `UPDATE criterika.solicitudes_privacidad SET ${column}=$2,version=version+1 WHERE id=$1`,
       [input.requestId, input.next],
     );
+    return rows[0]!.id;
   }
 
   /** Whether another account already holds the address (normalized form). */
@@ -304,7 +318,7 @@ export class PostgresAdminPrivacyRepository {
       until: Date | null;
       at: Date;
     },
-  ): Promise<void> {
+  ): Promise<string> {
     const { rows } = await tx.query<{ id: string }>(
       `INSERT INTO criterika.resoluciones_privacidad(solicitud_id,resultado,motivo_privado,fundamento,rectificaciones_aprobadas,datos_conservados,bloqueo_hasta,resuelta_en)
        VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8) RETURNING id`,
@@ -328,6 +342,7 @@ export class PostgresAdminPrivacyRepository {
       "UPDATE criterika.solicitudes_privacidad SET estado='RESUELTA',version=version+1 WHERE id=$1",
       [input.requestId],
     );
+    return rows[0]!.id;
   }
 
   async resolutionOf(
@@ -351,7 +366,7 @@ export class PostgresAdminPrivacyRepository {
   ): Promise<PrivacyRequestDetail[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((row) => row.id);
-    const [resolutions, messages, executions, evidence, purposes] =
+    const [resolutions, messages, executions, evidence, purposes, notices] =
       await Promise.all([
         tx.query<ResolutionRow>(
           `SELECT r.id,r.solicitud_id AS "solicitudId",r.resultado,r.motivo_privado AS motivo,r.fundamento,
@@ -380,6 +395,12 @@ export class PostgresAdminPrivacyRepository {
             WHERE solicitud_id=ANY($1::uuid[]) ORDER BY finalidad_codigo`,
           [ids],
         ),
+        tx.query<NoticeRow>(
+          `SELECT solicitud_id AS "solicitudId",id,tipo,estado_envio AS estado,intentos,creado_en AS "creadoEn",
+                  aceptado_smtp_en AS "aceptadoSmtpEn",codigo_error AS "codigoError"
+             FROM control_sql.avisos_privacidad WHERE solicitud_id=ANY($1::uuid[]) ORDER BY creado_en,id`,
+          [ids],
+        ),
       ]);
     return rows.map((row) => ({
       row,
@@ -393,6 +414,7 @@ export class PostgresAdminPrivacyRepository {
       requestedPurposes: purposes.rows
         .filter((item) => item.solicitud_id === row.id)
         .map((item) => item.finalidad_codigo),
+      notices: notices.rows.filter((item) => item.solicitudId === row.id),
     }));
   }
 }

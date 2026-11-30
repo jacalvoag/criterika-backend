@@ -9,6 +9,7 @@ import {
 import { PersonalExport } from '../../operations/privacy/personal-export.js';
 import type { PrivateObjectReader } from '../../operations/privacy/personal-export.js';
 import type { EmailRectification } from './email-rectification.js';
+import type { PrivacyNotices } from './privacy-notices.js';
 import {
   completeCase,
   enqueueCancellation,
@@ -67,6 +68,7 @@ export interface AdminPrivacyDependencies {
   };
   objects: PrivateObjectReader;
   emails: EmailRectification;
+  notices: PrivacyNotices;
   requestCursors: AdminPageCursor;
   clock?: () => Date;
 }
@@ -126,6 +128,17 @@ export interface PrivacyRequestView {
   ejecuciones: PrivacyExecutionView[];
   rectificacionesSolicitadas: CorrectionView[];
   finalidadesSolicitadasIds: string[];
+  /** Email notices of the case; accepted by the SMTP server is not received by the holder. */
+  avisos: PrivacyNoticeView[];
+}
+
+export interface PrivacyNoticeView {
+  id: string;
+  tipo: 'MENSAJE' | 'AMPLIACION' | 'RESOLUCION';
+  estado: 'PENDIENTE' | 'ENVIADO' | 'ERROR';
+  intentos: number;
+  creadoEn: string;
+  aceptadoSmtpEn: string | null;
 }
 
 export type PrivacyReadResult<T> =
@@ -239,6 +252,14 @@ export function projectRequest(
     ejecuciones: detail.executions.map(projectExecution),
     rectificacionesSolicitadas: corrections(row.rectificaciones),
     finalidadesSolicitadasIds: detail.requestedPurposes,
+    avisos: detail.notices.map((n) => ({
+      id: n.id,
+      tipo: n.tipo,
+      estado: n.estado,
+      intentos: n.intentos,
+      creadoEn: n.creadoEn.toISOString(),
+      aceptadoSmtpEn: n.aceptadoSmtpEn?.toISOString() ?? null,
+    })),
   };
 }
 
@@ -467,6 +488,15 @@ export class AdminPrivacyService {
             input.id,
             input.fields.mensaje,
           );
+          await this.d.notices.enqueue(tx, {
+            requestId: input.id,
+            tipo: 'MENSAJE',
+            referenceId: message.id,
+            email: opened.row.correoNotificaciones,
+            folio: opened.row.folio,
+            detalle: null,
+            at: message.creadaEn,
+          });
           return { kind: 'saved', value: projectMessage(message) };
         },
         project: (value) => value as never,
@@ -517,14 +547,25 @@ export class AdminPrivacyService {
             )
           )
             return { kind: 'state_conflict' };
-          await this.d.privacy.addExtension(tx, {
+          const next = new Date(
+            +previous + (response ? RESPONSE_DAYS : EXECUTION_DAYS) * DAY_MS,
+          );
+          const extensionId = await this.d.privacy.addExtension(tx, {
             requestId: input.id,
             phase: input.fields.fase,
             previous,
-            next: new Date(
-              +previous + (response ? RESPONSE_DAYS : EXECUTION_DAYS) * DAY_MS,
-            ),
+            next,
             motivo: input.fields.motivo,
+            at,
+          });
+          // The reason is internal; the holder is told only the new deadline.
+          await this.d.notices.enqueue(tx, {
+            requestId: input.id,
+            tipo: 'AMPLIACION',
+            referenceId: extensionId,
+            email: row.correoNotificaciones,
+            folio: row.folio,
+            detalle: next.toISOString(),
             at,
           });
           return {
@@ -583,7 +624,7 @@ export class AdminPrivacyService {
           const now = await recheck();
           if (!now)
             return { kind: 'rejected', code: 'REAUTHENTICATION_REQUIRED' };
-          await this.d.privacy.saveResolution(tx, {
+          const resolutionId = await this.d.privacy.saveResolution(tx, {
             requestId: input.id,
             resultado: fields.resultado,
             motivo: fields.motivo,
@@ -595,6 +636,15 @@ export class AdminPrivacyService {
             purposes: fields.finalidadesAfectadasIds,
             kept: fields.datosConservados,
             until: fields.bloqueoHasta,
+            at: now,
+          });
+          await this.d.notices.enqueue(tx, {
+            requestId: input.id,
+            tipo: 'RESOLUCION',
+            referenceId: resolutionId,
+            email: row.correoNotificaciones,
+            folio: row.folio,
+            detalle: fields.resultado,
             at: now,
           });
           return {
