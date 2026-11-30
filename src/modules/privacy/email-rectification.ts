@@ -1,6 +1,9 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { completeCase } from '../../operations/privacy/privacy-cases.js';
+import {
+  completeCase,
+  unconfirmedEmail,
+} from '../../operations/privacy/privacy-cases.js';
 
 /** Lifetime of the token that confirms a rectified address. */
 export const EMAIL_RECTIFICATION_TTL_MS = 10 * 60 * 1000;
@@ -22,10 +25,10 @@ export interface EmailRectificationProtection {
 }
 
 export interface PendingEmailConfirmation {
-  id: string;
+  accountId: string;
+  email: string;
   expiresAt: Date;
   expired: boolean;
-  sent: 'PENDIENTE' | 'ENVIADO' | 'ERROR';
 }
 
 export type EmailConfirmation = 'CONFIRMED' | 'INVALID' | 'CONFLICT';
@@ -42,30 +45,24 @@ export type EmailConfirmation = 'CONFIRMED' | 'INVALID' | 'CONFLICT';
 export class EmailRectification {
   constructor(private readonly protection: EmailRectificationProtection) {}
 
-  /** The newest confirmation of a case that has not been used. */
+  /**
+   * Whether the approved address of a case is still unconfirmed. It is decided
+   * by the account (see `unconfirmedEmail`), not by the token: a token cleaned
+   * up after it expired leaves the case pending and ready to be issued again.
+   * `expired` is true when no live token remains.
+   */
   async pending(
     tx: PoolClient,
     requestId: string,
     at: Date,
   ): Promise<PendingEmailConfirmation | null> {
-    const { rows } = await tx.query<{
-      id: string;
-      expira_en: Date;
-      usado_en: Date | null;
-      estado_envio: PendingEmailConfirmation['sent'];
-    }>(
-      `SELECT id,expira_en,usado_en,estado_envio FROM criterika.desafios_verificacion
-        WHERE solicitud_privacidad_id=$1 AND finalidad='RECTIFICACION_CORREO'
-        ORDER BY creado_en DESC,id DESC LIMIT 1`,
-      [requestId],
-    );
-    const latest = rows[0];
-    if (!latest || latest.usado_en) return null;
+    const waiting = await unconfirmedEmail(tx, requestId, at);
+    if (!waiting) return null;
     return {
-      id: latest.id,
-      expiresAt: latest.expira_en,
-      expired: +latest.expira_en <= +at,
-      sent: latest.estado_envio,
+      accountId: waiting.accountId,
+      email: waiting.email,
+      expiresAt: waiting.until,
+      expired: +waiting.until <= +at,
     };
   }
 
