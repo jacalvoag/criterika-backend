@@ -13,21 +13,45 @@ import {
   PlayerEconomyRateLimiterService,
 } from '../economy/player-economy-rate-limiter.js';
 import { PostgresLegalRegistrationRepository } from '../legal/repositories/registration-legal.repository.js';
+import { PublicRegistrationIdempotency } from '../../database/public-registration-idempotency.js';
+import { RegistrationUnitOfWork } from '../../infrastructure/registration/registration-unit-of-work.js';
+import { SecurityMailProtection } from '../../infrastructure/registration/security-mail-protection.js';
+import { privacyMediaObjects } from '../../infrastructure/storage/storage-settings.js';
+import { MEDIA_OBJECTS, type MediaObjects } from '../media/media-objects.port.js';
 import { PlayerSecurityModule } from '../security/player-security.module.js';
 import { PostgresSessionManagementRepository } from '../security/repositories/session-management.repository.js';
+import { EmailConfirmationService } from './email-confirmation.js';
+import { ExternalPrivacyService } from './external-privacy.js';
 import {
   PlayerPrivacyHttpController,
   PrivacyHelpHttpController,
 } from './player-privacy-http.controller.js';
 import { PlayerPrivacyService } from './player-privacy.service.js';
+import { PrivacyAttachmentService } from './privacy-attachments.js';
+import {
+  EmailConfirmationHttpController,
+  ExternalPrivacyHttpController,
+  PrivacyEvidenceGuard,
+  PrivacyIntakeGuard,
+  PrivacyIntakeHttpController,
+} from './privacy-external-http.controller.js';
 import { PrivacyHelpService } from './privacy-help.js';
+import { PrivacyIntakeService } from './privacy-intake.js';
+import { PostgresEmailConfirmationRepository } from './repositories/email-confirmation.repository.js';
+import { PostgresExternalPrivacyRepository } from './repositories/external-privacy.repository.js';
 import { PostgresPlayerPrivacyRepository } from './repositories/player-privacy.repository.js';
+import { PostgresPrivacyEvidenceRepository } from './repositories/privacy-evidence.repository.js';
+import { PostgresPrivacyIntakeRepository } from './repositories/privacy-intake.repository.js';
 
 /**
  * GET /privacy/help, GET and POST /me/privacy/requests,
  * GET /me/privacy/requests/{requestId} and POST .../{requestId}/messages.
- * Composed like PlayerShopModule: idempotency keys, privacy contact and the
- * legal reader come from the registration settings.
+ * The external channel (P5): POST /privacy/intake-challenges (+ resend and
+ * verify), POST and GET /privacy/requests, GET /privacy/requests/{requestId},
+ * POST .../{requestId}/attachments and POST /privacy/email-confirmations.
+ * Composed like PlayerShopModule: idempotency keys, mail keys, privacy
+ * contact and the legal reader come from the registration settings; the
+ * evidence goes to the private media storage (PRIVACY_S3_*).
  */
 @Module({
   imports: [
@@ -35,11 +59,129 @@ import { PostgresPlayerPrivacyRepository } from './repositories/player-privacy.r
     PlayerSecurityModule,
     RegistrationInfrastructureModule,
   ],
-  controllers: [PrivacyHelpHttpController, PlayerPrivacyHttpController],
+  controllers: [
+    PrivacyHelpHttpController,
+    PlayerPrivacyHttpController,
+    PrivacyIntakeHttpController,
+    ExternalPrivacyHttpController,
+    EmailConfirmationHttpController,
+  ],
   providers: [
     PostgresSessionManagementRepository,
     PostgresPlayerPrivacyRepository,
+    PostgresPrivacyIntakeRepository,
+    PostgresExternalPrivacyRepository,
+    PostgresPrivacyEvidenceRepository,
+    PostgresEmailConfirmationRepository,
     PlayerEconomyRateLimitGuard,
+    PrivacyIntakeGuard,
+    PrivacyEvidenceGuard,
+    {
+      provide: MEDIA_OBJECTS,
+      useFactory: () => privacyMediaObjects(process.env),
+    },
+    {
+      provide: PrivacyIntakeService,
+      inject: [
+        TransactionRunner,
+        RegistrationUnitOfWork,
+        PublicRegistrationIdempotency,
+        SecurityMailProtection,
+        PostgresPrivacyIntakeRepository,
+      ],
+      useFactory: (
+        runner: TransactionRunner,
+        unitOfWork: RegistrationUnitOfWork,
+        idempotency: PublicRegistrationIdempotency,
+        protection: SecurityMailProtection,
+        intake: PostgresPrivacyIntakeRepository,
+      ) =>
+        new PrivacyIntakeService({
+          runner,
+          unitOfWork,
+          idempotency,
+          protection,
+          intake,
+        }),
+    },
+    {
+      provide: ExternalPrivacyService,
+      inject: [
+        TransactionRunner,
+        RegistrationUnitOfWork,
+        PublicRegistrationIdempotency,
+        PrivacyIntakeService,
+        PostgresExternalPrivacyRepository,
+      ],
+      useFactory: (
+        runner: TransactionRunner,
+        unitOfWork: RegistrationUnitOfWork,
+        idempotency: PublicRegistrationIdempotency,
+        intake: PrivacyIntakeService,
+        cases: PostgresExternalPrivacyRepository,
+      ) =>
+        new ExternalPrivacyService({
+          runner,
+          unitOfWork,
+          idempotency,
+          intake,
+          cases,
+        }),
+    },
+    {
+      provide: PrivacyAttachmentService,
+      inject: [
+        TransactionRunner,
+        PostgresSessionManagementRepository,
+        IdempotencyStore,
+        RegistrationUnitOfWork,
+        PublicRegistrationIdempotency,
+        PrivacyIntakeService,
+        PostgresPrivacyEvidenceRepository,
+        MEDIA_OBJECTS,
+      ],
+      useFactory: (
+        runner: TransactionRunner,
+        management: PostgresSessionManagementRepository,
+        idempotency: IdempotencyStore,
+        unitOfWork: RegistrationUnitOfWork,
+        publicIdempotency: PublicRegistrationIdempotency,
+        intake: PrivacyIntakeService,
+        evidence: PostgresPrivacyEvidenceRepository,
+        objects: MediaObjects | null,
+      ) =>
+        new PrivacyAttachmentService({
+          runner,
+          management,
+          idempotency,
+          unitOfWork,
+          publicIdempotency,
+          intake,
+          evidence,
+          objects,
+        }),
+    },
+    {
+      provide: EmailConfirmationService,
+      inject: [
+        RegistrationUnitOfWork,
+        PublicRegistrationIdempotency,
+        SecurityMailProtection,
+        PostgresEmailConfirmationRepository,
+      ],
+      useFactory: (
+        unitOfWork: RegistrationUnitOfWork,
+        idempotency: PublicRegistrationIdempotency,
+        protection: SecurityMailProtection,
+        confirmations: PostgresEmailConfirmationRepository,
+      ) =>
+        new EmailConfirmationService({
+          unitOfWork,
+          idempotency,
+          protection,
+          confirmations,
+        }),
+    },
     {
       provide: PLAYER_ECONOMY_RATE_LIMITER,
       useClass: PlayerEconomyRateLimiterService,

@@ -8,7 +8,6 @@ import type {
   IdempotentUnitOfWork,
 } from '../auth/idempotent-auth-response.js';
 import type { MediaObjects } from '../media/media-objects.port.js';
-import type { MediaInfoView } from '../media/repositories/player-media.repository.js';
 import type { VerifiedPlayer } from '../security/player-session-verifier.js';
 import {
   ChannelRejection,

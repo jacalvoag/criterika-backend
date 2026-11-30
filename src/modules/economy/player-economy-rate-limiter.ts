@@ -27,7 +27,15 @@ export type PlayerEconomyRoute =
   | 'privacy_requests'
   | 'privacy_request_detail'
   | 'privacy_request_create'
-  | 'privacy_message_create';
+  | 'privacy_message_create'
+  | 'privacy_intake_start'
+  | 'privacy_intake_resend'
+  | 'privacy_intake_verify'
+  | 'privacy_external_requests'
+  | 'privacy_external_request_detail'
+  | 'privacy_external_request_create'
+  | 'privacy_attachment_create'
+  | 'privacy_email_confirmation';
 
 export type PlayerEconomyRateLimit =
   { allowed: true } | { allowed: false; retryAfterSeconds: number };
@@ -86,6 +94,15 @@ export const PLAYER_ECONOMY_LIMITS: Readonly<
   // Writes open or extend a case reviewed by a person: lower, like the purchases.
   privacy_request_create: PRIVACY_WRITE_LIMIT_PER_IP,
   privacy_message_create: PRIVACY_WRITE_LIMIT_PER_IP,
+  // External channel: public or limited credentials, so every write is low.
+  privacy_intake_start: PRIVACY_WRITE_LIMIT_PER_IP,
+  privacy_intake_resend: PRIVACY_WRITE_LIMIT_PER_IP,
+  privacy_intake_verify: PRIVACY_WRITE_LIMIT_PER_IP,
+  privacy_external_requests: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  privacy_external_request_detail: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  privacy_external_request_create: PRIVACY_WRITE_LIMIT_PER_IP,
+  privacy_attachment_create: PRIVACY_WRITE_LIMIT_PER_IP,
+  privacy_email_confirmation: PRIVACY_WRITE_LIMIT_PER_IP,
 };
 const MAX_ACTIVE_KEYS = 10_000;
 
