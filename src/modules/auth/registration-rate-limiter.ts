@@ -88,6 +88,14 @@ const LIMITS: Record<Operation, number> = {
   admin_evolution_enable: 20,
   admin_board_generate: 20,
   admin_board_approve: 20,
+  admin_player_list: 60,
+  admin_player_detail: 60,
+  admin_player_gem_movements: 60,
+  admin_player_personal_access: 20,
+  admin_player_gem_adjust: 20,
+  admin_player_xp_adjust: 20,
+  admin_player_life_adjust: 20,
+  admin_player_progress_correct: 20,
 };
 
 /**
