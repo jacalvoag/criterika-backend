@@ -168,13 +168,24 @@ function project(row: CaseRow): PrivacyRequestView {
 
 @Injectable()
 export class PostgresPlayerPrivacyRepository {
-  /** Newest first by reception instant, then ID; the anchor must belong to the account. */
+  /**
+   * Newest first by reception instant, then ID. The anchor is resolved inside
+   * the same read and account: null when it does not exist or belongs to
+   * another account, without telling the two apart.
+   */
   async listOwned(
     tx: PoolClient,
     accountId: string,
     limit: number,
     afterId?: string,
-  ): Promise<{ items: PrivacyRequestView[]; nextId: string | null }> {
+  ): Promise<{ items: PrivacyRequestView[]; nextId: string | null } | null> {
+    if (afterId !== undefined) {
+      const anchor = await tx.query(
+        'SELECT 1 FROM criterika.solicitudes_privacidad WHERE id=$1 AND titular_cuenta_id=$2',
+        [afterId, accountId],
+      );
+      if (anchor.rowCount === 0) return null;
+    }
     const { rows } = await tx.query<CaseRow>(
       `${CASE_SELECT}
       WHERE s.titular_cuenta_id=$1
