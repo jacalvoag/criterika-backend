@@ -6517,7 +6517,8 @@ paths:
         confirmación. Referencia de caso si existe. No sirve para configurar economía ni retirar una reserva activa.
         Requiere confirmación de identidad en esta sesión dentro de los últimos cinco minutos; si falta: 403 REAUTHENTICATION_REQUIRED.
         Cambio y evidencia administrativa se confirman juntos; autor desde sesión. Si falla auditoría, no confirmar
-        cambio.'
+        cambio. Un ajuste que dejaría la XP acumulada negativa es un conflicto con el estado persistido: 409 STATE_CONFLICT
+        sin cambios ni evidencia; 422 queda para entradas inválidas.'
       x-roles:
       - ADMINISTRADOR
       x-recent-authentication-seconds: 300
@@ -6647,7 +6648,9 @@ paths:
         una sola vez. No editar respuesta histórica ni inventar aprobaciones. Incidencias no reconstruibles se registran
         para revisión, sin SQL manual sin traza. Requiere confirmación de identidad en esta sesión dentro de los
         últimos cinco minutos; si falta: 403 REAUTHENTICATION_REQUIRED. Cambio y evidencia administrativa se confirman
-        juntos; autor desde sesión. Si falla auditoría, no confirmar cambio.'
+        juntos; autor desde sesión. Si falla auditoría, no confirmar cambio. Si el intento no tiene progreso que
+        restaurar es un conflicto con el estado persistido: 409 STATE_CONFLICT sin cambios ni evidencia; 422 queda
+        para entradas inválidas.'
       x-roles:
       - ADMINISTRADOR
       x-recent-authentication-seconds: 300
@@ -7486,8 +7489,15 @@ paths:
       operationId: executePrivacyResolution
       tags:
       - Privacidad administrativa
-      summary: Ejecutar resolución procedente o parcial
-      description: 'Solo aplica acciones ya aprobadas, con identidad acreditada. Ejecuta de forma asíncrona y reintentable;
+      summary: Ejecutar resolución procedente o parcial, o cerrar una improcedente
+      description: 'Una resolución IMPROCEDENTE no tiene acciones que ejecutar: esta operación registra la constancia
+        de notificación (motivo) y cierra el expediente, sin exigir la identidad del titular, y responde 200 con el
+        expediente. Un bloqueo justificado vigente no impide ese cierre: sigue protegiendo los datos conservados.
+        Una resolución procedente o parcial solo aplica acciones ya aprobadas, con identidad acreditada, y responde
+        202. Con un bloqueo justificado vigente se aplica el efecto, pero el paso BLOQUEO_JUSTIFICADO queda pendiente,
+        el expediente EN_EJECUCION y la ejecución EN_PROCESO hasta el vencimiento; al vencer, repetir la operación
+        cierra el caso sin repetir efectos. La cancelación solo encola el borrado desde esta API (queda EN_EJECUCION);
+        el borrado físico lo realiza mantenimiento. Ejecuta de forma asíncrona y reintentable;
         cancelar retira datos/archivos, notifica a proveedores y controla respaldos/bloqueos. Rectificar correo
         exige confirmar destino antes de sustituirlo e invalida sesiones; corregir fecha a menor de edad restringe
         juego y tramita caso. OPOSICION/REVOCACION restringe finalidades indicadas, no borra cuenta sin petición
@@ -7517,6 +7527,19 @@ paths:
             example:
               motivo: Ejemplo de revisión
       responses:
+        '200':
+          description: Resolución improcedente cerrada con su constancia de notificación.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivacyRequest'
         '202':
           description: Ejecutar resolución procedente o parcial.
           headers:
@@ -11097,6 +11120,46 @@ components:
           maxLength: 2000
       required:
       - mensaje
+    PrivacyNotice:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        tipo:
+          type: string
+          enum:
+          - MENSAJE
+          - AMPLIACION
+          - RESOLUCION
+        estado:
+          type: string
+          enum:
+          - PENDIENTE
+          - ENVIADO
+          - ERROR
+        intentos:
+          type: integer
+          minimum: 0
+          maximum: 10
+        creadoEn:
+          type: string
+          format: date-time
+          description: Instante UTC RFC 3339, con sufijo Z.
+        aceptadoSmtpEn:
+          anyOf:
+          - type: string
+            format: date-time
+            description: Instante UTC RFC 3339, con sufijo Z.
+          - type: 'null'
+      required:
+      - id
+      - tipo
+      - estado
+      - intentos
+      - creadoEn
+      - aceptadoSmtpEn
     PrivacyMessage:
       type: object
       additionalProperties: false
@@ -13169,8 +13232,16 @@ components:
             maxLength: 64
           minItems: 0
           maxItems: 30
+        avisos:
+          type: array
+          description: Avisos por correo del expediente. ENVIADO significa aceptado por el servidor SMTP; no prueba
+            que el titular lo haya recibido.
+          items:
+            $ref: '#/components/schemas/PrivacyNotice'
+          minItems: 0
       required:
       - id
+      - avisos
       - folio
       - tipo
       - estado

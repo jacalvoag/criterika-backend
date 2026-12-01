@@ -59,6 +59,9 @@ import { AdminLegalHttpController } from '../legal/admin-legal-http.controller.j
 import { AdminLegalCursorProtection } from '../legal/admin-legal-cursor.js';
 import { AdminLegalQueryService } from '../legal/admin-legal-query.service.js';
 import { AdminLegalDraftHttpController } from '../legal/admin-legal-draft-http.controller.js';
+import { AdminLegalPublicationHttpController } from '../legal/admin-legal-publication-http.controller.js';
+import { AdminLegalPublicationService } from '../legal/admin-legal-publication.service.js';
+import { PostgresLegalPublicationRepository } from '../legal/repositories/legal-publication.repository.js';
 import { AdminLegalDraftService } from '../legal/admin-legal-draft.service.js';
 import { PostgresLegalDraftRepository } from '../legal/repositories/legal-draft.repository.js';
 import { PostgresAdminLegalReadRepository } from '../legal/repositories/admin-legal-read.repository.js';
@@ -71,6 +74,27 @@ import { AdminPageCursor } from '../security/admin-page-cursor.js';
 import { AdminUnitHttpController } from '../content/admin-unit-http.controller.js';
 import { AdminPlayerHttpController } from '../accounts/admin-player-http.controller.js';
 import { AdminPlayerService } from '../accounts/admin-player.service.js';
+import { AdminModerationHttpController } from '../moderation/admin-moderation-http.controller.js';
+import { AdminMediaHttpController } from '../media/admin-media-http.controller.js';
+import {
+  AdminMediaService,
+  MEDIA_OBJECT_STORAGE,
+} from '../media/admin-media.service.js';
+import { MediaImageProcessor } from '../media/media-image-processor.js';
+import { PostgresAdminMediaRepository } from '../media/repositories/admin-media.repository.js';
+import type { WritableObjectStorage } from '../system/object-storage.port.js';
+import { AdminPrivacyHttpController } from '../privacy/admin-privacy-http.controller.js';
+import { EmailConfirmationApplication } from '../privacy/email-confirmation-application.js';
+import { EmailConfirmationHttpController } from '../privacy/email-confirmation-http.controller.js';
+import { EmailRectification } from '../privacy/email-rectification.js';
+import { PrivacyNotices } from '../privacy/privacy-notices.js';
+import { AdminPrivacyService } from '../privacy/admin-privacy.service.js';
+import { PostgresAdminPrivacyRepository } from '../privacy/repositories/admin-privacy.repository.js';
+import { privateDocumentReader } from '../privacy/private-document-reader.js';
+import { privacyStorage } from '../../infrastructure/storage/storage-settings.js';
+import { AdminModerationService } from '../moderation/admin-moderation.service.js';
+import { PostgresAdminModerationRepository } from '../moderation/repositories/admin-moderation.repository.js';
+import { PlayerGameLives } from '../economy/player-game-lives.module.js';
 import { classifyPlayerState } from '../accounts/admin-player-state.js';
 import { PostgresAdminPlayerRepository } from '../accounts/repositories/admin-player.repository.js';
 import { PostgresAdminPlayerWriteRepository } from '../accounts/repositories/admin-player-write.repository.js';
@@ -164,8 +188,12 @@ export class RegistrationHttpModule {
         AdminActivityHttpController,
         AdminCardHttpController,
         AdminPlayerHttpController,
+        AdminModerationHttpController,
+        AdminMediaHttpController,
+        AdminPrivacyHttpController,
         AdminLegalHttpController,
         AdminLegalDraftHttpController,
+        AdminLegalPublicationHttpController,
         MaintenanceHttpController,
         DictionaryHttpController,
         CollectionHttpController,
@@ -173,6 +201,7 @@ export class RegistrationHttpModule {
         PlayerReauthenticationHttpController,
         PlayerPasswordHttpController,
         PasswordRecoveryHttpController,
+        EmailConfirmationHttpController,
         AdminLoginHttpController,
         AdminSessionHttpController,
       ],
@@ -281,6 +310,34 @@ export class RegistrationHttpModule {
               sessions,
               drafts,
               idempotency,
+            }),
+        },
+        {
+          provide: AdminLegalPublicationService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminPlayerWriteRepository,
+            REGISTRATION_SETTINGS,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            writes: PostgresAdminPlayerWriteRepository,
+            settings: RegistrationSettings,
+          ) =>
+            new AdminLegalPublicationService({
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              publication: new PostgresLegalPublicationRepository(
+                settings.privacy,
+              ),
+              identity: writes,
             }),
         },
         PostgresMaintenanceReadRepository,
@@ -449,6 +506,120 @@ export class RegistrationHttpModule {
               ),
             });
           },
+        },
+        PostgresAdminModerationRepository,
+        {
+          provide: AdminModerationService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminModerationRepository,
+            PostgresAdminPlayerWriteRepository,
+            REGISTRATION_SETTINGS,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            moderation: PostgresAdminModerationRepository,
+            writes: PostgresAdminPlayerWriteRepository,
+            settings: RegistrationSettings,
+          ) =>
+            new AdminModerationService({
+              reader: new AdminSnapshotReader({ runner, sessions }),
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              moderation,
+              writes,
+              game: new GameplayRepository(),
+              lives: new PlayerGameLives(new GameEconomyRepository()),
+              sanctionCursors: new AdminPageCursor(
+                settings.idempotencyHmac,
+                'sanctions',
+              ),
+              caseCursors: new AdminPageCursor(
+                settings.idempotencyHmac,
+                'review-cases',
+              ),
+            }),
+        },
+        PostgresAdminPrivacyRepository,
+        {
+          provide: AdminPrivacyService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminPrivacyRepository,
+            PostgresAdminPlayerWriteRepository,
+            REGISTRATION_SETTINGS,
+            SecurityMailProtection,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            privacy: PostgresAdminPrivacyRepository,
+            writes: PostgresAdminPlayerWriteRepository,
+            settings: RegistrationSettings,
+            protection: SecurityMailProtection,
+          ) =>
+            new AdminPrivacyService({
+              reader: new AdminSnapshotReader({ runner, sessions }),
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              runner,
+              privacy,
+              identity: writes,
+              objects: privateDocumentReader(process.env),
+              emails: new EmailRectification(protection),
+              notices: new PrivacyNotices(protection),
+              requestCursors: new AdminPageCursor(
+                settings.idempotencyHmac,
+                'privacy-requests',
+              ),
+            }),
+        },
+        PostgresAdminMediaRepository,
+        {
+          provide: MEDIA_OBJECT_STORAGE,
+          useFactory: () => privacyStorage(process.env) ?? null,
+        },
+        {
+          provide: AdminMediaService,
+          inject: [
+            TransactionRunner,
+            PostgresSessionAccessRepository,
+            IdempotencyStore,
+            PostgresAdminMediaRepository,
+            MEDIA_OBJECT_STORAGE,
+          ],
+          useFactory: (
+            runner: TransactionRunner,
+            sessions: PostgresSessionAccessRepository,
+            idempotency: IdempotencyStore,
+            media: PostgresAdminMediaRepository,
+            storage: WritableObjectStorage | null,
+          ) =>
+            new AdminMediaService({
+              executor: new AdminWriteExecutor({
+                runner,
+                sessions,
+                idempotency,
+              }),
+              runner,
+              sessions,
+              media,
+              processor: new MediaImageProcessor(),
+              storage: storage ?? undefined,
+            }),
         },
         PostgresAdminCardRepository,
         {
@@ -867,6 +1038,24 @@ export class RegistrationHttpModule {
             new PasswordRecoveryApplication({
               recovery,
               passwords,
+              idempotency,
+              unitOfWork,
+            }),
+        },
+        {
+          provide: EmailConfirmationApplication,
+          inject: [
+            SecurityMailProtection,
+            PublicRegistrationIdempotency,
+            RegistrationUnitOfWork,
+          ],
+          useFactory: (
+            protection: SecurityMailProtection,
+            idempotency: PublicRegistrationIdempotency,
+            unitOfWork: RegistrationUnitOfWork,
+          ) =>
+            new EmailConfirmationApplication({
+              emails: new EmailRectification(protection),
               idempotency,
               unitOfWork,
             }),

@@ -1,8 +1,11 @@
-import type { ObjectStorage } from '../../modules/system/object-storage.port.js';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { WritableObjectStorage } from '../../modules/system/object-storage.port.js';
 import { AwsOperationError, type AwsJsonClient } from './aws-cli.js';
 
 /** All versions and delete markers are removed; a successful DeleteObject alone is insufficient. */
-export class S3ObjectStorage implements ObjectStorage {
+export class S3ObjectStorage implements WritableObjectStorage {
   constructor(
     private readonly aws: AwsJsonClient,
     readonly bucket: string,
@@ -27,6 +30,41 @@ export class S3ObjectStorage implements ObjectStorage {
       key.split('/').some((part) => part === '..' || part === '.')
     )
       throw new AwsOperationError('S3_KEY_OUTSIDE_SCOPE');
+  }
+  /** Create-only (`If-None-Match: *`); the CLI needs a short-lived 0600 file, never argv bytes. */
+  async put(
+    key: string,
+    body: Buffer,
+    contentType: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    this.check(key);
+    if (!/^[a-z]+\/[a-z0-9.+-]+$/.test(contentType))
+      throw new AwsOperationError('S3_CONTENT_TYPE_INVALID');
+    const dir = await mkdtemp(join(tmpdir(), 'criterika-object-'));
+    const path = join(dir, 'object');
+    try {
+      await writeFile(path, body, { mode: 0o600 });
+      await this.aws.call(
+        's3api',
+        'put-object',
+        [
+          '--bucket',
+          this.bucket,
+          '--key',
+          key,
+          '--body',
+          path,
+          '--content-type',
+          contentType,
+          '--if-none-match',
+          '*',
+        ],
+        signal,
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
   async delete(
     key: string,

@@ -1,0 +1,11 @@
+{
+  "version": "0013",
+  "description": "Auditoria de la confirmacion del nuevo correo de una rectificacion",
+  "files": [
+    {
+      "path": "migrations/0013_auditoria_confirmacion_correo/00_registro_confirmacion.sql",
+      "sha256": "b4d0a6075061d570e5ff6114ddd063995d1286fd28401ff8dc580a2d0c0d2fb7"
+    }
+  ],
+  "checksum": "d6c26de6ede27c8ef67246dc59da6a2650e520e3f1f2bf9bcd8cb8aeb67a011a"
+}

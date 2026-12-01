@@ -9,12 +9,13 @@ export class RegistrationTransactionLocks {
     private readonly legal: PostgresLegalRegistrationRepository,
   ) {}
   async prepare(tx: PoolClient, route: string): Promise<void> {
-    // Login, refresh and password recovery do not depend on the legal selection.
+    // Login, refresh, password recovery and the confirmation of a rectified email do not depend on the legal selection.
     if (
       route === '/api/v1/auth/sessions' ||
       route === '/api/v1/auth/refresh' ||
       route === '/api/v1/auth/password-reset-requests' ||
       route === '/api/v1/auth/password-resets' ||
+      route === '/api/v1/privacy/email-confirmations' ||
       route.startsWith('/api/v1/admin/auth/')
     )
       return;

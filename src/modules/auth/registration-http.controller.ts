@@ -38,6 +38,7 @@ export type RateLimitedOperation =
   | 'session_revoke'
   | 'profile_get'
   | 'profile_update'
+  | 'email_confirmation'
   | 'acceptance_list'
   | 'acceptance_create'
   | 'learning_path'
@@ -71,6 +72,8 @@ export type RateLimitedOperation =
   | 'admin_unit_publish'
   | 'admin_unit_disable'
   | 'admin_unit_enable'
+  | 'admin_media_upload'
+  | 'admin_media_delete'
   | 'admin_level_list'
   | 'admin_level_detail'
   | 'admin_level_create'
@@ -103,7 +106,24 @@ export type RateLimitedOperation =
   | 'admin_player_gem_adjust'
   | 'admin_player_xp_adjust'
   | 'admin_player_life_adjust'
-  | 'admin_player_progress_correct';
+  | 'admin_player_progress_correct'
+  | 'admin_privacy_list'
+  | 'admin_privacy_detail'
+  | 'admin_privacy_identity'
+  | 'admin_privacy_message'
+  | 'admin_privacy_extension'
+  | 'admin_privacy_resolve'
+  | 'admin_privacy_execute'
+  | 'admin_privacy_execution'
+  | 'admin_privacy_export'
+  | 'admin_legal_publish'
+  | 'admin_sanction_list'
+  | 'admin_sanction_detail'
+  | 'admin_case_list'
+  | 'admin_case_detail'
+  | 'admin_sanction_create'
+  | 'admin_sanction_revoke'
+  | 'admin_case_resolve';
 
 export const REGISTRATION_RATE_LIMITER = Symbol('REGISTRATION_RATE_LIMITER');
 

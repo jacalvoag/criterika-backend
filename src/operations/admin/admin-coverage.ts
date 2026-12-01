@@ -13,6 +13,15 @@ export interface CoverageEvidence {
   rama: string | null;
   pr: string | null;
   evidencia: string | null;
+  /** Whether the code fulfils the contract of the operation, apart from where it runs. */
+  cumplimiento: 'COMPLETO' | 'PARCIAL';
+  /** What is still needed for it to work where it must; required when the fulfilment is partial. */
+  dependencias: string[];
+  /** Where the change stands. Only DESPLEGADO and FUSIONADO mean it is on develop or deployed. */
+  integracion:
+    'EXISTENTE' | 'PR_ABIERTO' | 'FUSIONADO' | 'DESPLEGADO' | 'NO_VERIFICADO';
+  /** Acceptance by the operator in the real environment. */
+  aceptacionOperativa: 'ACEPTADA' | 'PENDIENTE' | 'NO_VERIFICADA';
 }
 export type EvidenceFile = Record<string, CoverageEvidence>;
 export interface CoverageRow {
@@ -175,8 +184,17 @@ export function coverageRows(
   });
 }
 
+/** The administrative closure is declared only when every operation is accepted in the real environment. */
+export function closureDeclared(rows: CoverageRow[]): boolean {
+  return rows.every(
+    (r) => r.registered && r.evidence?.aceptacionOperativa === 'ACEPTADA',
+  );
+}
+
 export function coverageMarkdown(rows: CoverageRow[]): string {
   const done = rows.filter((r) => r.registered).length;
+  const count = (test: (e: CoverageEvidence) => boolean) =>
+    rows.filter((r) => r.registered && r.evidence && test(r.evidence)).length;
   const lines = [
     '# Cobertura de operaciones administrativas',
     '',
@@ -186,8 +204,19 @@ export function coverageMarkdown(rows: CoverageRow[]): string {
     '',
     `Operaciones bajo \`/admin\`: ${rows.length}. Con controlador registrado: ${done}. Pendientes: ${rows.length - done}.`,
     '',
-    '| Método | Ruta relativa a `/api/v1` | Bloque | Estado | Rama / PR | Evidencia |',
-    '| --- | --- | --- | --- | --- | --- |',
+    'Estados que esta matriz distingue; ninguno implica al siguiente:',
+    '',
+    '- **Estado**: la ruta tiene controlador declarado y compuesto en `AppModule`. No dice que el comportamiento esté completo.',
+    '- **Cumplimiento**: `COMPLETO` si el código cubre el contrato de la operación; `PARCIAL` si falta una parte, y entonces `Dependencias` la nombra.',
+    '- **Dependencias**: lo que falta fuera del código (migraciones por aplicar, correo real, almacenamiento real) o paridad pendiente.',
+    '- **Integración**: `EXISTENTE`, `PR_ABIERTO`, `FUSIONADO`, `DESPLEGADO` o `NO_VERIFICADO` (no comprobado desde este entorno).',
+    '- **Aceptación operativa**: `ACEPTADA` solo cuando quien opera el entorno real la verificó; `PENDIENTE` o `NO_VERIFICADA` en otro caso.',
+    '- **Evidencia**: las pruebas incluidas; su resultado está en el informe final, no en esta columna.',
+    '',
+    `Resumen: registradas ${done}; cumplimiento completo ${count((e) => e.cumplimiento === 'COMPLETO')} y parcial ${count((e) => e.cumplimiento === 'PARCIAL')}; con PR abierto ${count((e) => e.integracion === 'PR_ABIERTO')}; desplegadas ${count((e) => e.integracion === 'DESPLEGADO')}; aceptadas operativamente ${count((e) => e.aceptacionOperativa === 'ACEPTADA')}. ${closureDeclared(rows) ? 'Cierre administrativo: todas las operaciones aceptadas.' : 'No se declara el cierre administrativo: hay operaciones sin aceptación operativa.'}`,
+    '',
+    '| Método | Ruta relativa a `/api/v1` | Bloque | Estado | Cumplimiento | Dependencias | Integración | Aceptación operativa | Rama / PR | Evidencia |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ];
   for (const r of rows) {
     const e = r.evidence;
@@ -200,7 +229,7 @@ export function coverageMarkdown(rows: CoverageRow[]): string {
       .filter(Boolean)
       .join(' · ');
     lines.push(
-      `| ${r.method} | \`${r.path}\` | ${e?.bloque ?? '—'} | ${state} | ${where || '—'} | ${e?.evidencia ?? '—'} |`,
+      `| ${r.method} | \`${r.path}\` | ${e?.bloque ?? '—'} | ${state} | ${e?.cumplimiento ?? '—'} | ${e?.dependencias.length ? e.dependencias.join('; ') : '—'} | ${e?.integracion ?? '—'} | ${e?.aceptacionOperativa ?? '—'} | ${where || '—'} | ${e?.evidencia ?? '—'} |`,
     );
   }
   return lines.join('\n') + '\n';

@@ -58,6 +58,14 @@ describe('runAdminWrite', () => {
       replayed: false,
     });
   });
+  it('un saved que fija su propio estado lo confirma en lugar del declarado', async () => {
+    expect(await run({ kind: 'saved', value: { x: 1 }, status: 200 })).toEqual({
+      kind: 'saved',
+      status: 200,
+      body: { x: 1 },
+      replayed: false,
+    });
+  });
   it('deleted confirma 204 sin cuerpo', async () => {
     expect(await run({ kind: 'deleted' })).toEqual({
       kind: 'saved',

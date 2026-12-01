@@ -21,9 +21,11 @@ statements=[
  statement(['s3:ListBucket','s3:ListBucketVersions'],['arn:aws:s3:::'+backups],{'StringLike':{'s3:prefix':[backup_prefix+'*']}}),
  statement(['s3:GetObject','s3:GetObjectVersion','s3:DeleteObject','s3:DeleteObjectVersion'],['arn:aws:s3:::'+data+'/'+file_prefix+'*','arn:aws:s3:::'+backups+'/'+backup_prefix+'*']),
  statement(['s3:GetObject','s3:PutObject'],['arn:aws:s3:::'+ledger+'/ledger/deletions-v1.json']),
+ # Administrative content media (A6): create-only writes under <prefix>media/ of the files bucket; nothing else is writable there.
+ statement(['s3:PutObject'],['arn:aws:s3:::'+data+'/'+file_prefix+'media/*']),
  # RDS describe APIs require *; no write privilege is inferred from metadata discovery.
  statement(['rds:DescribeDBInstances','rds:DescribeDBSnapshots','rds:DescribeDBSnapshotAttributes','rds:DescribeExportTasks'],['*']),
  statement(['rds:DeleteDBSnapshot'],['arn:aws:rds:'+region+':'+account+':snapshot:*'],{'StringEquals':{'aws:ResourceTag/criterika:backup-owner':'criterika'}}),
 ]
-statements.extend([{'Effect':'Deny','Action':['s3:DeleteObject','s3:DeleteObjectVersion'],'Resource':['arn:aws:s3:::'+ledger+'/ledger/deletions-v1.json']},{'Effect':'Deny','Action':['s3:PutObject'],'Resource':['arn:aws:s3:::'+ledger+'/ledger/deletions-v1.json'],'Condition':{'Null':{'s3:if-match':'true','s3:if-none-match':'true'}}},{'Effect':'Deny','Action':['s3:PutBucketVersioning'],'Resource':['arn:aws:s3:::'+ledger]}])
+statements.extend([{'Effect':'Deny','Action':['s3:PutObject'],'Resource':['arn:aws:s3:::'+data+'/'+file_prefix+'media/*'],'Condition':{'Null':{'s3:if-none-match':'true'}}},{'Effect':'Deny','Action':['s3:DeleteObject','s3:DeleteObjectVersion'],'Resource':['arn:aws:s3:::'+ledger+'/ledger/deletions-v1.json']},{'Effect':'Deny','Action':['s3:PutObject'],'Resource':['arn:aws:s3:::'+ledger+'/ledger/deletions-v1.json'],'Condition':{'Null':{'s3:if-match':'true','s3:if-none-match':'true'}}},{'Effect':'Deny','Action':['s3:PutBucketVersioning'],'Resource':['arn:aws:s3:::'+ledger]}])
 print(json.dumps({'Version':'2012-10-17','Statement':statements},indent=2))
