@@ -1,11 +1,18 @@
-import sharp from 'sharp';
+import {
+  MAX_MEDIA_BYTES,
+  MAX_MEDIA_SIDE,
+  type MediaContentType,
+  MediaImageProcessor,
+  MediaRejected,
+  sniffImage,
+} from './media-image-processor.js';
 
 /** OpenAPI `x-contract-decisions.defaultsTecnicos.dimensionImagenMax`. */
-export const MAX_IMAGE_DIMENSION = 4096;
+export const MAX_IMAGE_DIMENSION = MAX_MEDIA_SIDE;
 /** Same ceiling as the multipart limit; nothing larger reaches the decoder. */
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = MAX_MEDIA_BYTES;
 
-export type ImageContentType = 'image/png' | 'image/jpeg' | 'image/webp';
+export type ImageContentType = MediaContentType;
 
 export type ImageInspection =
   | {
@@ -21,73 +28,42 @@ export type ImageInspection =
       reason: 'UNSUPPORTED_TYPE' | 'INVALID_IMAGE' | 'DIMENSIONS_EXCEEDED';
     };
 
-type Failure = Extract<ImageInspection, { ok: false }>;
-const INVALID: Failure = { ok: false, reason: 'INVALID_IMAGE' };
-const TOO_BIG: Failure = { ok: false, reason: 'DIMENSIONS_EXCEEDED' };
-
-const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-const SHARP_FORMAT = {
-  'image/png': 'png',
-  'image/jpeg': 'jpeg',
-  'image/webp': 'webp',
-} as const;
-
-/** Identifies the type by signature, never by name or declared Content-Type. */
-function sniff(bytes: Buffer): ImageContentType | null {
-  if (bytes.length >= 8 && bytes.subarray(0, 8).equals(PNG_SIGNATURE))
-    return 'image/png';
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8)
-    return 'image/jpeg';
-  if (
-    bytes.length >= 12 &&
-    bytes.toString('latin1', 0, 4) === 'RIFF' &&
-    bytes.toString('latin1', 8, 12) === 'WEBP'
-  )
-    return 'image/webp';
-  return null;
-}
-
-function decoder(bytes: Buffer) {
-  return sharp(bytes, {
-    failOn: 'error',
-    limitInputPixels: MAX_IMAGE_DIMENSION * MAX_IMAGE_DIMENSION,
-    pages: 1,
-  });
-}
+/**
+ * Avatars have their own pool so player uploads cannot starve administrative
+ * content uploads (and the other way round). Same per-instance limit of 2.
+ */
+export const avatarImageProcessor = new MediaImageProcessor();
 
 /**
- * Checks signature and size before decoding, then fully decodes with sharp
- * and re-encodes in the same format. The output keeps only the first frame,
- * applies the EXIF orientation and carries no metadata (EXIF/GPS, XMP, ICC,
- * text, comments or trailing bytes). Anything sharp cannot decode is
- * INVALID_IMAGE; a side over 4096 px is DIMENSIONS_EXCEEDED.
+ * Avatar contract on top of the shared content-media processor, which owns
+ * decoding, re-encoding, metadata removal and every limit: 5 MiB in and out,
+ * 4096 px per side (and its pixel product), bounded concurrency and a 15 s
+ * processing timeout. Formats are the same: PNG, JPEG and WebP by signature.
+ *
+ * What differs from content media, on purpose:
+ * - An animated image keeps its first frame instead of being rejected.
+ * - Failures are a result, not an exception, with three reasons only:
+ *   no known signature (empty input included) is UNSUPPORTED_TYPE; a side
+ *   over 4096 px is DIMENSIONS_EXCEEDED; anything else (too many bytes,
+ *   a body that does not match its signature, undecodable data) is
+ *   INVALID_IMAGE. Content media answers with `MediaRejected` codes.
  */
 export async function inspectImage(bytes: Buffer): Promise<ImageInspection> {
-  const contentType = sniff(bytes);
-  if (!contentType) return { ok: false, reason: 'UNSUPPORTED_TYPE' };
-  if (bytes.length > MAX_IMAGE_BYTES) return INVALID;
+  if (!sniffImage(bytes)) return { ok: false, reason: 'UNSUPPORTED_TYPE' };
   try {
-    const meta = await decoder(bytes).metadata();
-    if (meta.format !== SHARP_FORMAT[contentType]) return INVALID;
-    if (
-      (meta.width ?? 0) > MAX_IMAGE_DIMENSION ||
-      (meta.height ?? 0) > MAX_IMAGE_DIMENSION
-    )
-      return TOO_BIG;
-    const { data, info } = await decoder(bytes)
-      .rotate()
-      .toFormat(SHARP_FORMAT[contentType])
-      .toBuffer({ resolveWithObject: true });
+    const image = await avatarImageProcessor.process(bytes, {
+      animated: 'firstFrame',
+    });
     return {
       ok: true,
-      contentType,
-      width: info.width,
-      height: info.height,
-      data,
+      contentType: image.contentType,
+      width: image.width,
+      height: image.height,
+      data: image.bytes,
     };
   } catch (error) {
-    return error instanceof Error && /pixel limit/i.test(error.message)
-      ? TOO_BIG
-      : INVALID;
+    if (error instanceof MediaRejected && error.reason === 'MEDIA_DIMENSIONS')
+      return { ok: false, reason: 'DIMENSIONS_EXCEEDED' };
+    return { ok: false, reason: 'INVALID_IMAGE' };
   }
 }
