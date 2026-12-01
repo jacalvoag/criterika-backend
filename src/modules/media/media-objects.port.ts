@@ -9,6 +9,11 @@ export const MEDIA_OBJECTS = Symbol('criterika.mediaObjects');
 export interface MediaObjects {
   readonly prefix: string;
   /** Creates the object; never overwrites an existing key. */
-  put(key: string, body: Buffer, contentType: string): Promise<void>;
+  put(
+    key: string,
+    body: Buffer,
+    contentType: string,
+    signal?: AbortSignal,
+  ): Promise<void>;
   read(key: string): Promise<Buffer>;
 }

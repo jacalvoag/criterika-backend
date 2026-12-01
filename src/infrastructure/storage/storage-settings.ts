@@ -39,11 +39,13 @@ export function privacyMediaObjects(
     scope.bucket,
     scope.prefix,
   );
+  // Same create-only PUT as the content media, with its abort signal: the
+  // avatar write runs while its reservation is locked and must be bounded.
+  const objects = new S3ObjectStorage(scope.aws, scope.bucket, scope.prefix);
   return {
     prefix: scope.prefix,
-    put: async (key, body, contentType) => {
-      await documents.put(key, body, { create: true }, contentType);
-    },
+    put: (key, body, contentType, signal) =>
+      objects.put(key, body, contentType, signal),
     read: (key) => documents.read(key),
   };
 }

@@ -69,13 +69,15 @@ function setup(overrides: Partial<PlayerMediaDependencies> = {}) {
         (_t: PoolClient, _o: string, file: { bytes: number }, _at: Date) =>
           Promise.resolve({ ...INFO, bytes: file.bytes }),
       ),
+      lockReservation: vi.fn().mockResolvedValue(true),
+      abandonAvatar: vi.fn().mockResolvedValue(undefined),
       activateAvatar: vi.fn().mockResolvedValue('ACTIVATED'),
       removeAvatar: vi.fn().mockResolvedValue(true),
       findReadable: vi.fn().mockResolvedValue(null),
     },
     objects: {
       prefix: 'privacy/',
-      put: vi.fn((key: string, body: Buffer, type: string) => {
+      put: vi.fn((key: string, body: Buffer, type: string, _s?: unknown) => {
         stored.set(key, { body, type });
         return Promise.resolve();
       }),
@@ -114,7 +116,15 @@ describe('PlayerMediaService.replaceAvatar', () => {
       height: 1,
       sha256: sha(saved.body),
     });
-    expect(staged[3]).toEqual(new Date(NOW.getTime() + 60 * 60_000));
+    expect(staged).toHaveLength(3);
+    expect(d.media.lockReservation).toHaveBeenCalledWith(
+      tx,
+      PLAYER.accountId,
+      INFO.id,
+      key,
+    );
+    expect(d.objects.put.mock.calls[0][3]).toBeInstanceOf(AbortSignal);
+    expect(d.media.abandonAvatar).not.toHaveBeenCalled();
     // The key fingerprint is the original upload: same intention, same body.
     expect(d.idempotency.claim).toHaveBeenCalledWith(
       tx,
@@ -199,15 +209,54 @@ describe('PlayerMediaService.replaceAvatar', () => {
     expect(d.media.stageAvatar).toHaveBeenCalledOnce();
     expect(d.media.activateAvatar).not.toHaveBeenCalled();
     expect(d.idempotency.confirm).not.toHaveBeenCalled();
+    expect(d.media.abandonAvatar).toHaveBeenCalledWith(
+      tx,
+      PLAYER.accountId,
+      INFO.id,
+      new Date(NOW.getTime() + 5 * 60_000),
+    );
+  });
+
+  it('reserva ya retirada por mantenimiento: 409 sin escribir', async () => {
+    const { d, service } = setup();
+    d.media.lockReservation.mockResolvedValueOnce(false);
+    expect(await replace(service)).toEqual({
+      kind: 'rejected',
+      code: 'STATE_CONFLICT',
+    });
+    expect(d.objects.put).not.toHaveBeenCalled();
+    expect(d.media.abandonAvatar).toHaveBeenCalledOnce();
+  });
+
+  it('sesión vencida mientras esperaba la reserva: 401 sin escribir', async () => {
+    const { d, service, active } = setup();
+    active
+      .mockResolvedValueOnce(true) // reservation
+      .mockResolvedValueOnce(true) // after the claim
+      .mockResolvedValueOnce(false); // after the reservation lock
+    expect(await replace(service)).toEqual({
+      kind: 'rejected',
+      code: 'AUTHENTICATION_REQUIRED',
+    });
+    expect(d.objects.put).not.toHaveBeenCalled();
+    expect(d.media.activateAvatar).not.toHaveBeenCalled();
+  });
+
+  it('la compensación falla: el resultado no cambia y la reserva queda para el barrido', async () => {
+    const { d, service } = setup();
+    d.objects.put.mockRejectedValueOnce(new Error('acuse perdido'));
+    d.media.abandonAvatar.mockRejectedValueOnce(new Error('base caída'));
+    expect(await replace(service)).toEqual({
+      kind: 'rejected',
+      code: 'SERVICE_UNAVAILABLE',
+    });
   });
 
   it('la intención se resuelve antes de reservar o escribir: el probe va antes que la reserva', async () => {
     const { d, service } = setup();
     await replace(service);
     const probe = d.idempotency.probe.mock.invocationCallOrder[0];
-    expect(probe).toBeLessThan(
-      d.media.stageAvatar.mock.invocationCallOrder[0],
-    );
+    expect(probe).toBeLessThan(d.media.stageAvatar.mock.invocationCallOrder[0]);
     expect(d.idempotency.claim.mock.invocationCallOrder[0]).toBeLessThan(
       d.objects.put.mock.invocationCallOrder[0],
     );
@@ -286,8 +335,9 @@ describe('PlayerMediaService.replaceAvatar', () => {
   it('sesión revocada mientras esperaba bloqueos: 401 y se revierte el cambio', async () => {
     const { d, service, active } = setup();
     active
-      .mockResolvedValueOnce(true) // staging
+      .mockResolvedValueOnce(true) // reservation
       .mockResolvedValueOnce(true) // after the claim
+      .mockResolvedValueOnce(true) // after the reservation lock
       .mockResolvedValueOnce(false); // after the effect
     expect(await replace(service)).toEqual({
       kind: 'rejected',
