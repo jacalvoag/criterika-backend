@@ -1,6 +1,6 @@
 # Avatar y medios protegidos por HTTP (P7, backend)
 
-Implementa `PUT /me/avatar`, `DELETE /me/avatar` y `GET /media/{mediaId}` (prefijo `/api/v1`) para la sesión de jugador. Es la infraestructura de medios única del encargo: A6 todavía no tenía código, así que P7 la crea una vez sobre los adaptadores de `src/infrastructure/storage/` y el worker de purga existente. Las cartas y la evidencia de privacidad (P5) deben reutilizarla, no duplicarla.
+Implementa `PUT /me/avatar`, `DELETE /me/avatar` y `GET /media/{mediaId}` (prefijo `/api/v1`) para la sesión de jugador. Se compone con los medios administrativos de A6 (#116, ver `admin-medios.md`): comparte con ellos los adaptadores de `src/infrastructure/storage/`, el procesador de imágenes y el ciclo de borrado de archivos. La evidencia de privacidad (P5) debe reutilizar las mismas piezas, no duplicarlas.
 
 ## Piezas
 
@@ -8,12 +8,12 @@ Implementa `PUT /me/avatar`, `DELETE /me/avatar` y `GET /media/{mediaId}` (prefi
 | --- | --- |
 | `media/player-media-http.controller.ts` | Entrada HTTP delgada: clave de idempotencia, multipart, cabeceras y traducción a problem+json. |
 | `media/multipart-upload.ts` | Lee un único campo `archivo` sin pasar de 5 MiB + 16 KiB: rechaza un `Content-Length` mayor sin leer y corta un cuerpo real mayor al cruzar el límite. |
-| `media/image-sanitizer.ts` | Identifica PNG, JPEG o WebP por firma, decodifica con `sharp` y vuelve a codificar en el mismo formato, orientada y sin metadatos. |
+| `media/image-sanitizer.ts` | Contrato de avatar sobre `MediaImageProcessor` de A6 (`media-image-processor.ts`), que decodifica y vuelve a codificar; aquí solo se traducen los rechazos y se conserva el primer cuadro de una animación. |
 | `media/player-media.service.ts` | Orden registro → almacenamiento → activación, idempotencia, revalidación de sesión y lectura autorizada. |
 | `media/repositories/player-media.repository.ts` | SQL de `archivos` y `cuentas.avatar_archivo_id`; la regla de lectura vive en una sola consulta. |
 | `media/media-objects.port.ts` | Puerto `MediaObjects` (`put` sin sobrescribir, `read`) y token `MEDIA_OBJECTS`. |
 | `infrastructure/storage/storage-settings.ts` | `privacyMediaObjects(env)`: mismo bucket y prefijo `PRIVACY_S3_*` que la exportación y el worker. |
-| `system/repositories/file-deletion.repository.ts` | El worker de purga también borra avatares pendientes que ninguna cuenta referencia. |
+| `system/repositories/file-deletion.repository.ts` | El ciclo de borrado procesa evidencia de privacidad y medios de contenido de A6 y, además, avatares pendientes que ninguna cuenta referencia. |
 
 ## Almacenamiento y coordinación
 
@@ -27,6 +27,15 @@ SQL y S3 no son una transacción. El reemplazo usa la coordinación de dos fases
 
 Si algo falla entre pasos, la fila queda pendiente y el worker la borra al vencer; un `put` que sí llegó a S3 se borra con ella y uno que no llegó responde `ABSENT`. Si el worker ya reservó la fila, la activación responde 409 y no se pierde el avatar anterior. El avatar vigente nunca entra en la lista del worker, aunque una inconsistencia lo dejara pendiente.
 
+### Condición del worker
+
+`listDue` y `countHeld` usan una sola condición, `DELETABLE`, que suma las dos reglas sin que una sustituya a la otra:
+
+- `uso IN ('EVIDENCIA_PRIVACIDAD','CARTA_BASE','EVOLUCION','ILUSTRACION_UNIDAD')`: evidencia y medios de contenido de A6. Su programación (eliminación administrativa y barrido de medios sin uso o de reservas abandonadas) ya comprobó las referencias bajo bloqueo.
+- `uso = 'AVATAR'` sin ninguna `cuentas.avatar_archivo_id` que lo apunte: reemplazados, retirados o nunca confirmados. La referencia se vuelve a comprobar al borrar, así que el avatar vigente queda protegido.
+
+Sobre ambas siguen aplicando el plazo, la reserva, los bloqueos de retención y el registro de fallos (`FILE_STORAGE_DELETE_FAILED`, retenidos en `held`). `requestDeletion` sigue programando solo evidencia de privacidad. Ni el barrido de A6 (solo `ACTIVO` o `REGISTRADO` de contenido) ni su eliminación administrativa (404 para `AVATAR`) tocan avatares.
+
 ## Validación de la imagen
 
 Antes de decodificar:
@@ -34,11 +43,20 @@ Antes de decodificar:
 - Tipo por firma. Nombre, extensión y `Content-Type` de la parte se ignoran. Otro contenido (PDF, GIF, SVG): 415.
 - Tamaño: más de 5 MiB es 413 en el multipart; el sanitizador tampoco decodifica nada mayor.
 
-Decodificación con `sharp` (`failOn: 'error'`, `limitInputPixels` de 4096 x 4096, solo el primer cuadro):
+Decodificación con el `MediaImageProcessor` de A6 (`failOn: 'error'`, `limitInputPixels` de 4096 x 4096, 15 s de procesamiento, `sharp` sin caché y con un hilo, dos procesos simultáneos por instancia). El avatar usa su propia instancia (`avatarImageProcessor`), así que las cargas de jugadores y las administrativas no se bloquean entre sí:
 
 - Lo que `sharp` no puede decodificar, o cuyo formato real no coincide con la firma: 422 `IMAGE_INVALID`.
-- Un lado mayor a 4096 o más píxeles que el límite: 422 `IMAGE_DIMENSIONS_EXCEEDED`. Los lados se leen del encabezado antes de decodificar los píxeles.
-- `rotate()` aplica la orientación EXIF y luego la imagen se vuelve a codificar en el mismo formato (PNG, JPEG o WebP), sin metadatos: sin EXIF/GPS, XMP, ICC, texto ni comentarios. Lo posterior al marcador final (por ejemplo un ZIP o script pegado) no sobrevive. Una imagen animada conserva solo el primer cuadro; WebP y PNG conservan el canal alfa.
+- Un lado mayor a 4096: 422 `IMAGE_DIMENSIONS_EXCEEDED`. Los lados se leen del encabezado antes de decodificar los píxeles.
+- `rotate()` aplica la orientación EXIF y luego la imagen se vuelve a codificar en el mismo formato (PNG con compresión 9, JPEG y WebP con calidad 90), sin metadatos: sin EXIF/GPS, XMP, ICC, texto ni comentarios. Lo posterior al marcador final (por ejemplo un ZIP o script pegado) no sobrevive. WebP y PNG conservan el canal alfa. El resultado tampoco puede pasar de 5 MiB.
+
+Diferencias de contrato con los medios de contenido (las dos usan los mismos límites de bytes y píxeles y los mismos formatos):
+
+| | Avatar (`inspectImage`) | Contenido (`MediaImageProcessor.process`) |
+| --- | --- | --- |
+| Imagen animada | Conserva el primer cuadro (`animated: 'firstFrame'`) | Rechazo `MEDIA_ANIMATED` |
+| Forma del rechazo | Resultado con `UNSUPPORTED_TYPE`, `INVALID_IMAGE` o `DIMENSIONS_EXCEEDED` | Excepción `MediaRejected` con código HTTP y motivo |
+| Vacío o sin firma conocida | `UNSUPPORTED_TYPE` (415) | Vacío: `MEDIA_EMPTY` (422); sin firma: 415 |
+| Más de 5 MiB | `INVALID_IMAGE` (el multipart ya respondió 413 antes) | `PAYLOAD_TOO_LARGE` (413) |
 
 ## Lectura: `GET /media/{mediaId}`
 
@@ -75,15 +93,15 @@ Límites por dirección y minuto: carga y retiro 20; lectura 240 (una pantalla d
 
 ## Validación local
 
-- Unitarias: `npx vitest run src/modules/media`.
-- PostgreSQL 18 local desechable con el login limitado de la aplicación: `npm run test:persistence -- database/tests/avatar-medios.integration.ts database/tests/borrado-archivos.integration.ts`.
+- Unitarias: `npx vitest run src/modules/media src/modules/system`.
+- PostgreSQL 18 local desechable con el login limitado de la aplicación: `npm run test:persistence -- database/tests/avatar-medios.integration.ts database/tests/avatar-concurrencia.integration.ts database/tests/borrado-archivos.integration.ts`. `avatar-medios` incluye la regresión conjunta: un medio administrativo programado por la ruta de A6 y un avatar reemplazado se borran en el mismo ciclo, mientras el avatar vigente y la imagen base de una carta siguen `ACTIVO` y sin llamada al almacenamiento.
 - HTTP con `AppModule`, guards y PostgreSQL reales: `AVATAR_HTTP_TEST=1 npm run test:e2e -- test/player-avatar-postgres.e2e-spec.ts`. Es la única prueba con un doble: `MEDIA_OBJECTS` en memoria en lugar de S3.
+- Medios administrativos de A6: `ADMIN_MEDIA_HTTP_TEST=1 npm run test:e2e -- test/admin-media-postgres.e2e-spec.ts`. Exige la base desechable con la migración 0011 registrada.
 
 No se probó contra RDS ni contra el bucket real, y no se ejecutó el worker contra S3.
 
 ## Pendiente
 
 - Acceso `ADMINISTRADOR` a `/media/{mediaId}` (gestión de contenido y expedientes) con la autorización administrativa de A6/A9.
-- Carga administrativa `POST /admin/media` y borrado de medios no usados (A6), reutilizando este puerto y el sanitizador.
 - Adjuntos de evidencia (P5): el contrato es distinto (PDF, 10 MiB, cinco por solicitud); debe reutilizar `MediaObjects`, el lector multipart y la regla de lectura, no otro almacenamiento.
 - Aceptación en AWS para José: con `PRIVACY_S3_BUCKET`, `PRIVACY_S3_PREFIX` y `AWS_REGION` del despliegue, cargar un PNG con EXIF desde una cuenta ficticia, comprobar que el objeto existe bajo `media/avatar/`, que `GET /media/{id}` devuelve la imagen sin EXIF, reemplazarla, esperar el ciclo de `maintenance:purge` y comprobar que el objeto anterior y sus versiones desaparecieron.
