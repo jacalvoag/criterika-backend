@@ -2,7 +2,7 @@
 
 Fecha: 15 de noviembre de 2026.
 
-**Resultado: 34 pruebas ejecutadas, 0 fallos y 0 errores.**
+**Resultado: 48 pruebas ejecutadas, 0 fallos y 0 errores** (PostgreSQL 18.6 desechable, migraciones 0001 a 0011, incluida la cobertura de `registrar_acceso_datos_personales`).
 
 Motor: PostgreSQL 18.6 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 14.2.1 20250110 (Red Hat 14.2.1-11), 64-bit.
 

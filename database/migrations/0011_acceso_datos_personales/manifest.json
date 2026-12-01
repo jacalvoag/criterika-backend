@@ -1,0 +1,11 @@
+{
+  "version": "0011",
+  "description": "Registro auditado del acceso a datos personales",
+  "files": [
+    {
+      "path": "migrations/0011_acceso_datos_personales/00_registro_acceso.sql",
+      "sha256": "10beda4392ec665683bd834b74806dca12b3e02b2041c7d1798c16cfa3a473d8"
+    }
+  ],
+  "checksum": "627ee3f6075b4be538b17496b54708c860a61753370b91e4681b9450c3f4933a"
+}

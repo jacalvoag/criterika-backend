@@ -121,6 +121,71 @@ it('rectifica solo los campos aprobados, audita y repite sin otro efecto', async
     ),
   ).toBe(1);
 });
+it('un bloqueo vigente mantiene abierta la ejecución del operador y se cierra al vencer sin repetir efectos', async () => {
+  const r = await cases.receive(admin, {
+    accountId: player,
+    type: 'RECTIFICACION',
+    description: 'Petición ficticia con conservación justificada.',
+    rectifications: { nombre: 'Nombre con bloqueo' },
+  });
+  await cases.verifyIdentity(
+    admin,
+    r.id,
+    'Acreditación ficticia contrastada presencialmente, sin documentos copiados.',
+  );
+  await operator.query(
+    `INSERT INTO criterika.resoluciones_privacidad(solicitud_id,resultado,motivo_privado,fundamento,rectificaciones_aprobadas,datos_conservados,bloqueo_hasta)
+       SELECT id,'PROCEDENTE','Motivo ficticio','Fundamento ficticio',rectificaciones_solicitadas,'["dato"]'::jsonb,now()+interval '3 seconds'
+         FROM criterika.solicitudes_privacidad WHERE id=$1`,
+    [r.id],
+  );
+  await operator.query(
+    "UPDATE criterika.solicitudes_privacidad SET estado='RESUELTA',version=version+1 WHERE id=$1",
+    [r.id],
+  );
+  const state = async () =>
+    (
+      await operator.query(
+        `SELECT s.estado,e.estado AS ejecucion,
+                (SELECT estado FROM criterika.pasos_ejecucion_privacidad p WHERE p.ejecucion_id=e.id AND p.tipo='BLOQUEO_JUSTIFICADO') AS bloqueo,
+                (SELECT count(*)::int FROM criterika.comunicaciones_privacidad c WHERE c.solicitud_id=s.id) AS avisos
+           FROM criterika.solicitudes_privacidad s JOIN criterika.ejecuciones_privacidad e ON e.solicitud_id=s.id WHERE s.id=$1`,
+        [r.id],
+      )
+    ).rows[0];
+  expect(
+    await cases.execute(
+      admin,
+      r.id,
+      'Resolución notificada, referencia ficticia.',
+    ),
+  ).toEqual({ status: 'EN_EJECUCION' });
+  const held = await state();
+  expect(held).toEqual({
+    estado: 'EN_EJECUCION',
+    ejecucion: 'EN_PROCESO',
+    bloqueo: 'BLOQUEADO',
+    avisos: 1,
+  });
+  expect(
+    await cases.execute(admin, r.id, 'Reintento durante el bloqueo, ficticio.'),
+  ).toEqual({ status: 'EN_EJECUCION' });
+  expect(await state()).toEqual(held);
+  await new Promise((resolve) => setTimeout(resolve, 3300));
+  expect(
+    await cases.execute(
+      admin,
+      r.id,
+      'Reintento tras el vencimiento, ficticio.',
+    ),
+  ).toEqual({ status: 'COMPLETADA' });
+  expect(await state()).toEqual({
+    estado: 'COMPLETADA',
+    ejecucion: 'COMPLETADA',
+    bloqueo: 'COMPLETADO',
+    avisos: 1,
+  });
+});
 it('cancela por fases, espera al proveedor y conserva el control externo tras el borrado físico', async () => {
   const id = await approved('CANCELACION');
   const fileId = randomUUID();

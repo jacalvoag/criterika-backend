@@ -23,7 +23,7 @@ import { setSession } from './session-principal.js';
 
 const ADMIN = Symbol('criterika.verifiedAdmin');
 type AdminRequest = Request & { [ADMIN]?: VerifiedAdmin };
-const REQUIRED_PERMISSION = 'criterika.requiredAdminPermission';
+export const REQUIRED_PERMISSION = 'criterika.requiredAdminPermission';
 
 /** Verifies identity and administrator role only; AdminPermissionGuard checks the permission. */
 @Injectable()

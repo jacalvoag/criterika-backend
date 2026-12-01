@@ -12,6 +12,22 @@ const protection = new SecurityMailProtection(
   Buffer.alloc(32, 2),
 );
 
+describe('composeSecurityMail de la rectificación de correo', () => {
+  it('explica que el correo actual no cambia hasta confirmar y contiene el token', () => {
+    const token = `${'a'.repeat(8)}-0000-0000-0000-000000000000.${'B'.repeat(43)}`;
+    const m = composeSecurityMail({
+      kind: 'EMAIL_RECTIFICATION',
+      challengeId: 'a'.repeat(8) + '-0000-0000-0000-000000000000',
+      destinationEmail: 'nuevo@example.invalid',
+      token,
+      expiresAt: new Date('2026-11-28T12:10:00Z'),
+    });
+    expect(m.subject).toContain('nuevo correo');
+    expect(m.text).toContain(token);
+    expect(m.text).toContain('correo actual no cambia');
+  });
+});
+
 describe('composeSecurityMail', () => {
   it('recuperación: código legible de seis dígitos, vigencia y sin enlace', () => {
     const m = composeSecurityMail({
