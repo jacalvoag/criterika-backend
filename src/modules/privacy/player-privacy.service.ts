@@ -75,7 +75,7 @@ export interface PlayerPrivacyDependencies {
       accountId: string,
       limit: number,
       afterId?: string,
-    ): Promise<{ items: PrivacyRequestView[]; nextId: string | null }>;
+    ): Promise<{ items: PrivacyRequestView[]; nextId: string | null } | null>;
     findOwned(
       tx: PoolClient,
       accountId: string,
@@ -195,6 +195,7 @@ export class PlayerPrivacyService {
         limit.value,
         cursor.afterId,
       );
+      if (!page) return { kind: 'rejected', code: 'INVALID_CURSOR' } as const;
       return {
         kind: 'page',
         page: {
