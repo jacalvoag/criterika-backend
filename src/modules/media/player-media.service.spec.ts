@@ -60,6 +60,7 @@ function setup(overrides: Partial<PlayerMediaDependencies> = {}) {
       isOwnedActive: active,
     },
     idempotency: {
+      probe: vi.fn().mockResolvedValue({ kind: 'UNKNOWN' }),
       claim: vi.fn().mockResolvedValue({ kind: 'NEW', id: 'claim-1' }),
       confirm: vi.fn().mockResolvedValue(undefined),
     },
@@ -188,7 +189,7 @@ describe('PlayerMediaService.replaceAvatar', () => {
     expect(d.objects.put).not.toHaveBeenCalled();
   });
 
-  it('fallo al subir: 503 y la clave no se reclama; el registro pendiente queda para el worker', async () => {
+  it('fallo al subir: 503 sin activar ni confirmar; la reserva queda para la limpieza', async () => {
     const { d, service } = setup();
     d.objects.put.mockRejectedValueOnce(new Error('S3 caído'));
     expect(await replace(service)).toEqual({
@@ -196,10 +197,55 @@ describe('PlayerMediaService.replaceAvatar', () => {
       code: 'SERVICE_UNAVAILABLE',
     });
     expect(d.media.stageAvatar).toHaveBeenCalledOnce();
+    expect(d.media.activateAvatar).not.toHaveBeenCalled();
+    expect(d.idempotency.confirm).not.toHaveBeenCalled();
+  });
+
+  it('la intención se resuelve antes de reservar o escribir: el probe va antes que la reserva', async () => {
+    const { d, service } = setup();
+    await replace(service);
+    const probe = d.idempotency.probe.mock.invocationCallOrder[0];
+    expect(probe).toBeLessThan(
+      d.media.stageAvatar.mock.invocationCallOrder[0],
+    );
+    expect(d.idempotency.claim.mock.invocationCallOrder[0]).toBeLessThan(
+      d.objects.put.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('clave ya confirmada: el mismo recibo sin reserva ni escritura', async () => {
+    const { d, service } = setup();
+    d.idempotency.probe.mockResolvedValueOnce({
+      kind: 'REPLAY',
+      codigoHttp: 200,
+      respuesta: INFO,
+    });
+    expect(await replace(service)).toEqual({
+      kind: 'replaced',
+      media: INFO,
+      replayed: true,
+    });
+    expect(d.media.stageAvatar).not.toHaveBeenCalled();
+    expect(d.objects.put).not.toHaveBeenCalled();
     expect(d.idempotency.claim).not.toHaveBeenCalled();
   });
 
-  it('repetición de la misma intención: respuesta guardada sin activar otra vez', async () => {
+  it.each([
+    ['MISMATCH', 'IDEMPOTENCY_KEY_REUSED'],
+    ['IN_PROGRESS', 'REQUEST_IN_PROGRESS'],
+    ['EXPIRED', 'STATE_CONFLICT'],
+  ])(
+    'clave conocida %s antes de reservar: %s sin reserva ni escritura',
+    async (kind, code) => {
+      const { d, service } = setup();
+      d.idempotency.probe.mockResolvedValueOnce({ kind });
+      expect(await replace(service)).toEqual({ kind: 'rejected', code });
+      expect(d.media.stageAvatar).not.toHaveBeenCalled();
+      expect(d.objects.put).not.toHaveBeenCalled();
+    },
+  );
+
+  it('repetición concurrente al reclamar: respuesta guardada sin escribir ni activar', async () => {
     const { d, service } = setup();
     d.idempotency.claim.mockResolvedValueOnce({
       kind: 'REPLAY',
@@ -211,6 +257,7 @@ describe('PlayerMediaService.replaceAvatar', () => {
       media: INFO,
       replayed: true,
     });
+    expect(d.objects.put).not.toHaveBeenCalled();
     expect(d.media.activateAvatar).not.toHaveBeenCalled();
     expect(d.idempotency.confirm).not.toHaveBeenCalled();
   });
