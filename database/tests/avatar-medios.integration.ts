@@ -3,9 +3,14 @@ import { playerPersistenceFixture } from './helpers/player-persistence.fixture.j
 import { PostgresFileDeletionRepository } from '../../src/modules/system/repositories/file-deletion.repository.js';
 import { TransactionRunner } from '../../src/database/transaction-runner.js';
 import { PostgresPlayerMediaRepository } from '../../src/modules/media/repositories/player-media.repository.js';
+import { PostgresAdminMediaRepository } from '../../src/modules/media/repositories/admin-media.repository.js';
+import { FileDeletionService } from '../../src/modules/system/file-deletion.service.js';
+import type { ObjectStorage } from '../../src/modules/system/object-storage.port.js';
+import type { PoolClient } from 'pg';
 
 const h = playerPersistenceFixture();
 const media = new PostgresPlayerMediaRepository();
+const adminMedia = new PostgresAdminMediaRepository();
 const deletion = new PostgresFileDeletionRepository();
 const maintenance = new TransactionRunner(h.operator);
 const minute = 60_000;
@@ -161,6 +166,66 @@ describe('avatar del jugador en archivos y cuentas', () => {
     const ids = due.map((file) => file.id);
     expect(ids).toEqual(expect.arrayContaining([abandoned.id, old.id]));
     expect(ids).not.toContain(current.id);
+  });
+
+  it('un ciclo borra a la vez un medio administrativo y un avatar no vigente, y conserva lo referenciado', async () => {
+    const now = new Date();
+    const run = <T>(work: (tx: PoolClient) => Promise<T>) =>
+      maintenance.run(
+        { tipo: 'MANTENIMIENTO', requestId: randomUUID(), motivo: 'Prueba' },
+        work,
+      );
+    // Content media without references, scheduled by the administrative path.
+    const content = randomUUID();
+    await run((tx) =>
+      tx.query(
+        `INSERT INTO criterika.archivos
+         (id,clave_objeto,uso,tipo_contenido,bytes,sha256,estado)
+         VALUES ($1,$2,'CARTA_BASE','image/png',1000,$3,'ACTIVO')`,
+        [content, `privacy/media/content/${content}`, Buffer.alloc(32, 9)],
+      ),
+    );
+    await run(async (tx) => {
+      expect(await adminMedia.lockDeletable(tx, content)).toBe(true);
+      expect(await adminMedia.isReferenced(tx, content)).toBe(false);
+      await adminMedia.scheduleDeletion(tx, content, now);
+    });
+    // A replaced avatar: the account now points to `current`.
+    const old = await stagedAvatar();
+    const current = await stagedAvatar();
+    await h.own((tx) => media.activateAvatar(tx, h.player, old.id, now));
+    await h.own((tx) => media.activateAvatar(tx, h.player, current.id, now));
+    const keys = new Map(
+      (
+        await h.operator.query<{ id: string; clave_objeto: string }>(
+          'SELECT id,clave_objeto FROM criterika.archivos WHERE id = ANY($1::uuid[])',
+          [[content, old.id, current.id, BASE_IMAGE]],
+        )
+      ).rows.map((r) => [r.id, r.clave_objeto]),
+    );
+    const deleted: string[] = [];
+    const storage: ObjectStorage = {
+      delete: (key) => {
+        deleted.push(key);
+        return Promise.resolve('DELETED');
+      },
+    };
+    const service = new FileDeletionService(maintenance, deletion, storage);
+    const result = await service.cycle(
+      50,
+      () => new Date(now.getTime() + 10 * minute),
+    );
+    expect(result).toMatchObject({ partial: false, failures: [] });
+    expect(deleted).toEqual(
+      expect.arrayContaining([keys.get(content), keys.get(old.id)]),
+    );
+    expect(deleted).not.toContain(keys.get(current.id));
+    expect(deleted).not.toContain(keys.get(BASE_IMAGE));
+    expect((await row(content)).estado).toBe('BORRADO');
+    expect((await row(old.id)).estado).toBe('BORRADO');
+    expect((await row(current.id)).estado).toBe('ACTIVO');
+    expect((await row(BASE_IMAGE)).estado).toBe('ACTIVO');
+    expect((await account()).avatar).toBe(current.id);
   });
 });
 
