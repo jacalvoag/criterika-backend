@@ -16,8 +16,14 @@ import type {
 export const AVATAR_ROUTE = '/api/v1/me/avatar';
 /** OpenAPI `x-contract-decisions.defaultsTecnicos.avatarMaxBytes`. */
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
-/** An unconfirmed upload is purged after this wait. */
-export const AVATAR_STAGING_MS = 60 * 60_000;
+/** The object write is bounded while it holds the reservation lock. */
+export const AVATAR_PUT_TIMEOUT_MS = 20_000;
+/**
+ * An abandoned reservation waits this long before the deletion worker may
+ * take it. Longer than the PUT timeout, as in A6: a write the storage still
+ * holds cannot land after the cleanup.
+ */
+export const AVATAR_ABANDON_GRACE_MS = 5 * 60_000;
 
 export type MediaRejectionCode =
   | 'AUTHENTICATION_REQUIRED'
@@ -98,8 +104,19 @@ export interface PlayerMediaDependencies {
       tx: PoolClient,
       ownerId: string,
       file: NewAvatarFile,
-      discardAfter: Date,
     ): Promise<MediaInfoView>;
+    lockReservation(
+      tx: PoolClient,
+      ownerId: string,
+      fileId: string,
+      objectKey: string,
+    ): Promise<boolean>;
+    abandonAvatar(
+      tx: PoolClient,
+      ownerId: string,
+      fileId: string,
+      notBefore: Date,
+    ): Promise<void>;
     activateAvatar(
       tx: PoolClient,
       ownerId: string,
@@ -152,9 +169,12 @@ const IMAGE_ERRORS: Record<
  *    another file, in progress) answers without a reservation or a write.
  * 2. An unknown key commits a reservation row with the object key, so any
  *    object whose outcome is uncertain stays locatable by the cleanup.
- * 3. The transaction that claims the key writes the object, activates the
- *    file, re-checks the session and stores the answer. A concurrent twin
- *    waits on the claim and replays instead of writing.
+ * 3. The transaction that claims the key locks the reservation, checks the
+ *    session again with a new instant, writes the object, activates the file
+ *    and stores the answer. A concurrent twin waits on the claim and replays
+ *    instead of writing; a reservation maintenance already retired is never
+ *    written.
+ * 4. Unless the upload was confirmed, the reservation is handed to cleanup.
  */
 export class PlayerMediaService {
   constructor(private readonly d: PlayerMediaDependencies) {}
@@ -209,29 +229,78 @@ export class PlayerMediaService {
     const intent = await this.reserve(player, input, body, file);
     if (intent.kind !== 'staged') return this.finish(intent);
     const staged = intent.media;
-    const result = await this.idempotent(
-      player,
-      'PUT',
-      input,
-      body,
-      async (tx) => {
-        // The key is claimed: a replay or a concurrent twin never gets here.
-        try {
-          await objects.put(file.objectKey, image.data, image.contentType);
-        } catch {
-          throw new Rejection('SERVICE_UNAVAILABLE');
-        }
-        const activated = await this.d.media.activateAvatar(
+    let confirmed = false;
+    try {
+      const result = await this.idempotent(
+        player,
+        'PUT',
+        input,
+        body,
+        async (tx) => {
+          // The key is claimed: a replay or a concurrent twin never gets here.
+          // The reservation stays locked until the commit, so the sweep skips
+          // it; if maintenance already retired it, nothing is written.
+          if (
+            !(await this.d.media.lockReservation(
+              tx,
+              player.accountId,
+              staged.id,
+              file.objectKey,
+            ))
+          )
+            throw new Rejection('STATE_CONFLICT');
+          // That lock can wait: check the session again with a new instant.
+          if (!(await this.active(tx, player)))
+            throw new Rejection('AUTHENTICATION_REQUIRED');
+          try {
+            await objects.put(
+              file.objectKey,
+              image.data,
+              image.contentType,
+              AbortSignal.timeout(AVATAR_PUT_TIMEOUT_MS),
+            );
+          } catch {
+            throw new Rejection('SERVICE_UNAVAILABLE');
+          }
+          const activated = await this.d.media.activateAvatar(
+            tx,
+            player.accountId,
+            staged.id,
+            this.clock(),
+          );
+          if (activated !== 'ACTIVATED') throw new Rejection('STATE_CONFLICT');
+          return { status: 200, body: staged };
+        },
+      );
+      confirmed = result.kind === 'done' && !result.replayed;
+      return this.finish(result);
+    } finally {
+      if (!confirmed) await this.abandon(player, input.requestId, staged.id);
+    }
+  }
+
+  /**
+   * Best effort. Only a reservation still `REGISTRADO` moves, so a confirmed
+   * avatar whose COMMIT answer was lost is kept. When this fails the row stays
+   * `REGISTRADO` with its object key and the retention sweep takes it.
+   */
+  private async abandon(
+    player: VerifiedPlayer,
+    requestId: string,
+    fileId: string,
+  ) {
+    try {
+      await this.d.runner.run(this.context(player, requestId), (tx) =>
+        this.d.media.abandonAvatar(
           tx,
           player.accountId,
-          staged.id,
-          this.clock(),
-        );
-        if (activated !== 'ACTIVATED') throw new Rejection('STATE_CONFLICT');
-        return { status: 200, body: staged };
-      },
-    );
-    return this.finish(result);
+          fileId,
+          new Date(this.clock().getTime() + AVATAR_ABANDON_GRACE_MS),
+        ),
+      );
+    } catch {
+      // The stale-reservation sweep is the backstop.
+    }
   }
 
   private finish(
@@ -284,7 +353,6 @@ export class PlayerMediaService {
             tx,
             player.accountId,
             file,
-            new Date(this.clock().getTime() + AVATAR_STAGING_MS),
           );
           return { kind: 'staged', media } as const;
         },
@@ -311,12 +379,15 @@ export class PlayerMediaService {
   }
 
   /** A key that already exists never starts the effect again. */
-  private recognized(
-    claim: Exclude<IdempotencyClaim, { kind: 'NEW' }>,
-  ): { kind: 'done'; body: unknown; replayed: true } {
+  private recognized(claim: Exclude<IdempotencyClaim, { kind: 'NEW' }>): {
+    kind: 'done';
+    body: unknown;
+    replayed: true;
+  } {
     if (claim.kind === 'REPLAY')
       return { kind: 'done', body: claim.respuesta, replayed: true };
-    if (claim.kind === 'MISMATCH') throw new Rejection('IDEMPOTENCY_KEY_REUSED');
+    if (claim.kind === 'MISMATCH')
+      throw new Rejection('IDEMPOTENCY_KEY_REUSED');
     if (claim.kind === 'IN_PROGRESS')
       throw new Rejection('REQUEST_IN_PROGRESS');
     throw new Rejection('STATE_CONFLICT');

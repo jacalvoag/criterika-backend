@@ -132,13 +132,14 @@ describe('avatar con esperas reales de bloqueo en PostgreSQL', () => {
     const ids = new Set(done.map((r) => r.media.id));
     expect(ids.size).toBe(1);
     expect(await avatar()).toBe([...ids][0]);
-    // The losing upload stays pending with a deadline for the purge worker.
+    // A twin that reserved before the winner confirmed hands its reservation
+    // to cleanup; one that arrived later replayed without reserving.
     const files = await h.operator.query<{ estado: string }>(
       "SELECT estado FROM criterika.archivos WHERE uso='AVATAR' ORDER BY estado",
     );
-    expect(files.rows.map((r) => r.estado)).toEqual([
-      'ACTIVO',
-      'PENDIENTE_BORRADO',
-    ]);
+    const states = files.rows.map((r) => r.estado);
+    expect(states[0]).toBe('ACTIVO');
+    expect(states.slice(1).every((s) => s === 'PENDIENTE_BORRADO')).toBe(true);
+    expect(states.length).toBeLessThanOrEqual(2);
   });
 });

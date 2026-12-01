@@ -58,23 +58,33 @@ const READABLE = `a.estado='ACTIVO' AND (
 
 /**
  * Avatar rows in `archivos` and the account reference. SQL and object storage
- * are not one transaction, so a new avatar is first registered as
- * `PENDIENTE_BORRADO` with a deadline: if the upload or the confirmation never
- * happens, the existing purge worker deletes it like any other pending file.
- * Confirmation turns it `ACTIVO`; a replaced or removed avatar goes back to
- * `PENDIENTE_BORRADO` and the same worker removes its binary.
+ * are not one transaction; the protocol is the one of the administrative
+ * media (A6):
+ *
+ * - A new avatar is reserved as `REGISTRADO` with its object key before any
+ *   binary is written. Whatever happens next, cleanup finds the object
+ *   through that row.
+ * - The upload locks the reservation (FOR UPDATE) for the whole write and
+ *   activates it in the same transaction. The retention sweep takes stale
+ *   reservations with FOR UPDATE SKIP LOCKED, so it never retires one that is
+ *   being written; once it retired one, the lock finds nothing and no write
+ *   starts.
+ * - An unconfirmed reservation is handed to the file deletion worker as
+ *   `PENDIENTE_BORRADO`, only while it is still `REGISTRADO`, so a confirmed
+ *   avatar whose COMMIT answer was lost is never retired.
+ * - A replaced or removed avatar goes back to `PENDIENTE_BORRADO` and the same
+ *   worker removes its binary.
  */
 export class PostgresPlayerMediaRepository {
   async stageAvatar(
     tx: PoolClient,
     ownerId: string,
     file: NewAvatarFile,
-    discardAfter: Date,
   ): Promise<MediaInfoView> {
     const { rows } = await tx.query<InfoRow>(
       `INSERT INTO criterika.archivos
-       (clave_objeto,uso,propietario_cuenta_id,tipo_contenido,bytes,ancho,alto,sha256,estado,eliminar_despues_de)
-       VALUES ($1,'AVATAR',$2,$3,$4,$5,$6,$7,'PENDIENTE_BORRADO',$8) RETURNING ${INFO}`,
+       (clave_objeto,uso,propietario_cuenta_id,tipo_contenido,bytes,ancho,alto,sha256,estado)
+       VALUES ($1,'AVATAR',$2,$3,$4,$5,$6,$7,'REGISTRADO') RETURNING ${INFO}`,
       [
         file.objectKey,
         ownerId,
@@ -83,16 +93,51 @@ export class PostgresPlayerMediaRepository {
         file.width,
         file.height,
         file.sha256,
-        discardAfter,
       ],
     );
     return view(rows[0]);
   }
 
   /**
-   * The caller already holds the account row lock. GONE: the file is not this
-   * owner's, its deadline passed, the purge worker reserved it or it was
-   * already confirmed.
+   * Holds the reservation until the transaction ends. False when the sweep or
+   * an abandon already changed it: then nothing may be written.
+   */
+  async lockReservation(
+    tx: PoolClient,
+    ownerId: string,
+    fileId: string,
+    objectKey: string,
+  ): Promise<boolean> {
+    const { rowCount } = await tx.query(
+      `SELECT 1 FROM criterika.archivos
+       WHERE id=$1 AND propietario_cuenta_id=$2 AND uso='AVATAR'
+         AND estado='REGISTRADO' AND clave_objeto=$3
+       FOR UPDATE`,
+      [fileId, ownerId, objectKey],
+    );
+    return rowCount === 1;
+  }
+
+  /**
+   * Hands an unconfirmed reservation to the deletion worker after `notBefore`.
+   * Conditional on `REGISTRADO`: it never touches a confirmed avatar.
+   */
+  async abandonAvatar(
+    tx: PoolClient,
+    ownerId: string,
+    fileId: string,
+    notBefore: Date,
+  ): Promise<void> {
+    await tx.query(
+      `UPDATE criterika.archivos SET estado='PENDIENTE_BORRADO',eliminar_despues_de=$3
+       WHERE id=$1 AND propietario_cuenta_id=$2 AND uso='AVATAR' AND estado='REGISTRADO'`,
+      [fileId, ownerId, notBefore],
+    );
+  }
+
+  /**
+   * The caller already holds the account row lock and the reservation lock.
+   * GONE: the file is not this owner's or is no longer a reservation.
    */
   async activateAvatar(
     tx: PoolClient,
@@ -102,9 +147,8 @@ export class PostgresPlayerMediaRepository {
   ): Promise<'ACTIVATED' | 'GONE'> {
     const activated = await tx.query(
       `UPDATE criterika.archivos SET estado='ACTIVO',eliminar_despues_de=NULL
-       WHERE id=$1 AND propietario_cuenta_id=$2 AND uso='AVATAR' AND estado='PENDIENTE_BORRADO'
-         AND reserva_borrado IS NULL AND eliminar_despues_de>$3`,
-      [fileId, ownerId, now],
+       WHERE id=$1 AND propietario_cuenta_id=$2 AND uso='AVATAR' AND estado='REGISTRADO'`,
+      [fileId, ownerId],
     );
     if (activated.rowCount !== 1) return 'GONE';
     const previous = await this.swap(tx, ownerId, fileId);

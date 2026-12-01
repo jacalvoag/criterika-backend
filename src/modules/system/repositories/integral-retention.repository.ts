@@ -8,6 +8,16 @@ import { PersistenceInvariantError } from '../../../database/persistence-values.
 import { retentionGate } from '../../../database/retention-gate.js';
 export { retentionGate } from '../../../database/retention-gate.js';
 const MEDIA_USES = `('CARTA_BASE','EVOLUCION','ILUSTRACION_UNIDAD')`;
+/**
+ * Unused content media, and avatar reservations never confirmed. An avatar
+ * is only `REGISTRADO` while its upload runs; a confirmed one is `ACTIVO`
+ * and a replaced one is already `PENDIENTE_BORRADO`, so only the stale
+ * reservation is added here.
+ */
+const STALE_MEDIA = `((a.uso IN ${MEDIA_USES}
+    AND ((a.estado='REGISTRADO' AND a.creado_en<=$1::timestamptz-interval '1 hour')
+      OR (a.estado='ACTIVO' AND a.creado_en<=$1::timestamptz-interval '24 hours')))
+  OR (a.uso='AVATAR' AND a.estado='REGISTRADO' AND a.creado_en<=$1::timestamptz-interval '1 hour'))`;
 function input(at: Date, limit: number) {
   if (
     !Number.isFinite(+at) ||
@@ -100,12 +110,16 @@ export class PostgresIntegralRetentionRepository {
   /**
    * Content media nobody uses: files never confirmed (`REGISTRADO` for at
    * least an hour: an upload that crashed or lost its answer) and active files
-   * with no reference after 24 hours. Only the state changes; the binary is
-   * removed by the file deletion phase.
+   * with no reference after 24 hours. Avatar reservations never confirmed are
+   * swept the same way. Only the state changes; the binary is removed by the
+   * file deletion phase.
    *
    * The candidates are locked first and the references checked again in a
    * second statement, so a card that validated the file with FOR SHARE is
-   * either skipped (lock held) or already visible (committed).
+   * either skipped (lock held) or already visible (committed). An upload
+   * holds its reservation with FOR UPDATE while it writes, so SKIP LOCKED
+   * leaves it alone; once retired here, that upload finds no reservation and
+   * never writes.
    */
   async sweepUnusedMedia(
     tx: PoolClient,
@@ -116,9 +130,7 @@ export class PostgresIntegralRetentionRepository {
     await retentionGate(tx);
     const { rows } = await tx.query<{ id: string }>(
       `SELECT a.id FROM criterika.archivos a
-       WHERE a.uso IN ${MEDIA_USES}
-       AND ((a.estado='REGISTRADO' AND a.creado_en<=$1::timestamptz-interval '1 hour')
-         OR (a.estado='ACTIVO' AND a.creado_en<=$1::timestamptz-interval '24 hours'))
+       WHERE ${STALE_MEDIA}
        AND NOT EXISTS(SELECT 1 FROM criterika.cartas c WHERE c.imagen_base_borrador_id=a.id OR c.imagen_base_publicada_id=a.id)
        AND NOT EXISTS(SELECT 1 FROM criterika.etapas_carta e WHERE e.imagen_borrador_id=a.id OR e.imagen_publicada_id=a.id)
        AND NOT EXISTS(SELECT 1 FROM criterika.cuentas q WHERE q.avatar_archivo_id=a.id)
@@ -197,9 +209,7 @@ export class PostgresIntegralRetentionRepository {
       (SELECT count(*) FROM criterika.desafios_verificacion WHERE finalidad IN ('ENTRADA_ARCO','RECTIFICACION_CORREO') AND LEAST(usado_en,expira_en)<=$1::timestamptz-interval '1 hour')+
       (SELECT count(*) FROM criterika.archivos WHERE uso='EVIDENCIA_PRIVACIDAD' AND estado IN ('PENDIENTE_BORRADO','BORRADO'))+
       (SELECT count(*) FROM criterika.archivos WHERE uso IN ${MEDIA_USES} AND estado='PENDIENTE_BORRADO')+
-      (SELECT count(*) FROM criterika.archivos a WHERE a.uso IN ${MEDIA_USES}
-        AND ((a.estado='REGISTRADO' AND a.creado_en<=$1::timestamptz-interval '1 hour')
-          OR (a.estado='ACTIVO' AND a.creado_en<=$1::timestamptz-interval '24 hours'))
+      (SELECT count(*) FROM criterika.archivos a WHERE ${STALE_MEDIA}
         AND NOT EXISTS(SELECT 1 FROM criterika.cartas c WHERE c.imagen_base_borrador_id=a.id OR c.imagen_base_publicada_id=a.id)
        AND NOT EXISTS(SELECT 1 FROM criterika.etapas_carta e WHERE e.imagen_borrador_id=a.id OR e.imagen_publicada_id=a.id)
        AND NOT EXISTS(SELECT 1 FROM criterika.cuentas q WHERE q.avatar_archivo_id=a.id)

@@ -114,8 +114,7 @@ export function avatarUploadHarness() {
         : Promise.reject(new Error('NOT_FOUND')),
   };
   const storage: ObjectStorage = {
-    delete: (key) =>
-      Promise.resolve(stored.delete(key) ? 'DELETED' : 'ABSENT'),
+    delete: (key) => Promise.resolve(stored.delete(key) ? 'DELETED' : 'ABSENT'),
   };
   const service = new PlayerMediaService({
     runner,

@@ -49,21 +49,12 @@ const account = async (id = h.player) =>
     )
   ).rows[0];
 
-async function stagedAvatar(owner = h.player, at = new Date()) {
-  return h.own(
-    (tx) =>
-      media.stageAvatar(
-        tx,
-        owner,
-        upload(),
-        new Date(at.getTime() + 60 * minute),
-      ),
-    owner,
-  );
+async function stagedAvatar(owner = h.player) {
+  return h.own((tx) => media.stageAvatar(tx, owner, upload()), owner);
 }
 
 describe('avatar del jugador en archivos y cuentas', () => {
-  it('prepara el archivo como pendiente con vencimiento y sin tocar la cuenta', async () => {
+  it('reserva el archivo como REGISTRADO sin vencimiento y sin tocar la cuenta', async () => {
     const before = await account();
     const staged = await stagedAvatar();
     expect(staged).toMatchObject({
@@ -74,10 +65,42 @@ describe('avatar del jugador en archivos y cuentas', () => {
     });
     expect(staged.creadoEn).toMatch(/Z$/);
     expect(await row(staged.id)).toMatchObject({
-      estado: 'PENDIENTE_BORRADO',
+      estado: 'REGISTRADO',
+      eliminar_despues_de: null,
       propietario_cuenta_id: h.player,
     });
     expect(await account()).toEqual(before);
+  });
+
+  it('bloquea solo su propia reserva vigente y el abandono no toca un avatar confirmado', async () => {
+    const staged = await stagedAvatar();
+    const key = (
+      await h.operator.query<{ k: string }>(
+        'SELECT clave_objeto AS k FROM criterika.archivos WHERE id=$1',
+        [staged.id],
+      )
+    ).rows[0].k;
+    const lock = (owner: string, objectKey = key) =>
+      h.own(
+        (tx) => media.lockReservation(tx, owner, staged.id, objectKey),
+        owner,
+      );
+    expect(await lock(h.player)).toBe(true);
+    expect(await lock(h.other)).toBe(false);
+    expect(await lock(h.player, 'privacy/media/avatar/otra')).toBe(false);
+    const now = new Date();
+    await h.own((tx) => media.activateAvatar(tx, h.player, staged.id, now));
+    await h.own((tx) =>
+      media.abandonAvatar(tx, h.player, staged.id, new Date(0)),
+    );
+    expect((await row(staged.id)).estado).toBe('ACTIVO');
+    expect(await lock(h.player)).toBe(false);
+    const other = await stagedAvatar();
+    await h.own((tx) => media.abandonAvatar(tx, h.player, other.id, now));
+    expect(await row(other.id)).toMatchObject({
+      estado: 'PENDIENTE_BORRADO',
+      eliminar_despues_de: now,
+    });
   });
 
   it('activa el nuevo, sube la versión del perfil y retira el anterior para limpieza', async () => {
@@ -102,23 +125,20 @@ describe('avatar del jugador en archivos y cuentas', () => {
     expect(retired.eliminar_despues_de?.getTime()).toBe(now.getTime());
   });
 
-  it('no activa un archivo ajeno, vencido o ya activo', async () => {
+  it('no activa un archivo ajeno, abandonado o ya activo', async () => {
     const foreign = await stagedAvatar(h.other);
     const now = new Date();
     expect(
       await h.own((tx) => media.activateAvatar(tx, h.player, foreign.id, now)),
     ).toBe('GONE');
-    const staged = await stagedAvatar();
+    const abandoned = await stagedAvatar();
+    await h.own((tx) => media.abandonAvatar(tx, h.player, abandoned.id, now));
     expect(
       await h.own((tx) =>
-        media.activateAvatar(
-          tx,
-          h.player,
-          staged.id,
-          new Date(now.getTime() + 61 * minute),
-        ),
+        media.activateAvatar(tx, h.player, abandoned.id, now),
       ),
     ).toBe('GONE');
+    const staged = await stagedAvatar();
     await h.own((tx) => media.activateAvatar(tx, h.player, staged.id, now));
     expect(
       await h.own((tx) => media.activateAvatar(tx, h.player, staged.id, now)),
@@ -144,11 +164,17 @@ describe('avatar del jugador en archivos y cuentas', () => {
     expect((await account()).version).toBe(after.version);
   });
 
-  it('el worker de purga borra avatares retirados o abandonados, nunca el vigente', async () => {
-    const abandoned = await stagedAvatar(
-      h.player,
-      new Date(Date.now() - 2 * 60 * minute),
+  it('el worker de purga borra avatares retirados o abandonados, nunca el vigente ni una reserva en curso', async () => {
+    const abandoned = await stagedAvatar();
+    await h.own((tx) =>
+      media.abandonAvatar(
+        tx,
+        h.player,
+        abandoned.id,
+        new Date(Date.now() - 2 * 60 * minute),
+      ),
     );
+    const uploading = await stagedAvatar();
     const current = await stagedAvatar();
     const old = await stagedAvatar();
     const now = new Date();
@@ -166,6 +192,7 @@ describe('avatar del jugador en archivos y cuentas', () => {
     const ids = due.map((file) => file.id);
     expect(ids).toEqual(expect.arrayContaining([abandoned.id, old.id]));
     expect(ids).not.toContain(current.id);
+    expect(ids).not.toContain(uploading.id);
   });
 
   it('un ciclo borra a la vez un medio administrativo y un avatar no vigente, y conserva lo referenciado', async () => {
