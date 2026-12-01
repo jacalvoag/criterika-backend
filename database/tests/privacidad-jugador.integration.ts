@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { IdempotencyStore } from '../../src/database/idempotency-store.js';
 import type { PrivacyRequestInput } from '../../src/modules/privacy/player-privacy-input.js';
-import { PlayerPrivacyService } from '../../src/modules/privacy/player-privacy.service.js';
+import {
+  encodePrivacyCursor,
+  PlayerPrivacyService,
+} from '../../src/modules/privacy/player-privacy.service.js';
 import { PostgresPlayerPrivacyRepository } from '../../src/modules/privacy/repositories/player-privacy.repository.js';
 import { PostgresSessionManagementRepository } from '../../src/modules/security/repositories/session-management.repository.js';
 import { authHarness, PLAYER_ID } from './helpers/auth-harness.js';
@@ -126,6 +129,78 @@ describe('privacidad propia del jugador con PostgreSQL', () => {
       'SELECT count(*)::int AS n FROM criterika.comunicaciones_privacidad',
     );
     expect(messages.rows[0].n).toBe(0);
+  });
+
+  describe('cursor del listado propio', () => {
+    const ids = (r: Awaited<ReturnType<typeof service.list>>) =>
+      r.kind === 'page' ? r.page.items.map((i) => i.id) : r;
+
+    it('sin cursor: primera página normal', async () => {
+      const me = await player();
+      const a = await create(me);
+      const b = await create(me);
+      if (a.kind !== 'created' || b.kind !== 'created')
+        throw new Error('sin alta');
+      const page = await service.list(me, { cursor: undefined, limit: '1' });
+      expect(ids(page)).toEqual([b.receipt.id]);
+      expect(page).toMatchObject({
+        page: { nextCursor: encodePrivacyCursor(b.receipt.id) },
+      });
+    });
+
+    it('ancla propia válida con más solicitudes: página siguiente correcta', async () => {
+      const me = await player();
+      const a = await create(me);
+      const b = await create(me);
+      const c = await create(me);
+      if (a.kind !== 'created' || b.kind !== 'created' || c.kind !== 'created')
+        throw new Error('sin alta');
+      const page = await service.list(me, {
+        cursor: encodePrivacyCursor(c.receipt.id),
+        limit: '1',
+      });
+      expect(ids(page)).toEqual([b.receipt.id]);
+      expect(page).toMatchObject({
+        page: { nextCursor: encodePrivacyCursor(b.receipt.id) },
+      });
+    });
+
+    it('ancla propia válida al final: página vacía legítima', async () => {
+      const me = await player();
+      const a = await create(me);
+      if (a.kind !== 'created') throw new Error('sin alta');
+      expect(
+        await service.list(me, {
+          cursor: encodePrivacyCursor(a.receipt.id),
+          limit: undefined,
+        }),
+      ).toEqual({ kind: 'page', page: { items: [], nextCursor: null } });
+    });
+
+    it('ancla inexistente: INVALID_CURSOR', async () => {
+      const me = await player();
+      await create(me);
+      expect(
+        await service.list(me, {
+          cursor: encodePrivacyCursor(randomUUID()),
+          limit: undefined,
+        }),
+      ).toEqual({ kind: 'rejected', code: 'INVALID_CURSOR' });
+    });
+
+    it('ancla de otra cuenta: el mismo error, sin datos del otro titular', async () => {
+      const me = await player();
+      const other = await player('otra@example.invalid');
+      await create(me);
+      const foreign = await create(other);
+      if (foreign.kind !== 'created') throw new Error('sin alta');
+      expect(
+        await service.list(me, {
+          cursor: encodePrivacyCursor(foreign.receipt.id),
+          limit: undefined,
+        }),
+      ).toEqual({ kind: 'rejected', code: 'INVALID_CURSOR' });
+    });
   });
 
   it('rectificación con nombres de campo internos y proyección del contrato', async () => {

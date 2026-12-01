@@ -209,6 +209,17 @@ describe('PlayerPrivacyService consultas y mensajes', () => {
     });
   });
 
+  it('listado: ancla ausente en la cuenta es INVALID_CURSOR, no una página vacía', async () => {
+    const { d, service } = setup();
+    d.cases.listOwned.mockResolvedValue(null as never);
+    expect(
+      await service.list(PLAYER, {
+        cursor: encodePrivacyCursor(CASE_ID),
+        limit: undefined,
+      }),
+    ).toEqual({ kind: 'rejected', code: 'INVALID_CURSOR' });
+  });
+
   it('mensaje: ruta de idempotencia por expediente y 201', async () => {
     const { d, service } = setup();
     expect(
