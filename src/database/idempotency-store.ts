@@ -187,6 +187,32 @@ export class IdempotencyStore {
     );
   }
 
+  /**
+   * Resolves a key without keeping a new claim. A known key answers exactly
+   * as `claim` (replay, mismatch, in progress, expired, after waiting for a
+   * concurrent holder); an unknown one is rolled back to a savepoint and
+   * reported as `UNKNOWN`, so nothing stays `EN_PROCESO` if the caller stops
+   * before its effect. The caller still claims the key in the transaction
+   * that produces the effect.
+   */
+  async probe(
+    client: PoolClient,
+    identity: IdempotencyIdentity,
+    body: unknown,
+    now: Date,
+    clock?: () => Date,
+  ): Promise<Exclude<IdempotencyClaim, { kind: 'NEW' }> | { kind: 'UNKNOWN' }> {
+    await client.query('SAVEPOINT idempotency_probe');
+    const claim = await this.claim(client, identity, body, now, clock);
+    if (claim.kind !== 'NEW') {
+      await client.query('RELEASE SAVEPOINT idempotency_probe');
+      return claim;
+    }
+    await client.query('ROLLBACK TO SAVEPOINT idempotency_probe');
+    await client.query('RELEASE SAVEPOINT idempotency_probe');
+    return { kind: 'UNKNOWN' };
+  }
+
   async confirm(
     client: PoolClient,
     id: string,
