@@ -64,6 +64,12 @@ export const PROBLEMS = {
     detail:
       'Rol, sanción, confirmación reciente o aceptación vigente impide esta operación.',
   },
+  REAUTHENTICATION_REQUIRED: {
+    status: 403,
+    title: 'Forbidden',
+    detail:
+      'Rol, sanción, confirmación reciente o aceptación vigente impide esta operación.',
+  },
   ACCEPTANCE_REQUIRED: {
     status: 403,
     title: 'Forbidden',

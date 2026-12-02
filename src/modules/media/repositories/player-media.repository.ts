@@ -27,6 +27,18 @@ export interface ReadableMedia {
   sha256: Buffer;
 }
 
+export type AdminMediaUse =
+  | 'CARTA_BASE'
+  | 'EVOLUCION'
+  | 'ILUSTRACION_UNIDAD'
+  | 'EVIDENCIA_PRIVACIDAD';
+
+export interface AdminReadableMedia extends ReadableMedia {
+  use: AdminMediaUse;
+  caseId: string | null;
+  holderId: string | null;
+}
+
 const INFO = `id,tipo_contenido AS "tipoContenido",bytes::int AS bytes,creado_en AS "creadoEn",ancho,alto`;
 
 type InfoRow = Omit<MediaInfoView, 'creadoEn'> & { creadoEn: Date };
@@ -179,6 +191,49 @@ export class PostgresPlayerMediaRepository {
       [actorId, mediaId],
     );
     return rows[0] ?? null;
+  }
+
+  /**
+   * What an administrator may be shown. Content media (card, stage and unit
+   * images) once active, whether or not a player can see them yet; private
+   * evidence only while attached to a privacy case, with the case and holder
+   * so the access can be recorded. Avatars and any other use are never read
+   * through this path.
+   */
+  async findAdminReadable(
+    tx: PoolClient,
+    mediaId: string,
+  ): Promise<AdminReadableMedia | null> {
+    const { rows } = await tx.query<AdminReadableMedia>(
+      `SELECT a.clave_objeto AS "objectKey",a.tipo_contenido AS "contentType",a.bytes::int AS bytes,a.sha256,
+              a.uso AS "use",c.solicitud_id AS "caseId",c.titular AS "holderId"
+       FROM criterika.archivos a
+       LEFT JOIN LATERAL (
+         SELECT ap.solicitud_id,s.titular_cuenta_id AS titular
+         FROM criterika.adjuntos_privacidad ap
+         JOIN criterika.solicitudes_privacidad s ON s.id=ap.solicitud_id
+         WHERE ap.archivo_id=a.id ORDER BY ap.aportado_en,ap.solicitud_id LIMIT 1) c ON true
+       WHERE a.id=$1 AND a.estado='ACTIVO'
+         AND (a.uso IN ('CARTA_BASE','EVOLUCION','ILUSTRACION_UNIDAD')
+              OR (a.uso='EVIDENCIA_PRIVACIDAD' AND c.solicitud_id IS NOT NULL))`,
+      [mediaId],
+    );
+    return rows[0] ?? null;
+  }
+
+  /**
+   * Records that an administrator read the evidence of a case whose holder
+   * has an account. The function checks the administrative context itself.
+   */
+  async recordEvidenceAccess(
+    tx: PoolClient,
+    holderId: string,
+    caseId: string,
+  ): Promise<void> {
+    await tx.query(
+      'SELECT criterika.registrar_acceso_datos_personales($1::uuid,$2::uuid)',
+      [holderId, caseId],
+    );
   }
 
   /** Returns the previous avatar. Only changes the row (and its version) when the value changes. */

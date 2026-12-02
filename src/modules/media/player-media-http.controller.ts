@@ -33,7 +33,17 @@ import {
   CurrentPlayer,
   PlayerAuthGuard,
 } from '../security/player-auth.guard.js';
+import type { VerifiedAdmin } from '../security/admin-session-verifier.js';
 import type { VerifiedPlayer } from '../security/player-session-verifier.js';
+import {
+  CurrentSession,
+  SessionAuthGuard,
+} from '../security/session-auth.guard.js';
+import type { VerifiedSession } from '../security/session-principal.js';
+import {
+  AdminProtectedMediaService,
+  type AdminMediaRejection,
+} from './admin-protected-media.service.js';
 import { readSingleFileUpload } from './multipart-upload.js';
 import {
   AVATAR_MAX_BYTES,
@@ -78,6 +88,7 @@ function reject(
   response: Response,
   code:
     | MediaRejectionCode
+    | AdminMediaRejection
     | Extract<
         ProblemCode,
         'INVALID_REQUEST' | 'IDEMPOTENCY_KEY_REQUIRED' | 'PAYLOAD_TOO_LARGE'
@@ -179,23 +190,35 @@ export class PlayerAvatarHttpController {
   }
 }
 
+function isAdmin(session: VerifiedSession): session is VerifiedAdmin {
+  return session.actor.tipo === 'ADMINISTRADOR' && 'permissions' in session;
+}
+
+function isPlayer(session: VerifiedSession): session is VerifiedPlayer {
+  return session.actor.tipo === 'JUGADOR';
+}
+
 /**
- * GET /media/{mediaId}: bytes only after the current right was checked in SQL
- * (own avatar, obtained card or stage, own privacy evidence). Anything else is
- * 404, so a guessed ID reveals nothing. No URL, key or token is ever exposed.
+ * GET /media/{mediaId}: bytes only after the current right was checked in SQL.
+ * A player reads their own avatar, obtained cards or stages and the evidence of
+ * their own privacy requests; an administrator reads content media with
+ * ADMIN_MANAGE and case evidence with ADMIN_PRIVACY. Anything else is 404, so a
+ * guessed ID reveals nothing. No URL, key or token is ever exposed.
  */
 @Controller('api/v1/media')
-@UseGuards(PlayerEconomyRateLimitGuard, PlayerAuthGuard)
+@UseGuards(PlayerEconomyRateLimitGuard, SessionAuthGuard)
 @UseFilters(PlayerEconomyProblemFilter)
 export class ProtectedMediaHttpController {
   constructor(
     @Inject(PlayerMediaService) private readonly service: PlayerMediaService,
+    @Inject(AdminProtectedMediaService)
+    private readonly adminService: AdminProtectedMediaService,
   ) {}
 
   @Get(':mediaId')
   @PlayerEconomyRateLimitedRoute('media_read')
   async read(
-    @CurrentPlayer() player: VerifiedPlayer,
+    @CurrentSession() session: VerifiedSession,
     @Req() request: CorrelatedRequest,
     @Res() response: Response,
     @Param('mediaId') mediaId: string,
@@ -203,7 +226,15 @@ export class ProtectedMediaHttpController {
     const id = parseRegistrationId(mediaId);
     if (!id.ok || requestHasUndeclaredInput(request, []))
       return reject(request, response, 'INVALID_REQUEST');
-    const result = await this.service.read(player, id.value);
+    let result;
+    if (isAdmin(session))
+      result = await this.adminService.read(session, {
+        mediaId: id.value,
+        requestId: requestIdOf(request),
+      });
+    else if (isPlayer(session))
+      result = await this.service.read(session, id.value);
+    else return reject(request, response, 'AUTHENTICATION_REQUIRED');
     if (result.kind === 'rejected')
       return reject(request, response, result.code);
     correlate(request, response);

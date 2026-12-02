@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
 import type { INestApplication } from '@nestjs/common';
@@ -11,6 +11,7 @@ import {
   MEDIA_OBJECTS,
   type MediaObjects,
 } from '../src/modules/media/media-objects.port.js';
+import { AdminSessionsService } from '../src/modules/security/admin-sessions.service.js';
 import { RegistrationPlayerSessionsService } from '../src/modules/security/registration-player-sessions.service.js';
 import { seedTaskStates } from '../database/tests/helpers/task-states.fixture.js';
 
@@ -19,6 +20,7 @@ const integrationEnabled = process.env['AVATAR_HTTP_TEST'] === '1';
 /** Players from database/fixtures/01_flujo_jugable.sql. */
 const PLAYER = '00000000-0000-4000-8000-000000000011';
 const OTHER = '00000000-0000-4000-8000-000000000010';
+const ADMIN = '00000000-0000-4000-8000-000000000001';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Controlled storage: the only double in this suite. */
@@ -356,6 +358,65 @@ describe.skipIf(!integrationEnabled)(
         'AUTHENTICATION_REQUIRED',
       );
       await media(uploaded.id, tokens.other).expect(200);
+    });
+
+    it('un administrador lee contenido con ADMIN_MANAGE y la evidencia solo con identidad reciente y auditoría', async () => {
+      const admin = await app
+        .get(TransactionRunner)
+        .run({ tipo: 'SISTEMA', requestId: randomUUID() }, (tx) =>
+          app.get(AdminSessionsService).issueForAdmin(tx, ADMIN, new Date()),
+        );
+      const adminMedia = (id: string) => media(id, admin.accessToken);
+      const body = png(7);
+      const store = async (use: string, owner: string | null) => {
+        const id = randomUUID();
+        const key = `privacy/media/admin-${id}`;
+        storage.objects.set(key, { body, type: 'image/png' });
+        await operator.query(
+          `INSERT INTO criterika.archivos(id,clave_objeto,uso,tipo_contenido,bytes,ancho,alto,sha256,estado,propietario_cuenta_id)
+           VALUES ($1,$2,$3,'image/png',$4,2,1,$5,'ACTIVO',$6)`,
+          [
+            id,
+            key,
+            use,
+            body.length,
+            createHash('sha256').update(body).digest(),
+            owner,
+          ],
+        );
+        return id;
+      };
+      const content = await store('CARTA_BASE', null);
+      const evidence = await store('EVIDENCIA_PRIVACIDAD', PLAYER);
+      const avatar = (await put(png(8)).expect(200)).body as { id: string };
+
+      const read = await adminMedia(content);
+      expect(read.status).toBe(200);
+      expect(read.headers['content-type']).toBe('image/png');
+      expect(read.headers['cache-control']).toBe('no-store');
+      expectProblem(await adminMedia(avatar.id), 404, 'RESOURCE_NOT_FOUND');
+      expectProblem(await adminMedia(randomUUID()), 404, 'RESOURCE_NOT_FOUND');
+
+      await operator.query(
+        "UPDATE criterika.sesiones SET identidad_confirmada_en=now()-interval '10 minutes' WHERE id=$1",
+        [admin.sessionId],
+      );
+      expectProblem(
+        await adminMedia(evidence),
+        403,
+        'REAUTHENTICATION_REQUIRED',
+      );
+      await operator.query(
+        'UPDATE criterika.sesiones SET identidad_confirmada_en=now() WHERE id=$1',
+        [admin.sessionId],
+      );
+      await adminMedia(evidence).expect(200);
+
+      await operator.query(
+        `BEGIN; SELECT criterika.establecer_contexto('SISTEMA',NULL,gen_random_uuid(),NULL);
+         UPDATE criterika.sesiones SET revocada_en=now() WHERE id='${admin.sessionId}'; COMMIT;`,
+      );
+      expectProblem(await adminMedia(content), 401, 'AUTHENTICATION_REQUIRED');
     });
   },
 );
