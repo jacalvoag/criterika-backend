@@ -13,8 +13,12 @@ import {
   PLAYER_ECONOMY_RATE_LIMITER,
   PlayerEconomyRateLimiterService,
 } from '../economy/player-economy-rate-limiter.js';
+import { AdminSecurityModule } from '../security/admin-security.module.js';
 import { PlayerSecurityModule } from '../security/player-security.module.js';
+import { PostgresSessionAccessRepository } from '../security/repositories/session-access.repository.js';
 import { PostgresSessionManagementRepository } from '../security/repositories/session-management.repository.js';
+import { SessionAuthGuard } from '../security/session-auth.guard.js';
+import { AdminProtectedMediaService } from './admin-protected-media.service.js';
 import { MEDIA_OBJECTS, type MediaObjects } from './media-objects.port.js';
 import {
   PlayerAvatarHttpController,
@@ -33,12 +37,15 @@ import { PostgresPlayerMediaRepository } from './repositories/player-media.repos
   imports: [
     PostgresModule,
     PlayerSecurityModule,
+    AdminSecurityModule,
     RegistrationInfrastructureModule,
   ],
   controllers: [PlayerAvatarHttpController, ProtectedMediaHttpController],
   providers: [
     PostgresSessionManagementRepository,
     PostgresPlayerMediaRepository,
+    PostgresSessionAccessRepository,
+    SessionAuthGuard,
     PlayerEconomyRateLimitGuard,
     {
       provide: PLAYER_ECONOMY_RATE_LIMITER,
@@ -56,6 +63,21 @@ import { PostgresPlayerMediaRepository } from './repositories/player-media.repos
     {
       provide: MEDIA_OBJECTS,
       useFactory: () => privacyMediaObjects(process.env),
+    },
+    {
+      provide: AdminProtectedMediaService,
+      inject: [
+        TransactionRunner,
+        PostgresSessionAccessRepository,
+        PostgresPlayerMediaRepository,
+        MEDIA_OBJECTS,
+      ],
+      useFactory: (
+        runner: TransactionRunner,
+        sessions: PostgresSessionAccessRepository,
+        media: PostgresPlayerMediaRepository,
+        objects: MediaObjects | null,
+      ) => new AdminProtectedMediaService({ runner, sessions, media, objects }),
     },
     {
       provide: PlayerMediaService,

@@ -3424,8 +3424,13 @@ paths:
         bastan. Archivo no autorizado: 404. No hacer bucket público. Implementado para JUGADOR: avatar vigente
         propio, imagen base de carta obtenida, imagen de etapa obtenida y evidencia de solicitudes propias; el
         derecho se revalida después de leer el almacenamiento. Responde los bytes, nunca una URL ni una clave de
-        almacenamiento, con Content-Security-Policy restrictiva. El acceso ADMINISTRADOR aún no está compuesto en
-        esta ruta. Límite por dirección: 240 por minuto.'
+        almacenamiento, con Content-Security-Policy restrictiva. Implementado para ADMINISTRADOR: el derecho depende
+        del uso del archivo y no solo de la sesión. Imágenes de carta, etapa y unidad requieren ADMIN_MANAGE; la
+        evidencia de privacidad requiere ADMIN_PRIVACY e identidad confirmada en los últimos 5 minutos
+        (403 REAUTHENTICATION_REQUIRED si no), y cuando el expediente tiene titular con cuenta el acceso queda
+        registrado en la auditoría de datos personales antes de leer el archivo. Avatares y cualquier otro uso no
+        son legibles por administradores (404). Sesión y permiso se revalidan después de la espera del
+        almacenamiento sin registrar un segundo acceso. Límite por dirección: 240 por minuto.'
       x-roles:
       - JUGADOR
       - ADMINISTRADOR
