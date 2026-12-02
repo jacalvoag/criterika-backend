@@ -58,11 +58,6 @@ export function registrationSettings(env: Record<string, unknown>) {
       /** GET /privacy/help answers 503 until both are configured. */
       identityInstructions: optionalText('PRIVACY_IDENTITY_INSTRUCTIONS'),
       retentionPolicyUrl: optionalText('PRIVACY_RETENTION_POLICY_URL'),
-      /** Optional HTTPS link of the rectified email confirmation; the token goes in its fragment. */
-      emailConfirmationUrl: httpsUrl(
-        optionalText('PRIVACY_EMAIL_CONFIRMATION_URL'),
-        'PRIVACY_EMAIL_CONFIRMATION_URL',
-      ),
     },
     registrationTimeZone: 'Etc/UTC' as const,
     leapDayAnniversary: 'FEBRUARY_28' as const,
@@ -92,22 +87,3 @@ function adminPanelOrigins(raw: string | undefined): readonly string[] {
 }
 
 /** HTTPS page or the app scheme; no fragment, since the token is appended as one. */
-function httpsUrl(raw: string, name: string): string | undefined {
-  if (!raw) return undefined;
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    throw new Error(`Configuración inválida: ${name}.`);
-  }
-  if (
-    !['https:', 'criterika:'].includes(parsed.protocol) ||
-    parsed.hash ||
-    raw.includes('#') ||
-    parsed.username ||
-    parsed.password ||
-    raw.length > 300
-  )
-    throw new Error(`Configuración inválida: ${name}.`);
-  return raw;
-}

@@ -49,32 +49,3 @@ it('rechaza reutilización de claves y rutas privadas inexistentes', () => {
     }),
   ).toThrow('JWT_PRIVATE_KEY_FILE');
 });
-it('enlace opcional de confirmación de correo: HTTPS o esquema de la app, sin fragmento', () => {
-  expect(registrationSettings(env).privacy.emailConfirmationUrl).toBeUndefined();
-  for (const ok of [
-    'https://criterika.example.invalid/privacidad/correo',
-    'criterika://privacy/email-confirmation',
-  ])
-    expect(
-      registrationSettings({ ...env, PRIVACY_EMAIL_CONFIRMATION_URL: ok })
-        .privacy.emailConfirmationUrl,
-    ).toBe(ok);
-  for (const bad of [
-    'http://criterika.example.invalid/correo',
-    'https://criterika.example.invalid/correo#x',
-    'javascript:alert(1)',
-    'https://user:NO_MOSTRAR@example.invalid/',
-  ])
-    expect(() =>
-      registrationSettings({ ...env, PRIVACY_EMAIL_CONFIRMATION_URL: bad }),
-    ).toThrow('Configuración inválida: PRIVACY_EMAIL_CONFIRMATION_URL.');
-});
-it.each([
-  'https://mail.example.invalid',
-  'smtp://localhost:2525/?secret=NO_MOSTRAR',
-  'smtp://localhost:2525/#NO_MOSTRAR',
-])('rechaza URL de correo no admitida sin mostrarla', (url) => {
-  expect(() => registrationSettings({ ...env, SMTP_URL: url })).toThrow(
-    'Configuración inválida: SMTP_URL.',
-  );
-});

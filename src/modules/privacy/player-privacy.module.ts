@@ -20,7 +20,6 @@ import { privacyMediaObjects } from '../../infrastructure/storage/storage-settin
 import { MEDIA_OBJECTS, type MediaObjects } from '../media/media-objects.port.js';
 import { PlayerSecurityModule } from '../security/player-security.module.js';
 import { PostgresSessionManagementRepository } from '../security/repositories/session-management.repository.js';
-import { EmailConfirmationService } from './email-confirmation.js';
 import { ExternalPrivacyService } from './external-privacy.js';
 import {
   PlayerPrivacyHttpController,
@@ -29,7 +28,6 @@ import {
 import { PlayerPrivacyService } from './player-privacy.service.js';
 import { PrivacyAttachmentService } from './privacy-attachments.js';
 import {
-  EmailConfirmationHttpController,
   ExternalPrivacyHttpController,
   PrivacyEvidenceGuard,
   PrivacyIntakeGuard,
@@ -37,7 +35,6 @@ import {
 } from './privacy-external-http.controller.js';
 import { PrivacyHelpService } from './privacy-help.js';
 import { PrivacyIntakeService } from './privacy-intake.js';
-import { PostgresEmailConfirmationRepository } from './repositories/email-confirmation.repository.js';
 import { PostgresExternalPrivacyRepository } from './repositories/external-privacy.repository.js';
 import { PostgresPlayerPrivacyRepository } from './repositories/player-privacy.repository.js';
 import { PostgresPrivacyEvidenceRepository } from './repositories/privacy-evidence.repository.js';
@@ -48,7 +45,8 @@ import { PostgresPrivacyIntakeRepository } from './repositories/privacy-intake.r
  * GET /me/privacy/requests/{requestId} and POST .../{requestId}/messages.
  * The external channel (P5): POST /privacy/intake-challenges (+ resend and
  * verify), POST and GET /privacy/requests, GET /privacy/requests/{requestId},
- * POST .../{requestId}/attachments and POST /privacy/email-confirmations.
+ * and POST .../{requestId}/attachments. The confirmation of a rectified
+ * email is composed with the registration controllers.
  * Composed like PlayerShopModule: idempotency keys, mail keys, privacy
  * contact and the legal reader come from the registration settings; the
  * evidence goes to the private media storage (PRIVACY_S3_*).
@@ -64,7 +62,6 @@ import { PostgresPrivacyIntakeRepository } from './repositories/privacy-intake.r
     PlayerPrivacyHttpController,
     PrivacyIntakeHttpController,
     ExternalPrivacyHttpController,
-    EmailConfirmationHttpController,
   ],
   providers: [
     PostgresSessionManagementRepository,
@@ -72,7 +69,6 @@ import { PostgresPrivacyIntakeRepository } from './repositories/privacy-intake.r
     PostgresPrivacyIntakeRepository,
     PostgresExternalPrivacyRepository,
     PostgresPrivacyEvidenceRepository,
-    PostgresEmailConfirmationRepository,
     PlayerEconomyRateLimitGuard,
     PrivacyIntakeGuard,
     PrivacyEvidenceGuard,
@@ -159,27 +155,6 @@ import { PostgresPrivacyIntakeRepository } from './repositories/privacy-intake.r
           intake,
           evidence,
           objects,
-        }),
-    },
-    {
-      provide: EmailConfirmationService,
-      inject: [
-        RegistrationUnitOfWork,
-        PublicRegistrationIdempotency,
-        SecurityMailProtection,
-        PostgresEmailConfirmationRepository,
-      ],
-      useFactory: (
-        unitOfWork: RegistrationUnitOfWork,
-        idempotency: PublicRegistrationIdempotency,
-        protection: SecurityMailProtection,
-        confirmations: PostgresEmailConfirmationRepository,
-      ) =>
-        new EmailConfirmationService({
-          unitOfWork,
-          idempotency,
-          protection,
-          confirmations,
         }),
     },
     {

@@ -80,7 +80,7 @@ export function parseAdminPlayerPage(
 }
 
 /** Reason of the contract: 10 to 500 characters once trimmed, without NUL. */
-function reason(value: unknown): AdminParsed<string> {
+export function reason(value: unknown): AdminParsed<string> {
   if (typeof value !== 'string')
     return { ok: false, reason: 'INVALID_REQUEST' };
   const motivo = value.trim();
@@ -94,7 +94,7 @@ function reason(value: unknown): AdminParsed<string> {
 }
 
 /** A UUID reference, or null when the contract allows it to be absent. */
-function reference(
+export function reference(
   body: Record<string, unknown>,
   name: string,
 ): AdminParsed<string | null> {
@@ -105,7 +105,7 @@ function reference(
   return { ok: true, value: value.toLowerCase() };
 }
 
-function onlyKeys(body: Record<string, unknown>, allowed: readonly string[]) {
+export function onlyKeys(body: Record<string, unknown>, allowed: readonly string[]) {
   return Object.keys(body).every((key) => allowed.includes(key));
 }
 

@@ -41,7 +41,6 @@ import {
   bearerToken,
   PlayerSessionVerifier,
 } from '../security/player-session-verifier.js';
-import { EmailConfirmationService } from './email-confirmation.js';
 import {
   ExternalPrivacyService,
   type ChannelResult,
@@ -370,34 +369,6 @@ export class ExternalPrivacyHttpController {
         key: parsedKey.value,
         requestId: requestIdOf(request),
       }),
-    );
-  }
-}
-
-/** POST /privacy/email-confirmations: public; the token is the only credential. */
-@Controller('api/v1/privacy/email-confirmations')
-@UseGuards(PlayerEconomyRateLimitGuard)
-@UseFilters(PlayerEconomyProblemFilter)
-export class EmailConfirmationHttpController {
-  constructor(
-    @Inject(EmailConfirmationService)
-    private readonly service: EmailConfirmationService,
-  ) {}
-
-  @Post()
-  @PlayerEconomyRateLimitedRoute('privacy_email_confirmation')
-  async confirm(
-    @Req() request: CorrelatedRequest,
-    @Res() response: Response,
-    @Headers('idempotency-key') key: unknown,
-    @Body() body: unknown,
-  ) {
-    if (requestHasUndeclaredInput(request, [], true))
-      return answer(request, response, invalid());
-    return answer(
-      request,
-      response,
-      await this.service.confirm(body, key || undefined, requestIdOf(request)),
     );
   }
 }

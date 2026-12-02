@@ -12,6 +12,22 @@ const protection = new SecurityMailProtection(
   Buffer.alloc(32, 2),
 );
 
+describe('composeSecurityMail de la rectificación de correo', () => {
+  it('explica que el correo actual no cambia hasta confirmar y contiene el token', () => {
+    const token = `${'a'.repeat(8)}-0000-0000-0000-000000000000.${'B'.repeat(43)}`;
+    const m = composeSecurityMail({
+      kind: 'EMAIL_RECTIFICATION',
+      challengeId: 'a'.repeat(8) + '-0000-0000-0000-000000000000',
+      destinationEmail: 'nuevo@example.invalid',
+      token,
+      expiresAt: new Date('2026-11-28T12:10:00Z'),
+    });
+    expect(m.subject).toContain('nuevo correo');
+    expect(m.text).toContain(token);
+    expect(m.text).toContain('correo actual no cambia');
+  });
+});
+
 describe('composeSecurityMail', () => {
   it('recuperación: código legible de seis dígitos, vigencia y sin enlace', () => {
     const m = composeSecurityMail({
@@ -37,24 +53,6 @@ describe('composeSecurityMail', () => {
     expect(m.text).toContain('000042');
     expect(m.text).toContain('10 minutos');
     expect(m.text).not.toContain('http');
-  });
-  it('confirmación de correo: token completo y enlace con fragmento solo si se configuró', () => {
-    const payload = {
-      kind: 'EMAIL_CONFIRMATION' as const,
-      challengeId: ID,
-      destinationEmail: 'nuevo@example.invalid',
-      token: 'pec1.token-opaco',
-      expiresAt: exp,
-    };
-    const plain = composeSecurityMail(payload);
-    expect(plain.text).toContain('pec1.token-opaco');
-    expect(plain.text).not.toContain('http');
-    const linked = composeSecurityMail(payload, {
-      emailConfirmationUrl: 'https://app.example.invalid/correo',
-    });
-    expect(linked.text).toContain(
-      'https://app.example.invalid/correo#token=pec1.token-opaco',
-    );
   });
   it('código administrativo', () => {
     const m = composeSecurityMail({
@@ -164,46 +162,6 @@ describe('SecurityMailWorker', () => {
     );
     expect(await worker.drain(20)).toMatchObject({ sent: 1 });
     expect(send.mock.calls[0][0].text).toContain('000042');
-  });
-  it('confirmación de correo: genera el token al enviar y guarda solo su verificador', async () => {
-    const { worker, repository, send } = build(
-      {
-        id: ID,
-        finalidad: 'RECTIFICACION_CORREO',
-        correo_destino: 'nuevo@example.invalid',
-        expira_en: exp,
-      },
-      null,
-    );
-    const at = new Date('2026-11-28T12:00:00Z');
-    expect(await worker.drain(20, () => at)).toMatchObject({ sent: 1 });
-    const [, armedId, verifier, armedAt] = repository.arm.mock.calls[0];
-    expect(armedId).toBe(ID);
-    expect(armedAt).toEqual(at);
-    const text = send.mock.calls[0][0].text as string;
-    const token = /pec1\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}/.exec(text)?.[0];
-    expect(token).toBeDefined();
-    const parsed = protection.readEmailConfirmationToken(token!);
-    expect(parsed?.challengeId).toBe(ID);
-    expect(
-      protection.emailConfirmationVerifier(ID, parsed!.secret).equals(verifier),
-    ).toBe(true);
-    expect(text).toContain('2026-11-28T12:10:00.000Z');
-    expect(send.mock.calls[0][0].to).toBe('nuevo@example.invalid');
-  });
-  it('confirmación de correo ya usada o vencida al armarla: se omite sin enviar', async () => {
-    const { worker, repository, send } = build(
-      {
-        id: ID,
-        finalidad: 'RECTIFICACION_CORREO',
-        correo_destino: 'nuevo@example.invalid',
-        expira_en: exp,
-      },
-      null,
-    );
-    repository.arm.mockResolvedValue(null as never);
-    expect(await worker.drain(20)).toEqual({ sent: 0, failed: 0, skipped: 1 });
-    expect(send).not.toHaveBeenCalled();
   });
   it('un mensaje vencido o ya usado se omite', async () => {
     const { worker, send } = build(null, null);

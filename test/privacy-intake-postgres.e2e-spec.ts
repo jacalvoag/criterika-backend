@@ -107,9 +107,11 @@ describe.skipIf(!integrationEnabled)(
         'SELECT mensaje_envio_cifrado FROM criterika.desafios_verificacion WHERE id=$1',
         [id],
       );
-      return app
-        .get(SecurityMailProtection)
-        .recoverMail(id, rows[0].mensaje_envio_cifrado).code;
+      return (
+        app
+          .get(SecurityMailProtection)
+          .recoverMail(id, rows[0].mensaje_envio_cifrado) as { code: string }
+      ).code;
     };
     const intakeToken = async (correo = EMAIL) => {
       const challenge = await start(correo).expect(202);
@@ -292,7 +294,9 @@ describe.skipIf(!integrationEnabled)(
     it('solicitudes externas: 401 Bearer sin token o con token de jugador; alta, listado y detalle mínimos', async () => {
       for (const auth of [undefined, playerToken]) {
         const call = request(server()).get('/api/v1/privacy/requests');
-        const r = await (auth ? call.set('Authorization', `Bearer ${auth}`) : call);
+        const r = await (auth
+          ? call.set('Authorization', `Bearer ${auth}`)
+          : call);
         expectProblem(r, 401, 'AUTHENTICATION_REQUIRED');
         expect(r.headers['www-authenticate']).toBe('Bearer');
       }
@@ -399,7 +403,11 @@ describe.skipIf(!integrationEnabled)(
         404,
         'RESOURCE_NOT_FOUND',
       );
-      expectProblem(await upload(own.body.id, token), 404, 'RESOURCE_NOT_FOUND');
+      expectProblem(
+        await upload(own.body.id, token),
+        404,
+        'RESOURCE_NOT_FOUND',
+      );
     });
 
     it('confirmación de correo: 400 sin clave, 422 mal formada, 401 token ajeno, sin cambios', async () => {
@@ -426,7 +434,7 @@ describe.skipIf(!integrationEnabled)(
         await request(server())
           .post('/api/v1/privacy/email-confirmations')
           .set('Idempotency-Key', randomUUID())
-          .send({ token: `pec1.${randomUUID()}.${'A'.repeat(43)}` }),
+          .send({ token: `${randomUUID()}.${'A'.repeat(43)}` }),
         401,
         'CODE_INVALID',
       );

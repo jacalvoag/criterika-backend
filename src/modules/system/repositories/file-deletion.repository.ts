@@ -4,16 +4,21 @@ import { PersistenceInvariantError } from '../../../database/persistence-values.
 
 const MAX_BATCH = 500;
 /**
- * Only privacy evidence can be scheduled here. Card and stage images are
- * referenced by content and need their own rule before they can be deleted.
+ * Privacy evidence and content media (card images and unit illustrations).
+ * Content media enters `PENDIENTE_BORRADO` only when nothing references it
+ * (administrative deletion and orphan scheduling check that under lock), and
+ * a card cannot reference a file that is not active.
  */
+const USES = `('EVIDENCIA_PRIVACIDAD','CARTA_BASE','EVOLUCION','ILUSTRACION_UNIDAD')`;
+/** Only privacy evidence can be scheduled through `requestDeletion`. */
 const USE = 'EVIDENCIA_PRIVACIDAD';
 /**
- * Files the worker deletes once pending and due: privacy evidence, and
- * avatars that no account references any more (replaced, removed, or
- * registered by an upload that was never confirmed).
+ * Files the worker deletes once pending and due: every use in `USES` (their
+ * own scheduling already checked references), plus avatars that no account
+ * references any more (replaced, removed, or registered by an upload that was
+ * never confirmed). The current avatar is re-checked here, at deletion time.
  */
-const DELETABLE = `(a.uso = '${USE}' OR (a.uso = 'AVATAR' AND NOT EXISTS (
+const DELETABLE = `(a.uso IN ${USES} OR (a.uso = 'AVATAR' AND NOT EXISTS (
   SELECT 1 FROM criterika.cuentas c WHERE c.avatar_archivo_id = a.id)))`;
 
 export interface DueFile {

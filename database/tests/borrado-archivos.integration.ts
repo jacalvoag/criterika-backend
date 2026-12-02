@@ -148,16 +148,25 @@ describe('contrato de borrado de archivos', () => {
     const noDate = await file({ state: 'PENDIENTE_BORRADO' });
     await file({ state: 'PENDIENTE_BORRADO', notBefore: at0(hour) });
     await file({ state: 'ACTIVO' });
-    await file({ state: 'PENDIENTE_BORRADO', use: 'CARTA_BASE', owner: null });
+    // No account references it: a replaced or abandoned avatar is due too.
+    const avatar = await file({ state: 'PENDIENTE_BORRADO', use: 'AVATAR' });
+    const media = await file({
+      state: 'PENDIENTE_BORRADO',
+      use: 'CARTA_BASE',
+      owner: null,
+      notBefore: at0(-hour),
+    });
     const listed = await tx<{ id: string }[]>((c) =>
       repository.listDue(c, at, 10),
     );
-    expect(listed.map((f) => f.id).sort()).toEqual([due.id, noDate.id].sort());
+    expect(listed.map((f) => f.id).sort()).toEqual(
+      [due.id, noDate.id, avatar.id, media.id].sort(),
+    );
     expect(
       await tx<{ id: string }[]>((c) =>
         repository.listDue(c, at, 10, [due.id]),
       ),
-    ).toHaveLength(1);
+    ).toHaveLength(3);
     expect(
       await tx<unknown[]>((c) => repository.listDue(c, at, 1)),
     ).toHaveLength(1);

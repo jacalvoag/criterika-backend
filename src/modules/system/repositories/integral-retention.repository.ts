@@ -208,6 +208,12 @@ export class PostgresIntegralRetentionRepository {
       (SELECT count(*) FROM criterika.solicitudes_privacidad WHERE estado='COMPLETADA' AND expira_informacion_personal_en<=$1)+
       (SELECT count(*) FROM criterika.desafios_verificacion WHERE finalidad IN ('ENTRADA_ARCO','RECTIFICACION_CORREO') AND LEAST(usado_en,expira_en)<=$1::timestamptz-interval '1 hour')+
       (SELECT count(*) FROM criterika.archivos WHERE uso='EVIDENCIA_PRIVACIDAD' AND estado IN ('PENDIENTE_BORRADO','BORRADO'))+
+      (SELECT count(*) FROM criterika.archivos WHERE uso IN ${MEDIA_USES} AND estado='PENDIENTE_BORRADO')+
+      (SELECT count(*) FROM criterika.archivos a WHERE ${STALE_MEDIA}
+        AND NOT EXISTS(SELECT 1 FROM criterika.cartas c WHERE c.imagen_base_borrador_id=a.id OR c.imagen_base_publicada_id=a.id)
+       AND NOT EXISTS(SELECT 1 FROM criterika.etapas_carta e WHERE e.imagen_borrador_id=a.id OR e.imagen_publicada_id=a.id)
+       AND NOT EXISTS(SELECT 1 FROM criterika.cuentas q WHERE q.avatar_archivo_id=a.id)
+       AND NOT EXISTS(SELECT 1 FROM criterika.adjuntos_privacidad p WHERE p.archivo_id=a.id))+
       (SELECT count(DISTINCT a.id) FROM criterika.archivos a JOIN criterika.adjuntos_privacidad ap ON ap.archivo_id=a.id JOIN criterika.solicitudes_privacidad s ON s.id=ap.solicitud_id
        LEFT JOIN LATERAL(SELECT max(completada_en) AS completada_en FROM criterika.ejecuciones_privacidad ep WHERE ep.solicitud_id=s.id) e ON true
        WHERE a.uso='EVIDENCIA_PRIVACIDAD' AND a.estado IN ('ACTIVO','REGISTRADO')

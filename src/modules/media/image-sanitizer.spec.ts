@@ -1,9 +1,15 @@
 import sharp from 'sharp';
 import {
+  avatarImageProcessor,
   inspectImage,
   MAX_IMAGE_BYTES,
   MAX_IMAGE_DIMENSION,
 } from './image-sanitizer.js';
+import {
+  MAX_MEDIA_BYTES,
+  MAX_MEDIA_SIDE,
+  MediaImageProcessor,
+} from './media-image-processor.js';
 
 const EXIF = { IFD0: { Copyright: 'Nombre Real', ImageDescription: 'GPS' } };
 
@@ -124,7 +130,9 @@ describe('inspectImage', () => {
   });
 
   it('un lado mayor a 4096 es DIMENSIONS_EXCEEDED aunque el total de píxeles quepa', async () => {
-    const wide = await canvas(MAX_IMAGE_DIMENSION + 1, 1).png().toBuffer();
+    const wide = await canvas(MAX_IMAGE_DIMENSION + 1, 1)
+      .png()
+      .toBuffer();
     expect(await inspectImage(wide)).toEqual({
       ok: false,
       reason: 'DIMENSIONS_EXCEEDED',
@@ -138,6 +146,12 @@ describe('inspectImage', () => {
       ok: false,
       reason: 'INVALID_IMAGE',
     });
+  });
+
+  it('usa los mismos límites de bytes y píxeles que los medios de contenido', () => {
+    expect(MAX_IMAGE_BYTES).toBe(MAX_MEDIA_BYTES);
+    expect(MAX_IMAGE_DIMENSION).toBe(MAX_MEDIA_SIDE);
+    expect(avatarImageProcessor).toBeInstanceOf(MediaImageProcessor);
   });
 
   it('identifica el tipo por contenido, no por extensión o encabezados declarados', async () => {

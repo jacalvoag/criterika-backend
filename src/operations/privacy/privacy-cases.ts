@@ -1,11 +1,6 @@
 import { beginCaseExecution } from './privacy-execution.js';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { EMAIL_CONFIRMATION_TTL_MS } from '../../modules/auth/repositories/security-mail.repository.js';
-import {
-  isRegistrationMailbox,
-  normalizeRegistrationEmail,
-} from '../../modules/auth/registration-email.js';
 import type { TransactionRunner } from '../../database/transaction-runner.js';
 import type { VerifiedAdmin } from '../../modules/security/admin-session-verifier.js';
 import { GameplayRepository } from '../../modules/gameplay/repositories/gameplay.repository.js';
@@ -218,18 +213,15 @@ export class PrivacyCases {
       admin,
       async (tx, at) => {
         const request = await lockCase(tx, id);
-        if (
-          request.estado === 'EN_EJECUCION' &&
-          request.tipo === 'RECTIFICACION'
-        ) {
-          // Waiting for the new address: running it again re-issues the
-          // confirmation (the earlier token stops working), nothing else.
-          const pending = await approvedEmail(tx, id);
-          if (pending) await issueEmailConfirmation(tx, request, pending, at);
-          return { status: request.estado };
+        if (request.estado === 'COMPLETADA') return { status: request.estado };
+        if (request.estado === 'EN_EJECUCION') {
+          // Open only because of a justified hold: it closes once it lapses.
+          const released =
+            request.tipo === 'CANCELACION'
+              ? []
+              : await releaseExpiredHolds(tx, at, id);
+          return { status: released.length ? 'COMPLETADA' : request.estado };
         }
-        if (['EN_EJECUCION', 'COMPLETADA'].includes(request.estado))
-          return { status: request.estado };
         if (request.estado !== 'RESUELTA' || !request.identidad_verificada_en)
           throw new PrivacyOperationError('IDENTITY_VERIFICATION_REQUIRED');
         const resolution = (
@@ -258,17 +250,11 @@ export class PrivacyCases {
           return { status: 'READY_FOR_PRIVATE_EXPORT' };
         if (request.tipo === 'CANCELACION')
           return enqueueCancellation(tx, request.titular_cuenta_id, id, at);
-        let pendingEmail: string | null = null;
         if (request.tipo === 'RECTIFICACION')
           for (const change of resolution.rectificaciones_aprobadas as {
             campo: string;
             valor: string;
           }[]) {
-            if (change.campo === 'correo') {
-              // Never changed here: the new address must confirm it first.
-              pendingEmail = change.valor;
-              continue;
-            }
             if (
               !['nombre', 'apellidos', 'fecha_nacimiento'].includes(
                 change.campo,
@@ -293,15 +279,6 @@ export class PrivacyCases {
               [request.titular_cuenta_id, change.valor],
             );
           }
-        if (pendingEmail) {
-          await issueEmailConfirmation(tx, request, pendingEmail, at);
-          await beginCaseExecution(tx, id, at);
-          await tx.query(
-            "UPDATE criterika.solicitudes_privacidad SET estado='EN_EJECUCION',version=version+1 WHERE id=$1",
-            [id],
-          );
-          return { status: 'EN_EJECUCION' };
-        }
         if (request.tipo === 'OPOSICION' || request.tipo === 'REVOCACION') {
           const purposes = (
             await tx.query(
@@ -326,8 +303,7 @@ export class PrivacyCases {
             [request.titular_cuenta_id, at],
           );
         }
-        await completeCase(tx, id, at);
-        return { status: 'COMPLETADA' };
+        return { status: await completeCase(tx, id, at) };
       },
       clock,
     );
@@ -354,8 +330,7 @@ export class PrivacyCases {
           "INSERT INTO criterika.comunicaciones_privacidad(solicitud_id,autor_tipo,mensaje_privado,notificada_en) VALUES($1,'ADMINISTRADOR',$2,$3)",
           [id, reason, at],
         );
-        await completeCase(tx, id, at);
-        return { status: 'COMPLETADA' };
+        return { status: await completeCase(tx, id, at) };
       },
       clock,
     );
@@ -456,58 +431,6 @@ export async function admitPrivacyCase(
   return { id };
 }
 
-/** The approved new address of a rectification, if the resolution has one. */
-async function approvedEmail(tx: PoolClient, id: string) {
-  const { rows } = await tx.query<{ valor: string }>(
-    `SELECT c->>'valor' AS valor FROM criterika.resoluciones_privacidad r,
-       jsonb_array_elements(r.rectificaciones_aprobadas) c
-     WHERE r.solicitud_id=$1 AND r.resultado IN ('PROCEDENTE','PARCIAL') AND c->>'campo'='correo'`,
-    [id],
-  );
-  return rows[0]?.valor ?? null;
-}
-
-/**
- * Creates the one-use confirmation for an approved new address, keyed to the
- * holder and the case. No secret exists yet: the security mail worker arms
- * the token when it sends it, so this command needs no mail keys. Earlier
- * confirmations of the case stop working. Uniqueness is checked here and
- * again when the address confirms.
- */
-async function issueEmailConfirmation(
-  tx: PoolClient,
-  request: PrivacyCase,
-  raw: string,
-  at: Date,
-) {
-  const email = normalizeRegistrationEmail(raw);
-  if (!isRegistrationMailbox(email))
-    throw new PrivacyOperationError('INVALID_RECTIFICATION');
-  const { rowCount } = await tx.query(
-    'SELECT 1 FROM criterika.cuentas WHERE correo_normalizado=$1 AND id<>$2',
-    [email, request.titular_cuenta_id],
-  );
-  if (rowCount) throw new PrivacyOperationError('EMAIL_UNAVAILABLE');
-  await tx.query(
-    `UPDATE criterika.desafios_verificacion SET usado_en=$2,mensaje_envio_cifrado=NULL
-     WHERE solicitud_privacidad_id=$1 AND finalidad='RECTIFICACION_CORREO' AND usado_en IS NULL`,
-    [request.id, at],
-  );
-  await tx.query(
-    `INSERT INTO criterika.desafios_verificacion
-     (clase,finalidad,cuenta_id,solicitud_privacidad_id,correo_destino,verificador_hash,creado_en,expira_en)
-     VALUES('CONFIRMACION_CORREO','RECTIFICACION_CORREO',$1,$2,$3,$4,$5,$6)`,
-    [
-      request.titular_cuenta_id,
-      request.id,
-      email,
-      randomBytes(32),
-      at,
-      new Date(at.getTime() + EMAIL_CONFIRMATION_TTL_MS),
-    ],
-  );
-}
-
 async function lockCase(tx: PoolClient, id: string): Promise<PrivacyCase> {
   const row = (
     await tx.query<PrivacyCase>(
@@ -518,29 +441,146 @@ async function lockCase(tx: PoolClient, id: string): Promise<PrivacyCase> {
   if (!row) throw new PrivacyOperationError('CASE_NOT_FOUND');
   return row;
 }
-export async function completeCase(tx: PoolClient, id: string, at: Date) {
+/**
+ * The approved address of a rectification that the holder has not confirmed.
+ * The confirmation is a durable fact of the case, recorded on its operational
+ * step (`correoConfirmado`) in the transaction that applies the change. It is
+ * not deduced from the account, which later cases may change, nor from the
+ * token, which retention deletes. Null when the case approved no address or
+ * its confirmation is recorded. `until`
+ * is the expiry of the newest live confirmation token, or `at` when there is
+ * none (never issued, expired, or cleaned up): then it can be issued again.
+ */
+export async function unconfirmedEmail(
+  tx: PoolClient,
+  requestId: string,
+  at: Date,
+): Promise<{ accountId: string; email: string; until: Date } | null> {
+  const { rows } = await tx.query<{
+    account: string;
+    email: string;
+    until: Date | null;
+  }>(
+    `SELECT c.id AS account,lower(a.valor) AS email,
+            (SELECT max(d.expira_en) FROM criterika.desafios_verificacion d
+              WHERE d.solicitud_privacidad_id=s.id AND d.finalidad='RECTIFICACION_CORREO'
+                AND d.usado_en IS NULL AND d.expira_en>$2) AS until
+       FROM criterika.solicitudes_privacidad s
+       JOIN criterika.resoluciones_privacidad r ON r.solicitud_id=s.id AND r.resultado IN ('PROCEDENTE','PARCIAL')
+       JOIN criterika.cuentas c ON c.id=s.titular_cuenta_id
+       CROSS JOIN LATERAL (SELECT e->>'valor' AS valor FROM jsonb_array_elements(r.rectificaciones_aprobadas) e
+                            WHERE e->>'campo'='correo' LIMIT 1) a
+      WHERE s.id=$1 AND s.tipo='RECTIFICACION'
+        AND NOT EXISTS (SELECT 1 FROM criterika.pasos_ejecucion_privacidad p
+                         JOIN criterika.ejecuciones_privacidad e ON e.id=p.ejecucion_id
+                        WHERE e.solicitud_id=s.id AND p.tipo='DATOS_OPERATIVOS'
+                          AND p.evidencia_minima->>'correoConfirmado'='true')`,
+    [requestId, at],
+  );
+  const row = rows[0];
+  return row
+    ? { accountId: row.account, email: row.email, until: row.until ?? at }
+    : null;
+}
+
+export async function completeCase(
+  tx: PoolClient,
+  id: string,
+  at: Date,
+): Promise<'COMPLETADA' | 'EN_EJECUCION'> {
+  const hold = (
+    await tx.query<{ until: Date | null; active: boolean }>(
+      'SELECT bloqueo_hasta AS until,COALESCE(bloqueo_hasta>$2,false) AS active FROM criterika.resoluciones_privacidad WHERE solicitud_id=$1',
+      [id, at],
+    )
+  ).rows[0];
   const execution = await beginCaseExecution(tx, id, at);
+  const held = Boolean(execution) && hold?.active === true;
+  // An approved address that the account does not hold yet is an effect still
+  // pending. The case decides it by the account itself, never by the token,
+  // which retention deletes once it is used or expired.
+  const awaiting = execution ? await unconfirmedEmail(tx, id, at) : null;
   if (execution) {
     await tx.query(
-      "UPDATE criterika.pasos_ejecucion_privacidad SET estado='COMPLETADO',completado_en=$2,evidencia_minima=jsonb_build_object('aplica',tipo='DATOS_OPERATIVOS') WHERE ejecucion_id=$1",
-      [execution, at],
+      `UPDATE criterika.pasos_ejecucion_privacidad SET estado='COMPLETADO',completado_en=$2,
+         evidencia_minima=(evidencia_minima-'espera')||jsonb_build_object('aplica',tipo='DATOS_OPERATIVOS' OR (tipo='BLOQUEO_JUSTIFICADO' AND $3::boolean)),codigo_error=NULL
+       WHERE ejecucion_id=$1 AND NOT (tipo='BLOQUEO_JUSTIFICADO' AND $4::boolean) AND NOT (tipo='DATOS_OPERATIVOS' AND $5::boolean)`,
+      [execution, at, hold?.until != null, held, awaiting !== null],
     );
-    await tx.query(
-      "UPDATE criterika.ejecuciones_privacidad SET estado='COMPLETADA',completada_en=$2 WHERE id=$1",
-      [execution, at],
-    );
+    if (held) {
+      await tx.query(
+        `UPDATE criterika.pasos_ejecucion_privacidad SET estado='BLOQUEADO',vencimiento_en=$2,reintentar_en=$2,
+           evidencia_minima=jsonb_build_object('aplica',true),completado_en=NULL
+         WHERE ejecucion_id=$1 AND tipo='BLOQUEO_JUSTIFICADO'`,
+        [execution, hold!.until],
+      );
+    }
+    if (awaiting) {
+      await tx.query(
+        `UPDATE criterika.pasos_ejecucion_privacidad SET estado='EN_PROCESO',vencimiento_en=$2,reintentar_en=$2,
+           evidencia_minima=jsonb_build_object('aplica',true,'espera','CONFIRMACION_CORREO'),completado_en=NULL
+         WHERE ejecucion_id=$1 AND tipo='DATOS_OPERATIVOS'`,
+        [execution, awaiting.until],
+      );
+    }
+    if (!held && !awaiting) {
+      await tx.query(
+        "UPDATE criterika.ejecuciones_privacidad SET estado='COMPLETADA',completada_en=$2 WHERE id=$1",
+        [execution, at],
+      );
+    }
   }
-
+  if (held || awaiting) {
+    await tx.query(
+      "UPDATE criterika.solicitudes_privacidad SET estado='EN_EJECUCION',version=version+(estado<>'EN_EJECUCION')::int WHERE id=$1",
+      [id],
+    );
+    return 'EN_EJECUCION';
+  }
   await tx.query(
     "UPDATE criterika.solicitudes_privacidad SET estado='COMPLETADA',expira_informacion_personal_en=$2::timestamptz+interval '30 days',version=version+1 WHERE id=$1",
     [id, at],
   );
+  return 'COMPLETADA';
 }
+
+/**
+ * Closes the cases whose hold has lapsed and whose effect was already applied.
+ * A cancellation is not closed here: its erasure job completes it.
+ */
+export async function releaseExpiredHolds(
+  tx: PoolClient,
+  at: Date,
+  id?: string,
+): Promise<string[]> {
+  const { rows } = await tx.query<{ id: string }>(
+    `SELECT s.id FROM criterika.solicitudes_privacidad s
+       JOIN criterika.resoluciones_privacidad r ON r.solicitud_id=s.id
+      WHERE s.estado='EN_EJECUCION' AND s.tipo<>'CANCELACION' AND r.bloqueo_hasta<=$1
+        AND ($2::uuid IS NULL OR s.id=$2::uuid)
+      ORDER BY s.id FOR UPDATE OF s`,
+    [at, id ?? null],
+  );
+  const closed: string[] = [];
+  for (const row of rows)
+    if ((await completeCase(tx, row.id, at)) === 'COMPLETADA')
+      closed.push(row.id);
+  return closed;
+}
+/**
+ * Restricts the account and enqueues its erasure. The operator inserts the job
+ * with the maintenance role; the API role has no privilege on the queue, so
+ * the administrative API (`through: 'API'`) enqueues with the definer function
+ * `criterika.encolar_eliminacion_cuenta`, which re-checks the case, the hold
+ * and the restriction of the account, and records the erasure control, before
+ * it inserts anything.
+ */
 export async function enqueueCancellation(
   tx: PoolClient,
   accountId: string,
   requestId: string | null,
   at: Date,
+  through: 'MAINTENANCE' | 'API' = 'MAINTENANCE',
 ) {
   await assertErasureAllowed(tx, accountId, at);
   const account = (
@@ -567,15 +607,23 @@ export async function enqueueCancellation(
       motivoFinalizacion: 'PRIVACIDAD',
       finalizadoEn: at,
     });
-  const control = randomUUID();
-  await tx.query(
-    `INSERT INTO criterika.controles_eliminacion(id,sujeto_tecnico_id,clave_control_externo,registrado_en) VALUES($1::uuid,$2,$1::uuid::text,$3) ON CONFLICT(sujeto_tecnico_id) DO NOTHING`,
-    [control, accountId, at],
-  );
-  const { rows } = await tx.query(
-    `INSERT INTO control_sql.trabajos_eliminacion(cuenta_id,solicitud_id,control_id,creada_en) SELECT $1,$2,id,$3 FROM criterika.controles_eliminacion WHERE sujeto_tecnico_id=$1 ON CONFLICT(cuenta_id) DO UPDATE SET cuenta_id=EXCLUDED.cuenta_id RETURNING id`,
-    [accountId, requestId, at],
-  );
+  if (through === 'MAINTENANCE') {
+    const control = randomUUID();
+    await tx.query(
+      `INSERT INTO criterika.controles_eliminacion(id,sujeto_tecnico_id,clave_control_externo,registrado_en) VALUES($1::uuid,$2,$1::uuid::text,$3) ON CONFLICT(sujeto_tecnico_id) DO NOTHING`,
+      [control, accountId, at],
+    );
+  }
+  const { rows } =
+    through === 'API'
+      ? await tx.query<{ id: string }>(
+          'SELECT criterika.encolar_eliminacion_cuenta($1::uuid) AS id',
+          [requestId],
+        )
+      : await tx.query(
+          `INSERT INTO control_sql.trabajos_eliminacion(cuenta_id,solicitud_id,control_id,creada_en) SELECT $1,$2,id,$3 FROM criterika.controles_eliminacion WHERE sujeto_tecnico_id=$1 ON CONFLICT(cuenta_id) DO UPDATE SET cuenta_id=EXCLUDED.cuenta_id RETURNING id`,
+          [accountId, requestId, at],
+        );
   if (requestId) await beginCaseExecution(tx, requestId, at);
   if (requestId)
     await tx.query(

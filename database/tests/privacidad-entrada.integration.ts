@@ -41,7 +41,7 @@ async function codeOf(challengeId: string): Promise<string> {
     challengeId,
     rows[0].mensaje_envio_cifrado,
   );
-  return payload.code;
+  return (payload as { code: string }).code;
 }
 const wrong = (code: string) =>
   String((Number(code) + 1) % 1_000_000).padStart(6, '0');
@@ -112,8 +112,9 @@ describe('canal externo de privacidad: desafío de correo', () => {
     now = new Date(now.getTime() + 61_000);
     const limited = await start();
     expect(limited).toMatchObject({ status: 429 });
-    expect((limited.body as { retryAfterSeconds: number }).retryAfterSeconds)
-      .toBeGreaterThan(60);
+    expect(
+      (limited.body as { retryAfterSeconds: number }).retryAfterSeconds,
+    ).toBeGreaterThan(60);
     // Only the newest code stays open.
     expect((await rows()).filter((r) => r.usado_en === null)).toHaveLength(1);
   });
@@ -133,9 +134,9 @@ describe('canal externo de privacidad: desafío de correo', () => {
     const all = await rows();
     expect(all.find((r) => r.id === id)?.usado_en).not.toBeNull();
     expect(all.find((r) => r.id === next)?.usado_en).toBeNull();
-    expect(
-      await service.resend(id, randomUUID(), randomUUID()),
-    ).toMatchObject({ status: 404 });
+    expect(await service.resend(id, randomUUID(), randomUUID())).toMatchObject({
+      status: 404,
+    });
     expect(
       await service.resend(randomUUID(), randomUUID(), randomUUID()),
     ).toMatchObject({ status: 404 });
@@ -155,7 +156,12 @@ describe('canal externo de privacidad: desafío de correo', () => {
     const body = verified.body as { intakeToken: string; expiresIn: number };
     expect(body.expiresIn).toBe(1800);
     expect(body.intakeToken.length).toBeGreaterThanOrEqual(32);
-    const replay = await service.verify(id, { codigo: code }, key, randomUUID());
+    const replay = await service.verify(
+      id,
+      { codigo: code },
+      key,
+      randomUUID(),
+    );
     expect(replay).toEqual({ ...verified, replayed: true });
 
     const credential = (await rows()).find(
@@ -188,7 +194,9 @@ describe('canal externo de privacidad: desafío de correo', () => {
     ).toBeNull();
     // A player access token is never an intake token.
     const player = await h.login();
-    expect(await service.authenticate(`Bearer ${player.accessToken}`)).toBeNull();
+    expect(
+      await service.authenticate(`Bearer ${player.accessToken}`),
+    ).toBeNull();
 
     expect(
       await service.verify(id, { codigo: code }, randomUUID(), randomUUID()),
@@ -221,7 +229,12 @@ describe('canal externo de privacidad: desafío de correo', () => {
     const otherCode = await codeOf(other);
     now = new Date(now.getTime() + 600_000);
     expect(
-      await service.verify(other, { codigo: otherCode }, randomUUID(), randomUUID()),
+      await service.verify(
+        other,
+        { codigo: otherCode },
+        randomUUID(),
+        randomUUID(),
+      ),
     ).toMatchObject({ status: 401, body: { code: 'CODE_EXPIRED' } });
     expect(
       await service.verify(other, { codigo: '12' }, randomUUID(), randomUUID()),
@@ -241,8 +254,18 @@ describe('canal externo de privacidad: desafío de correo', () => {
       const pid = (
         await blocker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
       ).rows[0].pid;
-      const first = service.verify(id, { codigo: code }, randomUUID(), randomUUID());
-      const second = service.verify(id, { codigo: code }, randomUUID(), randomUUID());
+      const first = service.verify(
+        id,
+        { codigo: code },
+        randomUUID(),
+        randomUUID(),
+      );
+      const second = service.verify(
+        id,
+        { codigo: code },
+        randomUUID(),
+        randomUUID(),
+      );
       await waitForBlockedBy(h.operator, pid);
       await blocker.query('COMMIT');
       const results = await Promise.all([first, second]);

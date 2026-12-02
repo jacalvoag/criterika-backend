@@ -1,0 +1,11 @@
+{
+  "version": "0012",
+  "description": "Encolado de cancelaciones de privacidad desde la API con privilegios minimos",
+  "files": [
+    {
+      "path": "migrations/0012_encolado_cancelacion_privacidad/00_encolado_cancelacion.sql",
+      "sha256": "720c8ae6f2c73759487629e2e47f4635552a27edcfcca50f945b2d43bcadd3e0"
+    }
+  ],
+  "checksum": "529e16fc75a052e7d14b85bf8e3ba1f2314c0d9917c210177533ed856dc8161d"
+}

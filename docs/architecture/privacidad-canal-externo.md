@@ -23,10 +23,9 @@ No hay migración: usa `desafios_verificacion` (`ENTRADA_ARCO`, `RECTIFICACION_C
 | `privacy/external-privacy.ts` y `repositories/external-privacy.repository.ts` | Alta externa con `admitPrivacyCase`, folios y estado mínimo por correo. |
 | `privacy/privacy-evidence.ts` | Inspección por contenido: PDF por firma y estructura; imágenes con el sanitizador del avatar. |
 | `privacy/privacy-attachments.ts` y `repositories/privacy-evidence.repository.ts` | Adjuntos con el lector multipart y `MediaObjects` compartidos. |
-| `privacy/email-confirmation.ts` y `repositories/email-confirmation.repository.ts` | Aplicación del correo rectificado. |
 | `privacy/privacy-external-http.controller.ts` | Rutas, guards (`PrivacyIntakeGuard`, `PrivacyEvidenceGuard`) y problem+json. |
 | `infrastructure/registration/security-mail-*` | Verificadores, correo sellado y envío por el worker existente (Brevo). |
-| `operations/privacy/privacy-cases.ts` | `admitPrivacyCase` externa, vínculo del titular y ejecución de `correo`. |
+| `operations/privacy/privacy-cases.ts` | `admitPrivacyCase` externa y vínculo del titular. |
 
 ## Códigos y credencial
 
@@ -51,12 +50,7 @@ No hay migración: usa `desafios_verificacion` (`ENTRADA_ARCO`, `RECTIFICACION_C
 
 ## Correo rectificado
 
-1. `execute` de una `RECTIFICACION` aprobada aplica nombre, apellidos y fecha, **no** el correo: comprueba formato y unicidad, crea una confirmación `CONFIRMACION_CORREO` de diez minutos para el nuevo correo y deja el caso `EN_EJECUCION`. El CLI no necesita claves de correo: el secreto no existe todavía.
-2. El worker de seguridad arma el token (`pec1.…`, 256 bits) al enviarlo, guarda solo su verificador y reinicia los diez minutos; un reintento arma otro y el anterior deja de valer.
-3. `POST /privacy/email-confirmations` bloquea caso, cuenta y confirmación (el mismo orden que `execute`), comprueba token, vigencia, estado y unicidad, cambia solo el correo, marca `correo_confirmado_en`, revoca sesiones y códigos de recuperación y cierra el caso. Errores: `401 CODE_INVALID`, `401 CODE_EXPIRED`, `409` si otra cuenta tomó el correo.
-4. Volver a ejecutar un caso `EN_EJECUCION` reemite la confirmación (para un token vencido) sin reaplicar nada.
-
-La constancia queda en `comunicaciones_privacidad` con `autor_tipo = SISTEMA` y la resolución de origen, cuya auditoría identifica al administrador. El disparador genérico no audita escrituras `SISTEMA`; llevarlo a `eventos_auditoria` requiere una migración (pendiente para José si se decide).
+El canal externo no tiene un mecanismo propio de confirmación de correo. Una rectificación de `correo` aprobada se ejecuta por la administración (`docs/architecture/admin-privacidad.md`): `EmailRectification` emite el token de un uso, sellado en el correo que envía el worker de seguridad (`EMAIL_RECTIFICATION`), y `POST /privacy/email-confirmations` lo confirma. El `execute` del CLI no aplica `correo` y lo rechaza como `INVALID_RECTIFICATION`.
 
 ## Configuración
 
@@ -64,13 +58,12 @@ La constancia queda en `comunicaciones_privacidad` con `autor_tipo = SISTEMA` y 
 | --- | --- |
 | `REGISTRATION_CODE_HMAC_KEY_BASE64`, `REGISTRATION_MAIL_KEY_BASE64` | Existentes; con dominios separados para estos códigos y tokens. |
 | `PRIVACY_S3_*` | Existentes; almacenamiento privado de la evidencia. Sin ellas, adjuntar responde `503`. |
-| `PRIVACY_EMAIL_CONFIRMATION_URL` | Nueva y opcional: enlace `https` o `criterika:` con el token en el fragmento. |
 
 Límites por dirección: escrituras 20 por minuto, consultas 60.
 
 ## Pruebas
 
 - Unitarias: `privacy-evidence.spec.ts`, `external-privacy.spec.ts`, `security-mail-protection.spec.ts`, `security-mail-worker.spec.ts`, `registration-settings.spec.ts`.
-- PostgreSQL: `privacidad-entrada`, `privacidad-externa`, `privacidad-adjuntos` y `privacidad-correo-rectificado` (`*.integration.ts`), con concurrencia observada mediante `pg_blocking_pids` para la verificación del código y el límite de cinco adjuntos.
+- PostgreSQL: `privacidad-entrada`, `privacidad-externa` y `privacidad-adjuntos` (`*.integration.ts`), con concurrencia observada mediante `pg_blocking_pids` para la verificación del código y el límite de cinco adjuntos.
 - HTTP: `test/privacy-intake-postgres.e2e-spec.ts` con `PRIVACY_INTAKE_HTTP_TEST=1`, la aplicación compuesta y un adaptador de almacenamiento controlado.
 - Sin correo real ni S3 real: el worker usa un mailer de captura y el almacenamiento un mapa en memoria. La entrega real por Brevo y S3 queda para la verificación de José.

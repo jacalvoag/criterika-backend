@@ -63,7 +63,11 @@ async function verified(email: string) {
     'SELECT mensaje_envio_cifrado FROM criterika.desafios_verificacion WHERE id=$1',
     [id],
   );
-  const code = protection.recoverMail(id, rows[0].mensaje_envio_cifrado).code;
+  const code = (
+    protection.recoverMail(id, rows[0].mensaje_envio_cifrado) as {
+      code: string;
+    }
+  ).code;
   const session = await intake.verify(
     id,
     { codigo: code },
@@ -165,8 +169,10 @@ describe('solicitudes por el canal externo verificado', () => {
       status: 404,
     });
     expect(
-      ((await external.list(other, { cursor: undefined, limit: undefined }))
-        .body as { items: unknown[] }).items,
+      (
+        (await external.list(other, { cursor: undefined, limit: undefined }))
+          .body as { items: unknown[] }
+      ).items,
     ).toEqual([]);
   });
 
@@ -198,20 +204,24 @@ describe('solicitudes por el canal externo verificado', () => {
 
   it('validación 422 sin efectos; cancelación total repetida del correo 409; credencial vencida 401', async () => {
     const who = await verified('persona@example.invalid');
-    expect(
-      await create(who, { ...body, nombreSolicitante: '' }),
-    ).toMatchObject({
-      status: 422,
-      body: {
-        code: 'VALIDATION_FAILED',
-        errors: [expect.objectContaining({ path: 'nombreSolicitante' })],
+    expect(await create(who, { ...body, nombreSolicitante: '' })).toMatchObject(
+      {
+        status: 422,
+        body: {
+          code: 'VALIDATION_FAILED',
+          errors: [expect.objectContaining({ path: 'nombreSolicitante' })],
+        },
       },
-    });
+    );
     expect(
       await create(who, { ...body, correo: 'otra@example.invalid' }),
     ).toMatchObject({ status: 422 });
     expect(
-      await create(who, { ...body, tipo: 'OPOSICION', finalidadesIds: ['NO_EXISTE'] }),
+      await create(who, {
+        ...body,
+        tipo: 'OPOSICION',
+        finalidadesIds: ['NO_EXISTE'],
+      }),
     ).toMatchObject({ status: 422 });
     const cancel = {
       ...body,

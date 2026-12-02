@@ -14,12 +14,16 @@ import type { LegalWriteResult } from './legal-document.types.js';
 @Injectable()
 export class PostgresLegalPublicationRepository {
   constructor(private readonly privacy: RegistrationPrivacyConfiguration) {}
-  /** requiresAcceptance is a server-side legal decision, not an additional HTTP body field. */
+  /**
+   * requiresAcceptance is a server-side legal decision, not an additional HTTP
+   * body field. When it is omitted it is derived from the draft: only an
+   * editorial change that adds no purpose goes without a new acceptance.
+   */
   async publish(
     tx: PoolClient,
     id: string,
     expectedVersion: bigint,
-    requiresAcceptance: boolean,
+    requiresAcceptance?: boolean,
     clock: () => Date = () => new Date(),
   ): Promise<LegalWriteResult> {
     legalVersion(expectedVersion);
@@ -63,10 +67,11 @@ export class PostgresLegalPublicationRepository {
     const newPurpose =
       document.tipo === 'AVISO_PRIVACIDAD' &&
       document.finalidades.some((p) => !known.has(p.id));
+    const mustAccept =
+      requiresAcceptance ?? (document.tipoCambio !== 'EDITORIAL' || newPurpose);
     if (
-      typeof requiresAcceptance !== 'boolean' ||
-      (!requiresAcceptance &&
-        (document.tipoCambio !== 'EDITORIAL' || newPurpose))
+      typeof mustAccept !== 'boolean' ||
+      (!mustAccept && (document.tipoCambio !== 'EDITORIAL' || newPurpose))
     )
       return { kind: 'invalid_acceptance_policy' };
     const publishedAt = clock();
@@ -86,7 +91,7 @@ export class PostgresLegalPublicationRepository {
     await tx.query(
       `UPDATE criterika.versiones_documentos_legales SET publicada_en=$2,sha256=$3,
       requiere_aceptacion=$4,es_vigente=true,version_recurso=version_recurso+1 WHERE id=$1`,
-      [id, new Date(publishedAt.getTime()), hash, requiresAcceptance],
+      [id, new Date(publishedAt.getTime()), hash, mustAccept],
     );
     const published = await loadAdminLegalDocument(tx, id);
     if (!published)
