@@ -386,8 +386,29 @@ describe.skipIf(!integrationEnabled)(
         );
         return id;
       };
+      const attachToCase = async (fileId: string) => {
+        const caseId = randomUUID();
+        await operator.query(
+          `INSERT INTO criterika.solicitudes_privacidad(id,folio,titular_cuenta_id,nombre_solicitante,correo_notificaciones,tipo,alcance,descripcion,limite_respuesta_en)
+           VALUES ($1,$2,$3,'Ana Prueba','ana.prueba@example.invalid','ACCESO','TODOS_MIS_DATOS','Descripción ficticia',now()+interval '20 days')`,
+          [caseId, `F-${caseId.slice(0, 8)}`, PLAYER],
+        );
+        await operator.query(
+          'INSERT INTO criterika.adjuntos_privacidad(solicitud_id,archivo_id) VALUES ($1,$2)',
+          [caseId, fileId],
+        );
+      };
+      const accessEvents = async () =>
+        (
+          await operator.query<{ n: number }>(
+            "SELECT count(*)::int AS n FROM criterika.eventos_auditoria WHERE accion='ACCESO_DATOS_PERSONALES' AND recurso_id=$1 AND administrador_id=$2",
+            [PLAYER, ADMIN],
+          )
+        ).rows[0].n;
       const content = await store('CARTA_BASE', null);
       const evidence = await store('EVIDENCIA_PRIVACIDAD', PLAYER);
+      const unattached = await store('EVIDENCIA_PRIVACIDAD', PLAYER);
+      await attachToCase(evidence);
       const avatar = (await put(png(8)).expect(200)).body as { id: string };
 
       const read = await adminMedia(content);
@@ -396,6 +417,8 @@ describe.skipIf(!integrationEnabled)(
       expect(read.headers['cache-control']).toBe('no-store');
       expectProblem(await adminMedia(avatar.id), 404, 'RESOURCE_NOT_FOUND');
       expectProblem(await adminMedia(randomUUID()), 404, 'RESOURCE_NOT_FOUND');
+      expectProblem(await adminMedia(unattached), 404, 'RESOURCE_NOT_FOUND');
+      expect(await accessEvents()).toBe(0);
 
       await operator.query(
         "UPDATE criterika.sesiones SET identidad_confirmada_en=now()-interval '10 minutes' WHERE id=$1",
@@ -410,7 +433,9 @@ describe.skipIf(!integrationEnabled)(
         'UPDATE criterika.sesiones SET identidad_confirmada_en=now() WHERE id=$1',
         [admin.sessionId],
       );
+      expect(await accessEvents()).toBe(0);
       await adminMedia(evidence).expect(200);
+      expect(await accessEvents()).toBe(1);
 
       await operator.query(
         `BEGIN; SELECT criterika.establecer_contexto('SISTEMA',NULL,gen_random_uuid(),NULL);
