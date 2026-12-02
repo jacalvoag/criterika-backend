@@ -23,6 +23,36 @@ export class RegistrationUnitOfWork {
     private readonly sessions: PostgresPlayerSessionRepository,
     private readonly locks: RegistrationTransactionLocks,
   ) {}
+  /**
+   * Answers whether the intention is already known without creating it: a new
+   * key is claimed and released in a savepoint, so nothing remains for it.
+   */
+  async probe(
+    i: PublicRegistrationIntention,
+    fingerprint: Buffer,
+    clock: () => Date = () => new Date(),
+    requestId: string = randomUUID(),
+  ) {
+    return this.runner.run({ tipo: 'SISTEMA', requestId }, async (tx) => {
+      await tx.query('SAVEPOINT public_idempotency_probe');
+      const claim = await this.idempotency.claim(
+        tx,
+        i,
+        fingerprint,
+        clock,
+        async (account, session) => {
+          return this.sessions.canRecover(tx, account, session, clock);
+        },
+      );
+      if (claim.kind === 'NEW') {
+        await tx.query('ROLLBACK TO SAVEPOINT public_idempotency_probe');
+        await tx.query('RELEASE SAVEPOINT public_idempotency_probe');
+        return { kind: 'UNKNOWN' } as const;
+      }
+      await tx.query('RELEASE SAVEPOINT public_idempotency_probe');
+      return claim;
+    });
+  }
   async execute(
     i: PublicRegistrationIntention,
     fingerprint: Buffer,

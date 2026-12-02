@@ -21,11 +21,7 @@ export interface NewEvidenceFile {
   sha256: Buffer;
 }
 export type AttachResult =
-  | 'ATTACHED'
-  | 'NOT_FOUND'
-  | 'CLOSED'
-  | 'TOO_MANY'
-  | 'GONE';
+  'ATTACHED' | 'NOT_FOUND' | 'CLOSED' | 'TOO_MANY' | 'GONE';
 
 const owned = (owner: CaseOwner, first: number) =>
   owner.kind === 'account'
@@ -63,7 +59,9 @@ export class PostgresPrivacyEvidenceRepository {
     file: NewEvidenceFile,
     discardAfter: Date,
   ): Promise<MediaInfoView> {
-    const { rows } = await tx.query<Omit<MediaInfoView, 'creadoEn'> & { creadoEn: Date }>(
+    const { rows } = await tx.query<
+      Omit<MediaInfoView, 'creadoEn'> & { creadoEn: Date }
+    >(
       `INSERT INTO criterika.archivos
        (clave_objeto,uso,propietario_cuenta_id,tipo_contenido,bytes,ancho,alto,sha256,estado,eliminar_despues_de)
        VALUES ($1,'EVIDENCIA_PRIVACIDAD',$2,$3,$4,$5,$6,$7,'PENDIENTE_BORRADO',$8) RETURNING ${INFO}`,
@@ -79,6 +77,28 @@ export class PostgresPrivacyEvidenceRepository {
       ],
     );
     return { ...rows[0], creadoEn: rows[0].creadoEn.toISOString() };
+  }
+
+  /**
+   * Locks the staged file until the end of the transaction, so the purge
+   * worker cannot reserve it while the object is written. False when the file
+   * is no longer staged under this key: it was purged or its wait ran out.
+   */
+  async lockStaged(
+    tx: PoolClient,
+    fileId: string,
+    objectKey: string,
+    at: Date,
+  ): Promise<boolean> {
+    const { rows } = await tx.query(
+      `SELECT id FROM criterika.archivos
+       WHERE id=$1 AND clave_objeto=$2 AND uso='EVIDENCIA_PRIVACIDAD'
+         AND estado='PENDIENTE_BORRADO' AND reserva_borrado IS NULL
+         AND eliminar_despues_de>$3
+       FOR UPDATE`,
+      [fileId, objectKey, at],
+    );
+    return rows.length === 1;
   }
 
   /**
