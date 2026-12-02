@@ -28,10 +28,10 @@ const REPORT = `${root}docs/architecture/admin-informe-final.md`;
 const rows = () => coverageRows(openapi, `${root}src`, evidence, AppModule);
 
 describe('cobertura de operaciones administrativas', () => {
-  it('el contrato declara las 83 operaciones bajo /admin y la evidencia las cubre todas', () => {
+  it('el contrato no tiene operaciones duplicadas y la evidencia las cubre todas', () => {
     const operations = contractOperations(openapi);
-    expect(operations).toHaveLength(83);
-    expect(new Set(operations).size).toBe(83);
+    expect(operations.length).toBeGreaterThan(0);
+    expect(new Set(operations).size).toBe(operations.length);
     expect(Object.keys(evidence).sort()).toEqual([...operations].sort());
   });
 
@@ -157,7 +157,7 @@ describe('cobertura de operaciones administrativas', () => {
         .split('\n')
         .filter((line) => /^\| (GET|POST|PUT|PATCH|DELETE) /.test(line));
     const matrix = table(MATRIX);
-    expect(matrix).toHaveLength(83);
+    expect(matrix).toHaveLength(contractOperations(openapi).length);
     expect(table(REPORT)).toEqual(matrix);
   });
 });

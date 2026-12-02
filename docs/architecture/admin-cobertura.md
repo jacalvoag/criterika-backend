@@ -4,7 +4,7 @@ Generado por `src/operations/admin/admin-coverage.spec.ts` a partir de `docs/ope
 
 Para regenerar: `ADMIN_COVERAGE_UPDATE=1 npx vitest run src/operations/admin/admin-coverage.spec.ts`.
 
-Operaciones bajo `/admin`: 83. Con controlador registrado: 83. Pendientes: 0.
+Operaciones bajo `/admin`: 84. Con controlador registrado: 84. Pendientes: 0.
 
 Estados que esta matriz distingue; ninguno implica al siguiente:
 
@@ -15,7 +15,7 @@ Estados que esta matriz distingue; ninguno implica al siguiente:
 - **Aceptación operativa**: `ACEPTADA` solo cuando quien opera el entorno real la verificó; `PENDIENTE` o `NO_VERIFICADA` en otro caso.
 - **Evidencia**: las pruebas incluidas; su resultado está en el informe final, no en esta columna.
 
-Resumen: registradas 83; cumplimiento completo 82 y parcial 1; con PR abierto 10; desplegadas 2; aceptadas operativamente 2. No se declara el cierre administrativo: hay operaciones sin aceptación operativa.
+Resumen: registradas 84; cumplimiento completo 83 y parcial 1; con PR abierto 11; desplegadas 2; aceptadas operativamente 2. No se declara el cierre administrativo: hay operaciones sin aceptación operativa.
 
 | Método | Ruta relativa a `/api/v1` | Bloque | Estado | Cumplimiento | Dependencias | Integración | Aceptación operativa | Rama / PR | Evidencia |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -73,6 +73,7 @@ Resumen: registradas 83; cumplimiento completo 82 y parcial 1; con PR abierto 10
 | GET | `/admin/players` | A7 | Implementada | COMPLETO | — | NO_VERIFICADO | NO_VERIFICADA | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
 | GET | `/admin/players/{playerId}` | A7 | Implementada | COMPLETO | — | NO_VERIFICADO | NO_VERIFICADA | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
 | POST | `/admin/players/{playerId}/personal-data-accesses` | A7 | Implementada | COMPLETO | — | NO_VERIFICADO | NO_VERIFICADA | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
+| POST | `/admin/players/{playerId}/legal-acceptance-accesses` | A7 | Implementada | COMPLETO | — | PR_ABIERTO | PENDIENTE | `feat/player-legal-acceptances` · 126 | src/modules/accounts/admin-player-request.spec; src/modules/accounts/admin-player.service.spec; test/admin-players.e2e-spec; database/tests/admin-legal-acceptances.integration; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
 | GET | `/admin/players/{playerId}/gem-movements` | A7 | Implementada | COMPLETO | — | NO_VERIFICADO | NO_VERIFICADA | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
 | POST | `/admin/players/{playerId}/gem-adjustments` | A7 | Implementada | COMPLETO | — | NO_VERIFICADO | NO_VERIFICADA | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
 | POST | `/admin/players/{playerId}/xp-adjustments` | A7 | Implementada | COMPLETO | — | NO_VERIFICADO | NO_VERIFICADA | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |

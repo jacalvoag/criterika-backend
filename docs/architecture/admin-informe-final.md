@@ -4,9 +4,9 @@ Fecha del informe: 2026-11-30. Rama `test/jose-admin-integracion`, sobre A10 (#1
 
 ## Estado
 
-**No se declara el cierre administrativo.** Que las 83 operaciones tengan ruta y controlador registrado prueba cobertura de rutas, no cumplimiento funcional ni aceptación operativa. La matriz (`admin-cobertura.md`, generada y comprobada por `admin-coverage.spec.ts`) separa seis estados: ruta registrada, cumplimiento (completo o parcial), dependencias pendientes, pruebas incluidas, integración o despliegue y aceptación operativa.
+**No se declara el cierre administrativo.** Que las 84 operaciones tengan ruta y controlador registrado prueba cobertura de rutas, no cumplimiento funcional ni aceptación operativa. La matriz (`admin-cobertura.md`, generada y comprobada por `admin-coverage.spec.ts`) separa seis estados: ruta registrada, cumplimiento (completo o parcial), dependencias pendientes, pruebas incluidas, integración o despliegue y aceptación operativa.
 
-Resumen: registradas 83; cumplimiento completo 82 y parcial 1; con PR abierto 10; desplegadas 2; aceptadas operativamente 2. No se declara el cierre administrativo: hay operaciones sin aceptación operativa.
+Resumen: registradas 84; cumplimiento completo 83 y parcial 1; con PR abierto 11; desplegadas 2; aceptadas operativamente 2. No se declara el cierre administrativo: hay operaciones sin aceptación operativa.
 
 Los resultados de las pruebas están en este informe, no en la matriz. «No verificado» significa que este entorno no pudo comprobarlo, no que haya fallado.
 
@@ -21,12 +21,12 @@ Los resultados de las pruebas están en este informe, no en la matriz. «No veri
 | A4 | 17 | #111 |
 | A5 | 8 | #112 |
 | A6 | 2 | #116 |
-| A7 | 8 | #113 |
+| A7 | 9 | #113 y #126 |
 | A8 | 7 | #115 |
 | A9 | 9 | #118 |
 | A10 | 5 | #119 |
 
-## Validación de esta rama
+## Validación original de la rama A11 (2026-11-30)
 
 | Comprobación | Resultado |
 | --- | --- |
@@ -37,6 +37,10 @@ Los resultados de las pruebas están en este informe, no en la matriz. «No veri
 | Persistencia (`vitest.config.persistence.ts`) | 856 de 857 aprobadas; falla `restauracion-privacidad`. El fallo intermitente de `consulta-documentos-legales-admin-http` visto en una ejecución anterior no se repitió en las dos siguientes; su causa no se investigó |
 
 La prueba `restauracion-privacidad` sigue fallando por el entorno: el servidor PostgreSQL local es 18.6 y el único `pg_dump` disponible es 16.15 (`pg_dump: error: aborting because of server version mismatch`). No hay cliente 18 instalable aquí. No se marcó como aprobada; debe repetirse donde `pg_dump` coincida con el servidor.
+
+## Actualización de cobertura: historial legal del jugador (#126)
+
+La matriz incorpora la consulta auditada de aceptaciones legales: 84 operaciones administrativas. La nueva operación tiene implementación y evidencia local; sigue en PR abierto y su aceptación operativa está pendiente. No se modifica la aceptación declarada para las demás rutas. Las pruebas de cobertura comparan el contrato, el registro de evidencia y los informes sin fijar el número de operaciones en el código. La corrección se comprobó con la suite unitaria completa: 2384 pruebas aprobadas en 193 archivos. La suite HTTP sin banderas de base aprobó 1015 casos; 416 quedaron omitidos por sus banderas de integración, no se cuentan como aprobados. Las comprobaciones de tipos y lint pasaron (lint mantiene cinco advertencias previas en otros archivos).
 
 ## Hallazgos de la revisión de #118, #119 y #121
 
@@ -133,6 +137,7 @@ RDS real, correo (SMTP o Brevo), instancias múltiples, dispositivo real, la sui
 | GET | `/admin/players` | A7 | Implementada | COMPLETO | — | NO_VERIFICADO | NO_VERIFICADA | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
 | GET | `/admin/players/{playerId}` | A7 | Implementada | COMPLETO | — | NO_VERIFICADO | NO_VERIFICADA | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
 | POST | `/admin/players/{playerId}/personal-data-accesses` | A7 | Implementada | COMPLETO | — | NO_VERIFICADO | NO_VERIFICADA | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
+| POST | `/admin/players/{playerId}/legal-acceptance-accesses` | A7 | Implementada | COMPLETO | — | PR_ABIERTO | PENDIENTE | `feat/player-legal-acceptances` · 126 | src/modules/accounts/admin-player-request.spec; src/modules/accounts/admin-player.service.spec; test/admin-players.e2e-spec; database/tests/admin-legal-acceptances.integration; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
 | GET | `/admin/players/{playerId}/gem-movements` | A7 | Implementada | COMPLETO | — | NO_VERIFICADO | NO_VERIFICADA | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
 | POST | `/admin/players/{playerId}/gem-adjustments` | A7 | Implementada | COMPLETO | — | NO_VERIFICADO | NO_VERIFICADA | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |
 | POST | `/admin/players/{playerId}/xp-adjustments` | A7 | Implementada | COMPLETO | — | NO_VERIFICADO | NO_VERIFICADA | `feat/jose-admin-jugadores-http` · 113 | admin-player-request.spec; admin-player-state.spec; admin-player.service.spec; admin-recent-identity.guard.spec; test/admin-players.e2e-spec; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md |

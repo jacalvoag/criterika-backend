@@ -1,3 +1,8 @@
+import { AcceptancePositionError } from '../legal/repositories/legal-acceptance.repository.js';
+import type {
+  PostgresAdminLegalAcceptanceRepository,
+  AdminLegalAcceptance,
+} from './repositories/admin-legal-acceptance.repository.js';
 import type { PoolClient } from 'pg';
 import type { JsonValue } from '../../database/persistence-values.js';
 import { PersistenceInvariantError } from '../../database/persistence-values.js';
@@ -38,6 +43,7 @@ import type {
   AdminPlayerQuery,
   ProgressCorrectionFields,
   SensitiveAccessFields,
+  LegalAcceptanceAccessFields,
 } from './admin-player-request.js';
 import { projectUserProfile } from './player-profile-view.js';
 import type { PostgresAdminPlayerRepository } from './repositories/admin-player.repository.js';
@@ -91,6 +97,8 @@ export interface AdminPlayerDependencies {
   restorer: ProgressRestorer;
   cursors: AdminPageCursor;
   movementCursors: AdminPageCursor;
+  acceptances: PostgresAdminLegalAcceptanceRepository;
+  acceptanceCursors: AdminPageCursor;
   clock?: () => Date;
 }
 
@@ -418,6 +426,85 @@ export class AdminPlayerService {
         const state = await this.d.states.getOwned(tx, input.playerId, at);
         if (!state) return { kind: 'not_found' };
         return { kind: 'saved', value: projectUserProfile(profile, state) };
+      },
+    });
+  }
+
+  accessLegalAcceptances(
+    admin: VerifiedAdmin,
+    input: Base & { fields: LegalAcceptanceAccessFields },
+  ) {
+    const binding = [admin.accountId.toLowerCase(), input.playerId];
+    let after: { acceptanceId: string } | undefined;
+    if (input.fields.cursor !== undefined) {
+      const decoded = this.d.acceptanceCursors.decode(
+        input.fields.cursor,
+        binding,
+      );
+      if (!decoded.ok)
+        return Promise.resolve({
+          kind: 'rejected' as const,
+          code: 'INVALID_CURSOR' as const,
+        });
+      after = { acceptanceId: decoded.anchorId };
+    }
+    return this.write<{
+      items: AdminLegalAcceptance[];
+      nextCursor: string | null;
+    }>(admin, {
+      ...input,
+      segment: 'legal-acceptance-accesses',
+      status: 200,
+      motivo: input.fields.motivo,
+      fingerprint: {
+        motivo: input.fields.motivo,
+        solicitudPrivacidadId: input.fields.solicitudPrivacidadId,
+        limit: input.fields.limit,
+        cursor: input.fields.cursor ?? null,
+      },
+      run: async (tx) => {
+        if (!(await this.d.acceptances.playerExists(tx, input.playerId)))
+          return { kind: 'not_found' };
+        const request = input.fields.solicitudPrivacidadId;
+        if (
+          request &&
+          !(await this.d.writes.requestBelongsTo(tx, request, input.playerId))
+        )
+          return {
+            kind: 'invalid',
+            errors: [
+              {
+                path: '/solicitudPrivacidadId',
+                code: 'REQUEST_NOT_OF_OWNER',
+                message: 'La solicitud no corresponde al titular.',
+              },
+            ],
+          };
+        try {
+          const page = await this.d.acceptances.list(
+            tx,
+            input.playerId,
+            input.fields.limit,
+            after,
+          );
+          await this.d.writes.recordPersonalAccess(tx, input.playerId, request);
+          return {
+            kind: 'saved',
+            value: {
+              items: page.items,
+              nextCursor: page.nextPosition
+                ? this.d.acceptanceCursors.encode(
+                    page.nextPosition.acceptanceId,
+                    binding,
+                  )
+                : null,
+            },
+          };
+        } catch (error) {
+          if (error instanceof AcceptancePositionError)
+            return { kind: 'rejected', code: 'INVALID_CURSOR' };
+          throw error;
+        }
       },
     });
   }
