@@ -17,7 +17,10 @@ import { PublicRegistrationIdempotency } from '../../database/public-registratio
 import { RegistrationUnitOfWork } from '../../infrastructure/registration/registration-unit-of-work.js';
 import { SecurityMailProtection } from '../../infrastructure/registration/security-mail-protection.js';
 import { privacyMediaObjects } from '../../infrastructure/storage/storage-settings.js';
-import { MEDIA_OBJECTS, type MediaObjects } from '../media/media-objects.port.js';
+import {
+  MEDIA_OBJECTS,
+  type MediaObjects,
+} from '../media/media-objects.port.js';
 import { PlayerSecurityModule } from '../security/player-security.module.js';
 import { PostgresSessionManagementRepository } from '../security/repositories/session-management.repository.js';
 import { ExternalPrivacyService } from './external-privacy.js';
@@ -25,6 +28,8 @@ import {
   PlayerPrivacyHttpController,
   PrivacyHelpHttpController,
 } from './player-privacy-http.controller.js';
+import { PlayerPersonalExportHttpController } from './player-personal-export-http.controller.js';
+import { PlayerPersonalExportService } from './player-personal-export.service.js';
 import { PlayerPrivacyService } from './player-privacy.service.js';
 import { PrivacyAttachmentService } from './privacy-attachments.js';
 import {
@@ -41,7 +46,7 @@ import { PostgresPrivacyEvidenceRepository } from './repositories/privacy-eviden
 import { PostgresPrivacyIntakeRepository } from './repositories/privacy-intake.repository.js';
 
 /**
- * GET /privacy/help, GET and POST /me/privacy/requests,
+ * GET /privacy/help, GET /me/privacy/export, GET and POST /me/privacy/requests,
  * GET /me/privacy/requests/{requestId} and POST .../{requestId}/messages.
  * The external channel (P5): POST /privacy/intake-challenges (+ resend and
  * verify), POST and GET /privacy/requests, GET /privacy/requests/{requestId},
@@ -60,6 +65,7 @@ import { PostgresPrivacyIntakeRepository } from './repositories/privacy-intake.r
   controllers: [
     PrivacyHelpHttpController,
     PlayerPrivacyHttpController,
+    PlayerPersonalExportHttpController,
     PrivacyIntakeHttpController,
     ExternalPrivacyHttpController,
   ],
@@ -182,6 +188,19 @@ import { PostgresPrivacyIntakeRepository } from './repositories/privacy-intake.r
         runner: TransactionRunner,
         legal: PostgresLegalRegistrationRepository,
       ) => new PrivacyHelpService(settings.privacy, runner, legal),
+    },
+    {
+      provide: PlayerPersonalExportService,
+      inject: [
+        TransactionRunner,
+        PostgresSessionManagementRepository,
+        MEDIA_OBJECTS,
+      ],
+      useFactory: (
+        runner: TransactionRunner,
+        management: PostgresSessionManagementRepository,
+        objects: MediaObjects | null,
+      ) => new PlayerPersonalExportService({ runner, management, objects }),
     },
     {
       provide: PlayerPrivacyService,

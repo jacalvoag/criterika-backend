@@ -35,7 +35,9 @@ export type PlayerEconomyRoute =
   | 'privacy_external_request_detail'
   | 'privacy_external_request_create'
   | 'privacy_attachment_create'
-  | 'privacy_email_confirmation';
+  | 'privacy_email_confirmation'
+  | 'privacy_export'
+  | 'privacy_deletion_create';
 
 export type PlayerEconomyRateLimit =
   { allowed: true } | { allowed: false; retryAfterSeconds: number };
@@ -62,6 +64,7 @@ export const AVATAR_WRITE_LIMIT_PER_IP = 20;
 /** A collection screen requests one image per obtained card and stage. */
 export const MEDIA_READ_LIMIT_PER_IP = 240;
 export const PRIVACY_WRITE_LIMIT_PER_IP = 20;
+export const PRIVACY_EXPORT_LIMIT_PER_IP = 6;
 
 /** Requests per address and route in one window. */
 export const PLAYER_ECONOMY_LIMITS: Readonly<
@@ -103,6 +106,9 @@ export const PLAYER_ECONOMY_LIMITS: Readonly<
   privacy_external_request_create: PRIVACY_WRITE_LIMIT_PER_IP,
   privacy_attachment_create: PRIVACY_WRITE_LIMIT_PER_IP,
   privacy_email_confirmation: PRIVACY_WRITE_LIMIT_PER_IP,
+  // The report reads the whole account and the private objects: low, like a write.
+  privacy_export: PRIVACY_EXPORT_LIMIT_PER_IP,
+  privacy_deletion_create: PRIVACY_WRITE_LIMIT_PER_IP,
 };
 const MAX_ACTIVE_KEYS = 10_000;
 
