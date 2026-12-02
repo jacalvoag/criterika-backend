@@ -67,6 +67,150 @@ const OPAQUE_FILTERS = new Set([
   'RL',
 ]);
 
+/** Filters whose output is inspected here (Flate) or is an image codec that carries no names. */
+const ALLOWED_FILTERS = new Set([
+  'FlateDecode',
+  'Fl',
+  'DCTDecode',
+  'DCT',
+  'CCITTFaxDecode',
+  'CCF',
+  'JBIG2Decode',
+  'JPXDecode',
+]);
+/** Keys that move the stream data or its decoding out of the file. */
+const EXTERNAL_KEYS = new Set(['F', 'FFilter', 'FDecodeParms']);
+
+type PdfValue =
+  | { kind: 'name'; name: string }
+  | { kind: 'ref' }
+  | { kind: 'null' }
+  | { kind: 'other' }
+  | { kind: 'array'; items: PdfValue[] }
+  | { kind: 'dict'; entries: Map<string, PdfValue> };
+
+const BLANK = /[\0\t\n\f\r ]/;
+const DELIMITER = /[()<>[\]{}/%]/;
+const MAX_DEPTH = 16;
+
+function decodeName(raw: string): string {
+  return raw.replace(/#([0-9A-Fa-f]{2})/g, (_, hex: string) =>
+    String.fromCharCode(parseInt(hex, 16)),
+  );
+}
+
+/**
+ * Reads one direct PDF object from a stream dictionary. Anything it does not
+ * recognize returns null, so the caller refuses the file instead of guessing.
+ */
+function readValue(
+  text: string,
+  at: number,
+  depth: number,
+): { value: PdfValue; next: number } | null {
+  if (depth > MAX_DEPTH) return null;
+  let i = at;
+  while (i < text.length && BLANK.test(text[i])) i += 1;
+  if (i >= text.length) return null;
+  if (text.startsWith('<<', i)) {
+    const entries = new Map<string, PdfValue>();
+    i += 2;
+    for (;;) {
+      while (i < text.length && BLANK.test(text[i])) i += 1;
+      if (text.startsWith('>>', i))
+        return { value: { kind: 'dict', entries }, next: i + 2 };
+      const key = readValue(text, i, depth + 1);
+      if (!key || key.value.kind !== 'name') return null;
+      const item = readValue(text, key.next, depth + 1);
+      if (!item) return null;
+      entries.set(key.value.name, item.value);
+      i = item.next;
+    }
+  }
+  if (text[i] === '[') {
+    const items: PdfValue[] = [];
+    i += 1;
+    for (;;) {
+      while (i < text.length && BLANK.test(text[i])) i += 1;
+      if (text[i] === ']')
+        return { value: { kind: 'array', items }, next: i + 1 };
+      const item = readValue(text, i, depth + 1);
+      if (!item) return null;
+      items.push(item.value);
+      i = item.next;
+    }
+  }
+  if (text[i] === '/') {
+    let j = i + 1;
+    while (j < text.length && !BLANK.test(text[j]) && !DELIMITER.test(text[j]))
+      j += 1;
+    return {
+      value: { kind: 'name', name: decodeName(text.slice(i + 1, j)) },
+      next: j,
+    };
+  }
+  if (text[i] === '(') {
+    let nesting = 0;
+    for (let j = i; j < text.length; j += 1) {
+      if (text[j] === '\\') j += 1;
+      else if (text[j] === '(') nesting += 1;
+      else if (text[j] === ')' && --nesting === 0)
+        return { value: { kind: 'other' }, next: j + 1 };
+    }
+    return null;
+  }
+  if (text[i] === '<') {
+    const close = text.indexOf('>', i);
+    return close < 0 ? null : { value: { kind: 'other' }, next: close + 1 };
+  }
+  const reference =
+    /^\d+[\0\t\n\f\r ]+\d+[\0\t\n\f\r ]+R(?![^\0\t\n\f\r ()<>[\]{}/%])/.exec(
+      text.slice(i, i + 48),
+    );
+  if (reference)
+    return { value: { kind: 'ref' }, next: i + reference[0].length };
+  const word =
+    /^(?:[+-]?(?:\d+\.?\d*|\.\d+)|true|false|null)(?![^\0\t\n\f\r ()<>[\]{}/%])/.exec(
+      text.slice(i, i + 48),
+    );
+  if (!word) return null;
+  return {
+    value: { kind: word[0] === 'null' ? 'null' : 'other' },
+    next: i + word[0].length,
+  };
+}
+
+/**
+ * The decoders a stream asks for, read only from direct objects. A filter or
+ * its parameters held in another object, a chain of decoders, an unknown
+ * decoder or data kept in an external file cannot be inspected here, so they
+ * return null and the file is refused.
+ */
+function streamFilters(dictionary: string): string[] | null {
+  const read = readValue(dictionary, 0, 0);
+  if (!read || read.value.kind !== 'dict') return null;
+  if (dictionary.slice(read.next).trim() !== '') return null;
+  const { entries } = read.value;
+  for (const key of entries.keys()) if (EXTERNAL_KEYS.has(key)) return null;
+  const parameters = (value: PdfValue | undefined): boolean =>
+    value === undefined ||
+    value.kind === 'null' ||
+    value.kind === 'dict' ||
+    (value.kind === 'array' &&
+      value.items.every((i) => i.kind === 'null' || i.kind === 'dict'));
+  if (!parameters(entries.get('DecodeParms')) || !parameters(entries.get('DP')))
+    return null;
+  const filter = entries.get('Filter');
+  if (filter === undefined) return [];
+  const used = filter.kind === 'array' ? filter.items : [filter];
+  const found: string[] = [];
+  for (const item of used) {
+    if (item.kind !== 'name' || !ALLOWED_FILTERS.has(item.name)) return null;
+    found.push(item.name);
+  }
+  return found.length > 1 ? null : found;
+}
+
 /** Decodes `#xx` escapes, so `/J#61vaScript` is read as `/JavaScript`. */
 function names(text: string): string[] {
   const found: string[] = [];
@@ -153,8 +297,9 @@ function inspectPdf(bytes: Buffer): EvidenceInspection {
     if (dictionary === null) return INVALID;
     const filters = names(dictionary);
     if (filters.some((f) => OPAQUE_FILTERS.has(f))) return INVALID;
-    const flate = filters.filter((f) => f === 'FlateDecode' || f === 'Fl');
-    if (flate.length > 1) return INVALID;
+    const decoders = streamFilters(dictionary);
+    if (decoders === null) return INVALID;
+    const flate = decoders.filter((f) => f === 'FlateDecode' || f === 'Fl');
     // Object streams hold dictionaries, so they are always read, compressed
     // or not, and only as plain Flate: a predictor rewrites the bytes after
     // inflating and would hide the names from this check.

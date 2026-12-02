@@ -1,5 +1,11 @@
 import { deflateSync } from 'node:zlib';
 import sharp from 'sharp';
+import {
+  CLEAN_PAGE,
+  EMPTY_SCRIPT_PAGE,
+  asciiHex,
+  objectStreamPdf,
+} from '../../../test/helpers/object-stream-pdf.js';
 import { EVIDENCE_MAX_BYTES, inspectEvidence } from './privacy-evidence.js';
 
 /** Builds a structurally valid PDF with a real cross-reference table. */
@@ -299,6 +305,120 @@ describe('inspectEvidence', () => {
         ],
       });
       expect((await inspectEvidence(file)).ok).toBe(true);
+    });
+  });
+  describe('filtros que no se pueden resolver ni inspeccionar', () => {
+    const REFUSED = { ok: false, reason: 'INVALID_FILE' };
+    const hexScript = asciiHex(EMPTY_SCRIPT_PAGE);
+
+    it('un filtro indirecto sobre un ObjStm con una acción de cuerpo vacío se rechaza', async () => {
+      const file = objectStreamPdf({
+        dictionary: '/Filter 5 0 R',
+        body: hexScript,
+        objects: { 5: '/ASCIIHexDecode' },
+      });
+      expect(await inspectEvidence(file)).toEqual(REFUSED);
+    });
+
+    it('el mismo contenido con el filtro directo también se rechaza', async () => {
+      const file = objectStreamPdf({
+        dictionary: '/Filter /ASCIIHexDecode',
+        body: hexScript,
+      });
+      expect(await inspectEvidence(file)).toEqual(REFUSED);
+    });
+
+    it('un filtro indirecto dentro de un arreglo se rechaza', async () => {
+      const file = objectStreamPdf({
+        dictionary: '/Filter [5 0 R]',
+        body: hexScript,
+        objects: { 5: '/ASCIIHexDecode' },
+      });
+      expect(await inspectEvidence(file)).toEqual(REFUSED);
+    });
+
+    it('parámetros de decodificación indirectos se rechazan aunque el filtro sea Flate', async () => {
+      const file = objectStreamPdf({
+        dictionary: '/Filter /FlateDecode /DecodeParms 5 0 R',
+        body: deflateSync(Buffer.from(EMPTY_SCRIPT_PAGE, 'latin1')),
+        objects: { 5: '<< /Predictor 12 /Columns 44 >>' },
+      });
+      expect(await inspectEvidence(file)).toEqual(REFUSED);
+    });
+
+    it.each([
+      ['hexadecimal y Flate', '[/ASCIIHexDecode /FlateDecode]'],
+      ['dos capas Flate', '[/FlateDecode /FlateDecode]'],
+      ['Flate y un códec de imagen', '[/FlateDecode /DCTDecode]'],
+    ])('una cadena de filtros (%s) se rechaza', async (_name, filter) => {
+      const file = objectStreamPdf({
+        dictionary: `/Filter ${filter}`,
+        body: hexScript,
+      });
+      expect(await inspectEvidence(file)).toEqual(REFUSED);
+    });
+
+    it('un filtro desconocido y los datos en un archivo externo se rechazan', async () => {
+      for (const dictionary of [
+        '/Filter /FiltroNuevo',
+        '/F (otro.bin)',
+        '/FFilter /FlateDecode',
+      ])
+        expect(
+          await inspectEvidence(
+            objectStreamPdf({ dictionary, body: hexScript }),
+          ),
+        ).toEqual(REFUSED);
+    });
+
+    it('un flujo que no es ObjStm con filtro indirecto también se rechaza', async () => {
+      const file = pdf({
+        extraObjects: [
+          Buffer.concat([
+            Buffer.from(
+              '<< /Filter 5 0 R /Length 4 >>\nstream\n4142\n',
+              'latin1',
+            ),
+            Buffer.from('endstream', 'latin1'),
+          ]),
+        ],
+      });
+      expect(await inspectEvidence(file)).toEqual(REFUSED);
+    });
+
+    it('un nombre con escapes en el filtro se decodifica antes de decidir', async () => {
+      const file = objectStreamPdf({
+        dictionary: '/Filter /ASCII#48exDecode',
+        body: hexScript,
+      });
+      expect(await inspectEvidence(file)).toEqual(REFUSED);
+    });
+
+    it('un PDF sencillo sin filtros se acepta', async () => {
+      const file = objectStreamPdf({
+        dictionary: '',
+        body: Buffer.from(CLEAN_PAGE, 'latin1'),
+      });
+      expect((await inspectEvidence(file)).ok).toBe(true);
+    });
+
+    it('un PDF con compresión Flate directa y página limpia se acepta', async () => {
+      const file = objectStreamPdf({
+        dictionary: '/Filter /FlateDecode /DecodeParms << /Columns 1 >>',
+        body: deflateSync(Buffer.from(CLEAN_PAGE, 'latin1')),
+      });
+      expect((await inspectEvidence(file)).ok).toBe(true);
+    });
+
+    it('la misma página con acción y Flate directa sigue rechazándose como contenido activo', async () => {
+      const file = objectStreamPdf({
+        dictionary: '/Filter /FlateDecode',
+        body: deflateSync(Buffer.from(EMPTY_SCRIPT_PAGE, 'latin1')),
+      });
+      expect(await inspectEvidence(file)).toEqual({
+        ok: false,
+        reason: 'ACTIVE_CONTENT',
+      });
     });
   });
 });

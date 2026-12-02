@@ -11275,7 +11275,9 @@ components:
           type: string
           format: binary
           description: PNG/JPEG/WebP/PDF, máximo 10 MiB; cinco documentos por solicitud. Privado, validado y sin
-            contenido activo.
+            contenido activo. Un PDF se rechaza cuando alguno de sus flujos usa filtros o parámetros de decodificación
+            que no están escritos directamente en su diccionario, cadenas de filtros, decodificadores no admitidos o
+            datos en un archivo externo, porque su contenido no puede inspeccionarse.
       required:
       - archivo
     ExportedResponse:
