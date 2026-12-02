@@ -593,6 +593,17 @@
     "integracion": "NO_VERIFICADO",
     "aceptacionOperativa": "NO_VERIFICADA"
   },
+  "POST /admin/players/{playerId}/legal-acceptance-accesses": {
+    "bloque": "A7",
+    "estadoInicial": "PENDIENTE",
+    "rama": "feat/player-legal-acceptances",
+    "pr": 126,
+    "evidencia": "src/modules/accounts/admin-player-request.spec; src/modules/accounts/admin-player.service.spec; test/admin-players.e2e-spec; database/tests/admin-legal-acceptances.integration; test/admin-players-postgres.e2e-spec; docs/architecture/admin-jugadores.md",
+    "cumplimiento": "COMPLETO",
+    "dependencias": [],
+    "integracion": "PR_ABIERTO",
+    "aceptacionOperativa": "PENDIENTE"
+  },
   "GET /admin/players/{playerId}/gem-movements": {
     "bloque": "A7",
     "estadoInicial": "PENDIENTE",
