@@ -15,6 +15,7 @@ const record = (id: string, extra: Record<string, unknown> = {}) =>
   ({
     id,
     administradorId: null,
+    administradorNombre: null,
     actorTipo: 'JUGADOR',
     accion: 'UPDATE',
     recursoTipo: 'cuentas',
@@ -104,6 +105,7 @@ describe('AuditQueryService', () => {
         'accion',
         'actorTipo',
         'administradorId',
+        'administradorNombre',
         'cambios',
         'expiraEn',
         'id',
@@ -121,6 +123,28 @@ describe('AuditQueryService', () => {
       posterior: 'B',
     });
     expect(r.page.items[0].administradorId).toBeNull();
+  });
+  it('devuelve el nombre del autor, aunque sea otro administrador, en lista y detalle', async () => {
+    const author = record('a', {
+      actorTipo: 'ADMINISTRADOR',
+      administradorId: '00000000-0000-4000-8000-000000000002',
+      administradorNombre: 'María Prueba',
+    });
+    list.mockResolvedValue({ items: [author], nextPosition: null });
+    get.mockResolvedValue(author);
+    const page = await service.list(admin, {}, 'r');
+    const detail = await service.get(admin, 'a', 'r');
+    if (page.kind !== 'page' || detail.kind !== 'event')
+      throw new Error('event');
+    expect(page.page.items[0].administradorNombre).toBe('María Prueba');
+    expect(detail.event.administradorNombre).toBe('María Prueba');
+    expect(detail.event.administradorId).not.toBe(ACCOUNT);
+  });
+  it('no atribuye nombres administrativos a otros tipos de actor', async () => {
+    get.mockResolvedValue(record('a', { administradorNombre: 'No mostrar' }));
+    const detail = await service.get(admin, 'a', 'r');
+    if (detail.kind !== 'event') throw new Error('event');
+    expect(detail.event.administradorNombre).toBeNull();
   });
   it('emite cursor para la siguiente página y lo acepta de vuelta', async () => {
     const position = {
