@@ -1,14 +1,24 @@
 criterika.duckdns.org {
-    reverse_proxy 127.0.0.1:3000 {
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
-        header_up -Forwarded
-        header_up -X-Real-IP
+    @backend path /api /api/* /health /health/*
 
-        transport http {
-            dial_timeout 3s
-            response_header_timeout 60s
-            keepalive 4s
+    handle @backend {
+        reverse_proxy 127.0.0.1:3000 {
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+            header_up -Forwarded
+            header_up -X-Real-IP
+
+            transport http {
+                dial_timeout 3s
+                response_header_timeout 60s
+                keepalive 4s
+            }
         }
+    }
+
+    handle {
+        root * /var/www/criterika-admin/current
+        try_files {path} /index.html
+        file_server
     }
 }
