@@ -18,7 +18,9 @@ function pdf(
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>',
     ...(options.extraObjects ?? []),
   ];
-  const chunks: Buffer[] = [Buffer.from('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n', 'latin1')];
+  const chunks: Buffer[] = [
+    Buffer.from('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n', 'latin1'),
+  ];
   const offsets: number[] = [];
   let length = chunks[0].length;
   objects.forEach((body, index) => {
@@ -82,7 +84,10 @@ describe('inspectEvidence', () => {
     ['startxref fuera del archivo', pdf({ xrefOffset: () => 999_999 })],
     ['startxref que no apunta a la tabla', pdf({ xrefOffset: (x) => x - 7 })],
     ['solo cabecera', Buffer.from('%PDF-1.4\n%%EOF\n', 'latin1')],
-    ['versión desconocida', Buffer.concat([Buffer.from('%PDF-9.9'), pdf().subarray(8)])],
+    [
+      'versión desconocida',
+      Buffer.concat([Buffer.from('%PDF-9.9'), pdf().subarray(8)]),
+    ],
   ])('rechaza estructura inválida: %s', async (_name, file) => {
     expect(await inspectEvidence(file)).toEqual({
       ok: false,
@@ -97,13 +102,28 @@ describe('inspectEvidence', () => {
   });
 
   it.each([
-    ['JavaScript en OpenAction', { catalogExtra: '/OpenAction << /S /JavaScript /JS (app.alert(1)) >> ' }],
-    ['nombre escapado /J#61vaScript', { catalogExtra: '/OpenAction << /S /J#61vaScript /JS (x) >> ' }],
+    [
+      'JavaScript en OpenAction',
+      { catalogExtra: '/OpenAction << /S /JavaScript /JS (app.alert(1)) >> ' },
+    ],
+    [
+      'nombre escapado /J#61vaScript',
+      { catalogExtra: '/OpenAction << /S /J#61vaScript /JS (x) >> ' },
+    ],
     ['acción adicional /AA', { catalogExtra: '/AA << >> ' }],
-    ['lanzamiento de programa', { extraObjects: ['<< /S /Launch /F (calc.exe) >>'] }],
-    ['archivo incrustado', { extraObjects: ['<< /Type /EmbeddedFile /Length 0 >>'] }],
+    [
+      'lanzamiento de programa',
+      { extraObjects: ['<< /S /Launch /F (calc.exe) >>'] },
+    ],
+    [
+      'archivo incrustado',
+      { extraObjects: ['<< /Type /EmbeddedFile /Length 0 >>'] },
+    ],
     ['formulario XFA', { catalogExtra: '/AcroForm << /XFA 9 0 R >> ' }],
-    ['envío de formulario', { extraObjects: ['<< /S /SubmitForm /F (https://x.invalid) >>'] }],
+    [
+      'envío de formulario',
+      { extraObjects: ['<< /S /SubmitForm /F (https://x.invalid) >>'] },
+    ],
   ])('rechaza contenido activo: %s', async (_name, options) => {
     expect(await inspectEvidence(pdf(options))).toEqual({
       ok: false,
@@ -166,6 +186,119 @@ describe('inspectEvidence', () => {
     expect(await inspectEvidence(big)).toEqual({
       ok: false,
       reason: 'INVALID_FILE',
+    });
+  });
+
+  describe('contenido activo escondido en flujos', () => {
+    const JS = '5 0 << /S /JavaScript /JS (app.alert(1)) >>';
+    const objectStream = (
+      dictionary: string,
+      body: Buffer,
+      eol = '\n',
+    ): Buffer =>
+      Buffer.concat([
+        Buffer.from(
+          `<< /Type /ObjStm /N 1 /First 4 ${dictionary} /Length ${body.length} >>stream${eol}`,
+          'latin1',
+        ),
+        body,
+        Buffer.from('\nendstream', 'latin1'),
+      ]);
+    const ACTIVE = { ok: false, reason: 'ACTIVE_CONTENT' };
+    const INVALID = { ok: false, reason: 'INVALID_FILE' };
+
+    it.each([
+      ['solo CR', '\r'],
+      ['CRLF', '\r\n'],
+      ['LF', '\n'],
+    ])(
+      'un ObjStm comprimido con JavaScript se rechaza con salto %s tras stream',
+      async (_name, eol) => {
+        const file = pdf({
+          extraObjects: [
+            objectStream(
+              '/Filter /FlateDecode',
+              deflateSync(Buffer.from(JS, 'latin1')),
+              eol,
+            ),
+          ],
+        });
+        expect(await inspectEvidence(file)).toEqual(ACTIVE);
+      },
+    );
+
+    it('un ObjStm sin filtro también se lee y se rechaza', async () => {
+      const file = pdf({
+        extraObjects: [objectStream('', Buffer.from(JS, 'latin1'))],
+      });
+      expect(await inspectEvidence(file)).toEqual(ACTIVE);
+    });
+
+    it('un ObjStm con predictor se rechaza: sus bytes inflados no son el texto', async () => {
+      const columns = 44;
+      const text = Buffer.from(JS.padEnd(columns, ' '), 'latin1');
+      const first = Buffer.concat([
+        Buffer.from([2]),
+        Buffer.alloc(columns, 0x20),
+      ]);
+      const second = Buffer.concat([
+        Buffer.from([2]),
+        Buffer.from(text.map((byte) => (byte - 0x20 + 256) % 256)),
+      ]);
+      const body = deflateSync(Buffer.concat([first, second]));
+      const file = pdf({
+        extraObjects: [
+          objectStream(
+            `/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns ${columns} >>`,
+            body,
+          ),
+        ],
+      });
+      expect(await inspectEvidence(file)).toEqual(INVALID);
+    });
+
+    it('un flujo con dos veces FlateDecode se rechaza: la segunda capa no se inspecciona', async () => {
+      const inner = deflateSync(Buffer.from(JS, 'latin1'));
+      const file = pdf({
+        extraObjects: [
+          objectStream(
+            '/Filter [/FlateDecode /FlateDecode]',
+            deflateSync(inner),
+          ),
+        ],
+      });
+      expect(await inspectEvidence(file)).toEqual(INVALID);
+    });
+
+    it('un nombre /obj dentro del diccionario no oculta el filtro opaco anterior', async () => {
+      const hex = Buffer.from(
+        Buffer.from(JS, 'latin1').toString('hex') + '>',
+        'latin1',
+      );
+      const body = Buffer.concat([
+        Buffer.from(
+          `<< /Type /ObjStm /Filter /ASCIIHexDecode /Marca /obj /N 1 /First 4 /Length ${hex.length} >>\nstream\n`,
+          'latin1',
+        ),
+        hex,
+        Buffer.from('\nendstream', 'latin1'),
+      ]);
+      expect(await inspectEvidence(pdf({ extraObjects: [body] }))).toEqual(
+        INVALID,
+      );
+    });
+
+    it('un ObjStm limpio sigue aceptándose', async () => {
+      const file = pdf({
+        extraObjects: [
+          objectStream(
+            '/Filter /FlateDecode',
+            deflateSync(Buffer.from('5 0 << /Type /Font /Subtype /Type1 >>')),
+            '\r\n',
+          ),
+        ],
+      });
+      expect((await inspectEvidence(file)).ok).toBe(true);
     });
   });
 });

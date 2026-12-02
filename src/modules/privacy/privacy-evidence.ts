@@ -1,5 +1,8 @@
 import { constants, inflateSync } from 'node:zlib';
-import { inspectImage, type ImageContentType } from '../media/image-sanitizer.js';
+import {
+  inspectImage,
+  type ImageContentType,
+} from '../media/image-sanitizer.js';
 
 /** PrivacyAttachmentInput: 10 MiB per file. */
 export const EVIDENCE_MAX_BYTES = 10 * 1024 * 1024;
@@ -85,6 +88,24 @@ function hasActiveName(text: string): boolean | 'ENCRYPTED' {
 }
 
 /**
+ * The dictionary of the object that owns a stream: from the first `n g obj`
+ * after the previous `endobj` up to the `stream` keyword. It must be a
+ * complete `<< ... >>`, so a name like `/obj` inside it cannot cut it short
+ * and hide a filter; anything else is refused by the caller.
+ */
+function streamDictionary(text: string, keyword: number): string | null {
+  const previous = text.lastIndexOf('endobj', keyword);
+  const header = /\d+\s+\d+\s+obj\b/g;
+  header.lastIndex = previous < 0 ? 0 : previous + 6;
+  const match = header.exec(text);
+  if (!match || match.index + match[0].length > keyword) return null;
+  const dictionary = text.slice(match.index + match[0].length, keyword).trim();
+  return dictionary.startsWith('<<') && dictionary.endsWith('>>')
+    ? dictionary
+    : null;
+}
+
+/**
  * Signature `%PDF-1.0`..`%PDF-2.0`, a final `startxref` that points to a
  * cross-reference table or stream inside the file, `%%EOF` at the end and a
  * document catalog. Then every name of the file and of its Flate streams is
@@ -93,10 +114,7 @@ function hasActiveName(text: string): boolean | 'ENCRYPTED' {
 function inspectPdf(bytes: Buffer): EvidenceInspection {
   if (!/^%PDF-(?:1\.[0-7]|2\.0)[\r\n\s%]/.test(bytes.toString('latin1', 0, 10)))
     return INVALID;
-  const tail = bytes.toString(
-    'latin1',
-    Math.max(0, bytes.length - TAIL_BYTES),
-  );
+  const tail = bytes.toString('latin1', Math.max(0, bytes.length - TAIL_BYTES));
   const end = /startxref\s+(\d{1,10})\s+%%EOF\s*$/.exec(tail);
   if (!end) return INVALID;
   const xref = Number(end[1]);
@@ -108,7 +126,7 @@ function inspectPdf(bytes: Buffer): EvidenceInspection {
   // Stream bodies are binary: names are read only outside them, and inside
   // the Flate ones once inflated, so random bytes never look like `/JS`.
   const streams: { start: number; stop: number; keyword: number }[] = [];
-  const pattern = /\bstream(\r\n|\n)/g;
+  const pattern = /\bstream(\r\n|\n|\r)/g;
   for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
     const start = match.index + match[0].length;
     const stop = text.indexOf('endstream', start);
@@ -131,29 +149,37 @@ function inspectPdf(bytes: Buffer): EvidenceInspection {
 
   let budget = INFLATE_BUDGET_BYTES;
   for (const { start, stop, keyword } of streams) {
-    const dictionaryStart = text.lastIndexOf('obj', keyword);
-    const dictionary = text.slice(
-      dictionaryStart < 0 ? 0 : dictionaryStart,
-      keyword,
-    );
+    const dictionary = streamDictionary(text, keyword);
+    if (dictionary === null) return INVALID;
     const filters = names(dictionary);
     if (filters.some((f) => OPAQUE_FILTERS.has(f))) return INVALID;
-    if (!filters.includes('FlateDecode') && !filters.includes('Fl')) continue;
-    let inflated: Buffer;
-    try {
-      // Partial output like lenient readers: a truncated stream is still read.
-      inflated = inflateSync(bytes.subarray(start, stop), {
-        finishFlush: constants.Z_SYNC_FLUSH,
-        maxOutputLength: budget,
-      });
-    } catch (error) {
-      if ((error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE')
-        return INVALID;
-      continue;
+    const flate = filters.filter((f) => f === 'FlateDecode' || f === 'Fl');
+    if (flate.length > 1) return INVALID;
+    // Object streams hold dictionaries, so they are always read, compressed
+    // or not, and only as plain Flate: a predictor rewrites the bytes after
+    // inflating and would hide the names from this check.
+    const holdsObjects = filters.includes('ObjStm');
+    if (holdsObjects && filters.includes('Predictor')) return INVALID;
+    if (!flate.length && !holdsObjects) continue;
+    let content: Buffer;
+    if (!flate.length) content = bytes.subarray(start, stop);
+    else {
+      try {
+        // Partial output like lenient readers: a truncated stream is still read.
+        content = inflateSync(bytes.subarray(start, stop), {
+          finishFlush: constants.Z_SYNC_FLUSH,
+          maxOutputLength: budget,
+        });
+      } catch (error) {
+        if ((error as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE')
+          return INVALID;
+        if (holdsObjects) return INVALID;
+        continue;
+      }
+      budget -= content.length;
+      if (budget <= 0) return INVALID;
     }
-    budget -= inflated.length;
-    if (budget <= 0) return INVALID;
-    const inner = hasActiveName(inflated.toString('latin1'));
+    const inner = hasActiveName(content.toString('latin1'));
     if (inner === 'ENCRYPTED') return INVALID;
     if (inner) return ACTIVE;
   }
