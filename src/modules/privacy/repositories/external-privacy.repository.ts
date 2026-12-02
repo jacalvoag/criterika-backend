@@ -68,12 +68,24 @@ const project = (row: StatusRow): PrivacyStatusView => ({
  * credential. A case of another address reads as absent.
  */
 export class PostgresExternalPrivacyRepository {
+  /**
+   * The anchor is resolved inside the same read and address: null when it
+   * does not exist or belongs to another address, without telling the two
+   * apart, so a foreign or invented cursor never reads as an empty page.
+   */
   async listByAddress(
     tx: PoolClient,
     email: string,
     limit: number,
     afterId?: string,
-  ): Promise<{ items: PrivacyStatusView[]; nextId: string | null }> {
+  ): Promise<{ items: PrivacyStatusView[]; nextId: string | null } | null> {
+    if (afterId !== undefined) {
+      const anchor = await tx.query(
+        'SELECT 1 FROM criterika.solicitudes_privacidad WHERE id=$1 AND lower(correo_notificaciones)=$2',
+        [afterId, email],
+      );
+      if (anchor.rowCount === 0) return null;
+    }
     const { rows } = await tx.query<StatusRow>(
       `${STATUS_SELECT} WHERE ${BY_ADDRESS}
         AND ($3::uuid IS NULL OR (s.recibida_en,s.id) < (

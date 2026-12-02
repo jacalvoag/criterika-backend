@@ -9,7 +9,10 @@ import {
   parseRegistrationIdempotencyKey,
 } from '../auth/registration-request.js';
 import { parseSessionLimit } from '../auth/player-session-management.js';
-import { PROBLEMS, type ProblemCode } from '../economy/player-economy-problem.js';
+import {
+  PROBLEMS,
+  type ProblemCode,
+} from '../economy/player-economy-problem.js';
 import {
   parsePrivacyRequestInput,
   type FieldError,
@@ -39,7 +42,10 @@ export interface ChannelResult {
 export const problemResult = (
   code: ProblemCode,
   extra: Record<string, JsonValue> = {},
-): ChannelResult => ({ status: PROBLEMS[code].status, body: { code, ...extra } });
+): ChannelResult => ({
+  status: PROBLEMS[code].status,
+  body: { code, ...extra },
+});
 
 /** Thrown inside a unit of work so the case, the key and the audit roll back. */
 export class ChannelRejection extends Error {
@@ -114,7 +120,9 @@ export class ExternalPrivacyService {
   }
 
   private async active(tx: PoolClient, who: VerifiedIntake) {
-    return (await this.d.intake.stillActive(tx, who.credentialId)) === who.email;
+    return (
+      (await this.d.intake.stillActive(tx, who.credentialId)) === who.email
+    );
   }
 
   async create(
@@ -168,6 +176,13 @@ export class ExternalPrivacyService {
         this.clock,
         requestId,
       );
+      // A replay never reaches the effect, so the credential is checked here:
+      // one that was revoked or replaced no longer reads its earlier answer.
+      if (
+        result.kind === 'REPLAY' &&
+        !(await this.d.runner.read((tx) => this.active(tx, who)))
+      )
+        return problemResult('AUTHENTICATION_REQUIRED');
       if (result.kind === 'EXECUTED' || result.kind === 'REPLAY')
         return {
           status: result.status,
@@ -205,6 +220,7 @@ export class ExternalPrivacyService {
         limit.value,
         cursor.afterId,
       );
+      if (!page) return problemResult('INVALID_CURSOR');
       return {
         status: 200,
         body: {
