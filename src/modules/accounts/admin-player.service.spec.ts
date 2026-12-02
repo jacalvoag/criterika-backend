@@ -1,3 +1,4 @@
+import { AcceptancePositionError } from '../legal/repositories/legal-acceptance.repository.js';
 import { PersistenceInvariantError } from '../../database/persistence-values.js';
 import { AdminWriteRejection } from '../security/admin-write-executor.js';
 import type { VerifiedAdmin } from '../security/admin-session-verifier.js';
@@ -75,6 +76,10 @@ function build(confirmed: Date | null = new Date('2026-11-29T11:58:00Z')) {
   const profiles = { getOwned: vi.fn() };
   const states = { getOwned: vi.fn() };
   const cursors = { encode: vi.fn(() => 'next'), decode: vi.fn() };
+  const acceptances = {
+    playerExists: vi.fn().mockResolvedValue(true),
+    list: vi.fn().mockResolvedValue({ items: [], nextPosition: null }),
+  };
   const service = new AdminPlayerService({
     reader: { read } as never,
     executor: { execute } as never,
@@ -87,12 +92,15 @@ function build(confirmed: Date | null = new Date('2026-11-29T11:58:00Z')) {
     restorer,
     cursors: cursors as never,
     movementCursors: cursors as never,
+    acceptanceCursors: cursors as never,
+    acceptances: acceptances as never,
     clock: () => AT,
   });
   const op = () => execute.mock.calls.at(-1)![1];
   const persist = () => op().persist({} as never, () => AT);
   return {
     service,
+    acceptances,
     profiles,
     states,
     writes,
@@ -542,5 +550,93 @@ describe('lecturas', () => {
     t.cursors.decode.mockReturnValue({ ok: false });
     await t.service.movements(admin, 'r', PLAYER, { limit: 5, cursor: 'x' });
     expect(t.cursors.decode).toHaveBeenCalledWith('x', [ADMIN, PLAYER]);
+  });
+});
+
+describe('consulta administrativa de aceptaciones legales', () => {
+  const fields = {
+    motivo: MOTIVO,
+    solicitudPrivacidadId: null,
+    limit: 20,
+    cursor: undefined,
+  };
+  it('registra motivo y pagina sin bloquear la economía ni consultar el perfil', async () => {
+    const t = build();
+    t.acceptances.list.mockResolvedValue({
+      items: [],
+      nextPosition: { acceptanceId: CASE },
+    } as never);
+    await t.service.accessLegalAcceptances(admin, { ...base, fields });
+    expect(t.op()).toMatchObject({
+      route: `/api/v1/admin/players/${PLAYER}/legal-acceptance-accesses`,
+      motivo: MOTIVO,
+      fingerprint: { ...fields, cursor: null },
+    });
+    await expect(t.persist()).resolves.toMatchObject({
+      status: 200,
+      body: { items: [], nextCursor: 'next' },
+    });
+    expect(t.acceptances.list).toHaveBeenCalledWith({}, PLAYER, 20, undefined);
+    expect(t.writes.recordPersonalAccess).toHaveBeenCalledWith(
+      {},
+      PLAYER,
+      null,
+    );
+    expect(t.writes.lock).not.toHaveBeenCalled();
+    expect(t.profiles.getOwned).not.toHaveBeenCalled();
+    expect(t.cursors.encode).toHaveBeenCalledWith(CASE, [ADMIN, PLAYER]);
+  });
+  it('rechaza cursores ajenos antes de abrir la operación', async () => {
+    const t = build();
+    t.cursors.decode.mockReturnValue({ ok: false });
+    expect(
+      await t.service.accessLegalAcceptances(admin, {
+        ...base,
+        fields: { ...fields, cursor: 'ajeno' },
+      }),
+    ).toEqual({ kind: 'rejected', code: 'INVALID_CURSOR' });
+    expect(t.execute).not.toHaveBeenCalled();
+    expect(t.cursors.decode).toHaveBeenCalledWith('ajeno', [ADMIN, PLAYER]);
+  });
+  it('rechaza un ancla que ya no existe sin registrar acceso', async () => {
+    const t = build();
+    t.acceptances.list.mockRejectedValue(new AcceptancePositionError());
+    await t.service.accessLegalAcceptances(admin, { ...base, fields });
+    expect((await rejection(t.persist())).code).toBe('INVALID_CURSOR');
+    expect(t.writes.recordPersonalAccess).not.toHaveBeenCalled();
+  });
+  it('no expone historial de cuentas inexistentes o administrativas', async () => {
+    const t = build();
+    t.acceptances.playerExists.mockResolvedValue(false);
+    await t.service.accessLegalAcceptances(admin, { ...base, fields });
+    expect((await rejection(t.persist())).code).toBe('RESOURCE_NOT_FOUND');
+    expect(t.acceptances.list).not.toHaveBeenCalled();
+    expect(t.writes.recordPersonalAccess).not.toHaveBeenCalled();
+  });
+  it('rechaza la solicitud de otro titular antes de consultar aceptaciones', async () => {
+    const t = build();
+    t.writes.requestBelongsTo.mockResolvedValue(false);
+    await t.service.accessLegalAcceptances(admin, {
+      ...base,
+      fields: { ...fields, solicitudPrivacidadId: CASE },
+    });
+    expect((await rejection(t.persist())).code).toBe('VALIDATION_FAILED');
+    expect(t.acceptances.list).not.toHaveBeenCalled();
+  });
+  it('no devuelve datos si falla la auditoría', async () => {
+    const t = build();
+    t.writes.recordPersonalAccess.mockRejectedValue(
+      new Error('auditoría no disponible'),
+    );
+    await t.service.accessLegalAcceptances(admin, { ...base, fields });
+    await expect(t.persist()).rejects.toThrow('auditoría no disponible');
+  });
+  it('revalida identidad reciente en la transacción', async () => {
+    const t = build(null);
+    await t.service.accessLegalAcceptances(admin, { ...base, fields });
+    expect((await rejection(t.persist())).code).toBe(
+      'REAUTHENTICATION_REQUIRED',
+    );
+    expect(t.acceptances.playerExists).not.toHaveBeenCalled();
   });
 });

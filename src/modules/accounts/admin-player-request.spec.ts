@@ -6,6 +6,7 @@ import {
   parseAdminPlayerQuery,
   parseProgressCorrection,
   parseSensitiveAccess,
+  parseLegalAcceptanceAccess,
 } from './admin-player-request.js';
 
 const UUID = '5a3d816f-a27e-4ebf-8183-cf6071829304';
@@ -193,5 +194,31 @@ describe('parseProgressCorrection', () => {
     expect(
       parseProgressCorrection({ intentoAprobadoId: UUID, motivo: 'corto' }),
     ).toEqual({ ok: false, reason: 'VALIDATION_FAILED' });
+  });
+});
+
+describe('parseLegalAcceptanceAccess', () => {
+  const valid = { motivo: MOTIVO, solicitudPrivacidadId: null };
+  it('normaliza motivo y aplica límite de página', () => {
+    expect(
+      parseLegalAcceptanceAccess({ ...valid, motivo: `  ${MOTIVO}  ` }),
+    ).toEqual({ ok: true, value: { ...valid, limit: 20, cursor: undefined } });
+  });
+  it.each([0, 101, 1.5, '20', null])('rechaza límite inválido %j', (limit) => {
+    expect(parseLegalAcceptanceAccess({ ...valid, limit }).ok).toBe(false);
+  });
+  it.each([
+    { administradorId: UUID },
+    { cursor: null },
+    { cursor: [] },
+    { cursor: '' },
+    { cursor: 'x'.repeat(513) },
+    { motivo: 'corto' },
+    { solicitudPrivacidadId: 'no-uuid' },
+  ])('rechaza cuerpo inválido %j', (extra) => {
+    expect(parseLegalAcceptanceAccess({ ...valid, ...extra }).ok).toBe(false);
+  });
+  it('exige el campo de solicitud aunque sea null', () => {
+    expect(parseLegalAcceptanceAccess({ motivo: MOTIVO }).ok).toBe(false);
   });
 });

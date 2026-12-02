@@ -40,6 +40,7 @@ describe('jugadores administrativos (HTTP con guardas reales, servicio simulado)
     get: vi.fn(),
     movements: vi.fn(),
     accessPersonalData: vi.fn(),
+    accessLegalAcceptances: vi.fn(),
     adjustGems: vi.fn(),
     adjustXp: vi.fn(),
     adjustLives: vi.fn(),
@@ -177,6 +178,14 @@ describe('jugadores administrativos (HTTP con guardas reales, servicio simulado)
 
   const adjustment = { cantidad: 10, motivo: MOTIVO };
   const writes = [
+    [
+      'POST historial de aceptaciones legales',
+      'legal-acceptance-accesses',
+      { motivo: MOTIVO, solicitudPrivacidadId: null, limit: 20 },
+      svc.accessLegalAcceptances,
+      'admin_player_legal_acceptance_access',
+      200,
+    ],
     [
       'POST acceso a datos personales',
       'personal-data-accesses',

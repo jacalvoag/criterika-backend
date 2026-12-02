@@ -91,7 +91,8 @@ describe.skipIf(!integrationEnabled)(
       }
     };
     const reset = () =>
-      seed(`DELETE FROM criterika.movimientos_gemas; DELETE FROM criterika.correcciones_administrativas;
+      seed(`DELETE FROM criterika.aceptacion_finalidades; DELETE FROM criterika.aceptaciones_legales;
+        DELETE FROM criterika.movimientos_gemas; DELETE FROM criterika.correcciones_administrativas;
         DELETE FROM criterika.terminos_desbloqueados; DELETE FROM criterika.cartas_obtenidas;
         DELETE FROM criterika.aprobaciones_nivel; DELETE FROM criterika.intentos_nivel;
         DELETE FROM criterika.revisiones_nivel; DELETE FROM criterika.niveles; DELETE FROM criterika.unidades;
@@ -250,6 +251,7 @@ describe.skipIf(!integrationEnabled)(
       }
       for (const segment of [
         'personal-data-accesses',
+        'legal-acceptance-accesses',
         'gem-adjustments',
         'xp-adjustments',
         'life-adjustments',
@@ -265,6 +267,38 @@ describe.skipIf(!integrationEnabled)(
           segment,
         ).toBe(401);
       expect([await audits(), await ledger(), await keys()]).toEqual(before);
+    });
+
+    it('consulta el historial legal desde la aplicación real con IP, versión y auditoría idempotente', async () => {
+      await seed(`INSERT INTO criterika.aceptaciones_legales(id,cuenta_id,terminos_version_id,aviso_version_id,acepta_terminos,reconoce_aviso_presentado,aceptada_en,ip)
+        VALUES('${id(700)}','${PLAYER}','${id(101)}','${id(102)}',true,true,'2026-11-24T12:34:56Z','192.0.2.55');
+        INSERT INTO criterika.aceptacion_finalidades VALUES('${id(700)}','${id(102)}','cuenta')`);
+      const key = KEY();
+      const body = { motivo: MOTIVO, solicitudPrivacidadId: null };
+      const response = await post(`/${PLAYER}/legal-acceptance-accesses`, {
+        key,
+        body,
+      }).expect(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers['idempotency-replayed']).toBe('false');
+      expect(response.body.items[0]).toMatchObject({
+        usuarioId: PLAYER,
+        ip: '192.0.2.55',
+        terminos: { version: 'prueba-1' },
+        aviso: { version: 'prueba-1' },
+      });
+      expect(response.body.nextCursor).toBeNull();
+      const before = await audits();
+      const replay = await post(`/${PLAYER}/legal-acceptance-accesses`, {
+        key,
+        body,
+      }).expect(200);
+      expect(replay.body).toEqual(response.body);
+      expect(replay.headers['idempotency-replayed']).toBe('true');
+      expect(await audits()).toBe(before);
+      expect(JSON.stringify(response.body)).not.toMatch(
+        /contrasena|correo|token/,
+      );
     });
 
     describe('listado y detalle', () => {
