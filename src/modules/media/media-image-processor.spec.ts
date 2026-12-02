@@ -3,6 +3,7 @@ import {
   MAX_MEDIA_BYTES,
   MediaImageProcessor,
   MediaRejected,
+  sniffImage,
 } from './media-image-processor.js';
 
 const raster = (width = 8, height = 6) =>
@@ -123,6 +124,18 @@ describe('MediaImageProcessor', () => {
     expect((await reject(processor.process(frames))).reason).toBe(
       'MEDIA_ANIMATED',
     );
+    // The avatar contract keeps only the first frame instead of rejecting.
+    const first = await processor.process(frames, { animated: 'firstFrame' });
+    expect([first.width, first.height]).toEqual([8, 8]);
+    expect((await sharp(first.bytes).metadata()).pages ?? 1).toBe(1);
+  });
+
+  it('identifica el formato solo por la firma', () => {
+    expect(sniffImage(Buffer.from('89504e470d0a1a0a00', 'hex'))).toBe('png');
+    expect(sniffImage(Buffer.from([0xff, 0xd8, 0xff]))).toBe('jpeg');
+    expect(sniffImage(Buffer.from([0xff, 0xd8, 0x00]))).toBeNull();
+    expect(sniffImage(Buffer.from('RIFF0000WEBP', 'latin1'))).toBe('webp');
+    expect(sniffImage(Buffer.alloc(0))).toBeNull();
   });
 
   it('rechaza más de 4096 por lado antes de decodificar el raster', async () => {

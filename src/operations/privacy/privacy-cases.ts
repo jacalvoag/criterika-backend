@@ -16,7 +16,8 @@ export type PrivacyKind =
 interface PrivacyCase {
   id: string;
   tipo: PrivacyKind;
-  titular_cuenta_id: string;
+  /** Null until identity verification links an externally received case. */
+  titular_cuenta_id: string | null;
   identidad_verificada_en: Date | null;
   estado: string;
   rectificaciones_solicitadas: unknown;
@@ -80,51 +81,42 @@ export class PrivacyCases {
     return this.admin(
       admin,
       async (tx, at) => {
-        const account = (
-          await tx.query(
-            "SELECT nombre,correo_presentacion FROM criterika.cuentas WHERE id=$1 AND rol='JUGADOR' FOR UPDATE",
-            [input.accountId],
-          )
-        ).rows[0];
-        if (!account) throw new PrivacyOperationError('ACCOUNT_NOT_FOUND');
-        const id = randomUUID();
-        await tx.query(
-          `INSERT INTO criterika.solicitudes_privacidad(id,folio,titular_cuenta_id,nombre_solicitante,correo_notificaciones,tipo,alcance,descripcion,rectificaciones_solicitadas,limite_respuesta_en)
-    VALUES($1::uuid,$1::uuid::text,$2,$3,$4,$5,'TODOS_MIS_DATOS',$6,$7,$8::timestamptz+interval '20 days')`,
-          [
-            id,
-            input.accountId,
-            account.nombre,
-            account.correo_presentacion,
-            input.type,
-            input.description,
-            JSON.stringify(
-              Object.entries(changes).map(([campo, valor]) => ({
-                campo,
-                valor,
-              })),
-            ),
-            at,
-          ],
+        const admitted = await admitPrivacyCase(
+          tx,
+          {
+            accountId: input.accountId,
+            type: input.type,
+            scope: 'TODOS_MIS_DATOS',
+            description: input.description,
+            rectifications: Object.entries(changes).map(([campo, valor]) => ({
+              campo,
+              valor,
+            })),
+            purposes: input.purposes ?? [],
+          },
+          at,
         );
-        for (const purpose of new Set(input.purposes ?? []))
-          await tx.query(
-            'INSERT INTO criterika.solicitud_finalidades VALUES($1,$2)',
-            [id, purpose],
-          );
-        return { id };
+        if (!admitted) throw new PrivacyOperationError('ACCOUNT_NOT_FOUND');
+        return admitted;
       },
       clock,
     );
   }
+  /**
+   * A case received by the external channel has no holder yet: the operator
+   * names the holder account (`holderAccountId`) when attesting identity or
+   * representation. A verified mailbox alone never links an account.
+   */
   async verifyIdentity(
     admin: VerifiedAdmin,
     id: string,
     reason: string,
     clock = () => new Date(),
+    holderAccountId?: string,
   ) {
     requireUuid(id);
     requireReason(reason);
+    if (holderAccountId !== undefined) requireUuid(holderAccountId);
     return this.admin(
       admin,
       async (tx, at) => {
@@ -132,6 +124,23 @@ export class PrivacyCases {
         if (
           request.estado !== 'RECIBIDA' &&
           request.estado !== 'VERIFICANDO_IDENTIDAD'
+        )
+          throw new PrivacyOperationError('CASE_STATE_CONFLICT');
+        if (!request.titular_cuenta_id) {
+          if (!holderAccountId)
+            throw new PrivacyOperationError('HOLDER_REQUIRED');
+          const { rowCount } = await tx.query(
+            "SELECT 1 FROM criterika.cuentas WHERE id=$1 AND rol='JUGADOR' FOR UPDATE",
+            [holderAccountId],
+          );
+          if (!rowCount) throw new PrivacyOperationError('ACCOUNT_NOT_FOUND');
+          await tx.query(
+            'UPDATE criterika.solicitudes_privacidad SET titular_cuenta_id=$2 WHERE id=$1',
+            [id, holderAccountId],
+          );
+        } else if (
+          holderAccountId &&
+          holderAccountId !== request.titular_cuenta_id
         )
           throw new PrivacyOperationError('CASE_STATE_CONFLICT');
         // Operator attests a proportional verification; a mailbox/UUID alone never sets this field.
@@ -234,6 +243,9 @@ export class PrivacyCases {
           await completeCase(tx, id, at);
           return { status: 'COMPLETADA' };
         }
+        // Identity verification links the holder; nothing runs without one.
+        if (!request.titular_cuenta_id)
+          throw new PrivacyOperationError('HOLDER_REQUIRED');
         if (request.tipo === 'ACCESO')
           return { status: 'READY_FOR_PRIVATE_EXPORT' };
         if (request.tipo === 'CANCELACION')
@@ -351,6 +363,74 @@ export class PrivacyCases {
     );
   }
 }
+/** Response term counted from reception, shared by every admission channel. */
+export const PRIVACY_RESPONSE_DAYS = 20;
+
+/**
+ * Admission of a case, shared by the operator CLI, the player's own HTTP route
+ * and the external channel. For an account: locks it and takes the name and
+ * notification channel from it. For the external channel (`requester`): no
+ * account is linked, since the requester may be a representative; the
+ * operator links the holder when verifying identity. Uses the ID as folio and
+ * starts the response term at `at`. Rectifications use the internal field
+ * names that execute() applies. Returns null when the account does not exist.
+ */
+export async function admitPrivacyCase(
+  tx: PoolClient,
+  input: (
+    | { accountId: string; requester?: undefined }
+    | { accountId?: undefined; requester: { name: string; email: string } }
+  ) & {
+    type: PrivacyKind;
+    scope: 'TODOS_MIS_DATOS' | 'DATOS_ESPECIFICOS';
+    description: string;
+    rectifications: { campo: string; valor: string }[];
+    purposes: readonly string[];
+  },
+  at: Date,
+): Promise<{ id: string } | null> {
+  let holder: { id: string | null; name: string; email: string };
+  if (input.requester) {
+    holder = { id: null, ...input.requester };
+  } else {
+    const account = (
+      await tx.query(
+        "SELECT nombre,correo_presentacion FROM criterika.cuentas WHERE id=$1 AND rol='JUGADOR' FOR UPDATE",
+        [input.accountId],
+      )
+    ).rows[0];
+    if (!account) return null;
+    holder = {
+      id: input.accountId,
+      name: account.nombre,
+      email: account.correo_presentacion,
+    };
+  }
+  const id = randomUUID();
+  await tx.query(
+    `INSERT INTO criterika.solicitudes_privacidad(id,folio,titular_cuenta_id,nombre_solicitante,correo_notificaciones,tipo,alcance,descripcion,rectificaciones_solicitadas,recibida_en,limite_respuesta_en)
+    VALUES($1::uuid,$1::uuid::text,$2,$3,$4,$5,$6,$7,$8,$9,$9::timestamptz+make_interval(days=>$10))`,
+    [
+      id,
+      holder.id,
+      holder.name,
+      holder.email,
+      input.type,
+      input.scope,
+      input.description,
+      JSON.stringify(input.rectifications),
+      at,
+      PRIVACY_RESPONSE_DAYS,
+    ],
+  );
+  for (const purpose of new Set(input.purposes))
+    await tx.query(
+      'INSERT INTO criterika.solicitud_finalidades VALUES($1,$2)',
+      [id, purpose],
+    );
+  return { id };
+}
+
 async function lockCase(tx: PoolClient, id: string): Promise<PrivacyCase> {
   const row = (
     await tx.query<PrivacyCase>(
@@ -361,16 +441,6 @@ async function lockCase(tx: PoolClient, id: string): Promise<PrivacyCase> {
   if (!row) throw new PrivacyOperationError('CASE_NOT_FOUND');
   return row;
 }
-/**
- * Closes a case, unless a justified hold still stands on its resolution.
- *
- * A hold (`bloqueo_hasta` in the future) is an obligation that is still
- * pending: the effect of the case may have been applied, but the execution
- * stays open with its `BLOQUEO_JUSTIFICADO` step blocked until the expiry, and
- * the case stays `EN_EJECUCION`. A rejected case has no execution, so its hold
- * only protects the conserved data (retention and erasure read it from the
- * resolution) and the case closes.
- */
 /**
  * The approved address of a rectification that the holder has not confirmed.
  * The confirmation is a durable fact of the case, recorded on its operational

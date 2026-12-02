@@ -19,7 +19,23 @@ export type PlayerEconomyRoute =
   | 'attempt_execution'
   | 'attempt_answer'
   | 'attempt_detail'
-  | 'attempt_history';
+  | 'attempt_history'
+  | 'avatar_replace'
+  | 'avatar_delete'
+  | 'media_read'
+  | 'privacy_help'
+  | 'privacy_requests'
+  | 'privacy_request_detail'
+  | 'privacy_request_create'
+  | 'privacy_message_create'
+  | 'privacy_intake_start'
+  | 'privacy_intake_resend'
+  | 'privacy_intake_verify'
+  | 'privacy_external_requests'
+  | 'privacy_external_request_detail'
+  | 'privacy_external_request_create'
+  | 'privacy_attachment_create'
+  | 'privacy_email_confirmation';
 
 export type PlayerEconomyRateLimit =
   { allowed: true } | { allowed: false; retryAfterSeconds: number };
@@ -41,6 +57,11 @@ export const PLAYER_ECONOMY_WINDOW_MS = 60_000;
 export const PLAYER_ECONOMY_LIMIT_PER_ROUTE = 60;
 /** Decision 1 of the PR #81 review: the purchase spends gems, so it is lower. */
 export const LIFE_PURCHASE_LIMIT_PER_IP = 20;
+/** Uploads read up to 5 MiB and write to storage, so they are lower too. */
+export const AVATAR_WRITE_LIMIT_PER_IP = 20;
+/** A collection screen requests one image per obtained card and stage. */
+export const MEDIA_READ_LIMIT_PER_IP = 240;
+export const PRIVACY_WRITE_LIMIT_PER_IP = 20;
 
 /** Requests per address and route in one window. */
 export const PLAYER_ECONOMY_LIMITS: Readonly<
@@ -64,6 +85,24 @@ export const PLAYER_ECONOMY_LIMITS: Readonly<
   attempt_answer: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
   attempt_detail: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
   attempt_history: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  avatar_replace: AVATAR_WRITE_LIMIT_PER_IP,
+  avatar_delete: AVATAR_WRITE_LIMIT_PER_IP,
+  media_read: MEDIA_READ_LIMIT_PER_IP,
+  privacy_help: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  privacy_requests: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  privacy_request_detail: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  // Writes open or extend a case reviewed by a person: lower, like the purchases.
+  privacy_request_create: PRIVACY_WRITE_LIMIT_PER_IP,
+  privacy_message_create: PRIVACY_WRITE_LIMIT_PER_IP,
+  // External channel: public or limited credentials, so every write is low.
+  privacy_intake_start: PRIVACY_WRITE_LIMIT_PER_IP,
+  privacy_intake_resend: PRIVACY_WRITE_LIMIT_PER_IP,
+  privacy_intake_verify: PRIVACY_WRITE_LIMIT_PER_IP,
+  privacy_external_requests: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  privacy_external_request_detail: PLAYER_ECONOMY_LIMIT_PER_ROUTE,
+  privacy_external_request_create: PRIVACY_WRITE_LIMIT_PER_IP,
+  privacy_attachment_create: PRIVACY_WRITE_LIMIT_PER_IP,
+  privacy_email_confirmation: PRIVACY_WRITE_LIMIT_PER_IP,
 };
 const MAX_ACTIVE_KEYS = 10_000;
 

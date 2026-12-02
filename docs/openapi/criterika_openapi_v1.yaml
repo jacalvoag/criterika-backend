@@ -1078,8 +1078,17 @@ paths:
       tags:
       - Perfil
       summary: Cargar o reemplazar imagen de perfil
-      description: Imagen opcional, no exige rostro. Máximo 5 MiB y 4096x4096; eliminar metadatos. Reemplazo retira
-        archivo anterior al completar y programa limpieza segura si falla.
+      description: 'Imagen opcional, no exige rostro. Máximo 5 MiB y 4096x4096; eliminar metadatos. Reemplazo retira
+        archivo anterior al completar y programa limpieza segura si falla. El tipo se identifica por contenido
+        (firma), no por nombre ni Content-Type de la parte: otro contenido es 415 UNSUPPORTED_MEDIA_TYPE; más de
+        5 MiB es 413 PAYLOAD_TOO_LARGE sin leer el resto del cuerpo (Connection: close). Después la imagen se
+        decodifica: si no se puede decodificar es 422 VALIDATION_FAILED con IMAGE_INVALID en `archivo`; mayor a
+        4096x4096 es 422 VALIDATION_FAILED con IMAGE_DIMENSIONS_EXCEEDED. Se aplica la orientación EXIF y se
+        vuelve a codificar en el mismo formato, solo el primer cuadro si es animada, sin texto, EXIF/GPS, XMP,
+        ICC ni bytes posteriores al fin de la imagen. La misma clave con el mismo archivo
+        repite la respuesta; con otro archivo es 409 IDEMPOTENCY_KEY_REUSED. Activar o retirar avatar incrementa
+        la versión (ETag) del perfil. Almacenamiento no disponible: 503 SERVICE_UNAVAILABLE con Retry-After.
+        Límite por dirección: 20 por minuto.'
       x-roles:
       - JUGADOR
       parameters:
@@ -1130,7 +1139,9 @@ paths:
       tags:
       - Perfil
       summary: Retirar imagen de perfil
-      description: Retirar imagen de perfil
+      description: 'Retirar imagen de perfil. Sin avatar también responde 204: el estado final es el pedido. El
+        archivo retirado deja de entregarse de inmediato y su binario se elimina después. Límite por dirección:
+        20 por minuto.'
       x-roles:
       - JUGADOR
       parameters:
@@ -2714,7 +2725,9 @@ paths:
       tags:
       - Privacidad
       summary: Consultar responsable y canal de privacidad
-      description: Consultar responsable y canal de privacidad
+      description: 'Datos reales del despliegue (responsable, canal, instrucciones de identidad y política de
+        conservación) y aviso de privacidad vigente. Si falta alguno: 503 LEGAL_CONFIGURATION_MISSING, nunca un
+        contacto ficticio. Límite por dirección: 60 por minuto.'
       x-roles:
       - PUBLICO
       security: []
@@ -2829,9 +2842,12 @@ paths:
       tags:
       - Privacidad
       summary: Solicitar acceso, rectificación, cancelación u oposición
-      description: También admite revocación. Folio y plazos desde recepción; petición no se deniega solo por sanción.
-        El backend verifica identidad antes de entregar datos/aplicar cambios. CANCELACION total deriva al mismo
-        servicio que eliminación; no duplica expedientes pendientes equivalentes.
+      description: 'También admite revocación. Folio y plazos desde recepción (respuesta: 20 días); petición no
+        se deniega solo por sanción. El backend verifica identidad antes de entregar datos/aplicar cambios; la
+        rectificación no modifica el perfil al admitirse. CANCELACION total deriva al mismo servicio que eliminación;
+        no duplica expedientes pendientes equivalentes: otra CANCELACION de TODOS_MIS_DATOS abierta es 409
+        PRIVACY_REQUEST_PENDING. Finalidad desconocida o regla de tipo incumplida: 422 VALIDATION_FAILED con errors.
+        Límite por dirección: 20 por minuto.'
       x-roles:
       - JUGADOR
       parameters:
@@ -2886,7 +2902,8 @@ paths:
       tags:
       - Privacidad
       summary: Consultar expediente y resolución propios
-      description: Consultar expediente y resolución propios
+      description: 'Consultar expediente, resolución y mensajes propios. Un ID ajeno o inexistente es 404 sin
+        distinguirlos.'
       x-roles:
       - JUGADOR
       parameters:
@@ -2931,7 +2948,8 @@ paths:
       tags:
       - Privacidad
       summary: Aportar aclaración a solicitud propia
-      description: Aportar aclaración a solicitud propia
+      description: 'Aportar aclaración a solicitud propia. Expediente ajeno o inexistente: 404. Expediente COMPLETADA:
+        409 STATE_CONFLICT. Límite por dirección: 20 por minuto.'
       x-roles:
       - JUGADOR
       parameters:
@@ -3044,8 +3062,10 @@ paths:
       tags:
       - Privacidad
       summary: Verificar correo para canal alternativo de privacidad
-      description: Respuesta equivalente para cualquier correo. No prueba identidad del titular ni informa si hay
-        cuenta. Código de diez minutos y límites de frecuencia.
+      description: 'Respuesta equivalente para cualquier correo. No prueba identidad del titular ni informa si hay
+        cuenta. Código de seis dígitos y diez minutos, enviado por el worker de correo después del commit; solo
+        el último código del correo queda abierto. Por correo: 60 segundos entre códigos y cinco por hora (429
+        RATE_LIMITED con Retry-After). Límite por dirección: 20 por minuto.'
       x-roles:
       - PUBLICO
       security: []
@@ -3092,7 +3112,9 @@ paths:
       tags:
       - Privacidad
       summary: Reenviar código del canal de privacidad
-      description: Espera de 60 segundos; invalida anterior. No crea una sesión de jugador.
+      description: 'Espera de 60 segundos (429 con Retry-After); invalida el anterior y emite un desafío nuevo
+        (otro id) con otro código. Desafío inexistente, usado, vencido o agotado: 404. No crea una sesión de jugador.
+        Límite por dirección: 20 por minuto.'
       x-roles:
       - PUBLICO
       security: []
@@ -3139,7 +3161,10 @@ paths:
       tags:
       - Privacidad
       summary: Obtener acceso limitado al canal de privacidad
-      description: Obtener acceso limitado al canal de privacidad
+      description: 'Código correcto: PrivacyIntakeSession de 30 minutos para las rutas de privacidad de ese correo.
+        Código erróneo, desafío inexistente o usado: 401 CODE_INVALID; el quinto fallo cierra el desafío. Código
+        correcto pero vencido: 401 CODE_EXPIRED. El replay con la misma clave devuelve el mismo token, que no se
+        almacena. Límite por dirección: 20 por minuto.'
       x-roles:
       - PUBLICO
       security: []
@@ -3196,8 +3221,11 @@ paths:
       tags:
       - Privacidad
       summary: Crear solicitud desde correo verificado sin sesión de jugador
-      description: Acepta titular sin cuenta accesible o representante. Identidad/representación se revisa antes
-        de entrega; token de correo no autoriza exportación ni consulta del perfil.
+      description: 'Acepta titular sin cuenta accesible o representante. Identidad/representación se revisa antes
+        de entrega; token de correo no autoriza exportación ni consulta del perfil. No vincula una cuenta por coincidir
+        el correo: el operador fija la cuenta titular al verificar identidad. Mismas reglas de tipo que la solicitud
+        propia (422 con errors); CANCELACION de TODOS_MIS_DATOS abierta para el mismo correo: 409 PRIVACY_REQUEST_PENDING.
+        Token ausente, vencido o de jugador: 401 con WWW-Authenticate Bearer. Límite por dirección: 20 por minuto.'
       x-roles:
       - SOLICITANTE_PRIVACIDAD
       security:
@@ -3253,7 +3281,8 @@ paths:
       summary: Recuperar folios del canal alternativo verificado
       description: Solo estados mínimos ligados al correo verificado mientras se conserve ese vínculo por finalidad
         del trámite. Permite recuperar folio perdido tras revocar sesiones por eliminación. Al terminar conservación,
-        no revela registros inexistentes ni permite recuperar datos borrados.
+        no revela registros inexistentes ni permite recuperar datos borrados. Incluye los expedientes creados con
+        sesión cuyo canal de notificación es ese correo. Más recientes primero; cursor opaco; limit 1–100.
       x-roles:
       - SOLICITANTE_PRIVACIDAD
       security:
@@ -3295,7 +3324,7 @@ paths:
       - Privacidad
       summary: Consultar estado mínimo por canal alternativo
       description: Solo solicitudes ligadas al correo del token. Sin detalles personales de la cuenta. Repetir verificación
-        al vencer el token.
+        al vencer el token. Expediente de otro correo o inexistente, 404 sin distinguirlos.
       x-roles:
       - SOLICITANTE_PRIVACIDAD
       security:
@@ -3342,9 +3371,14 @@ paths:
       tags:
       - Privacidad
       summary: Aportar documento privado para acreditar solicitud
-      description: Propiedad por cuenta o correo de entrada. Máximo cinco adjuntos y 10 MiB por archivo. Privados,
+      description: 'Propiedad por cuenta o correo de entrada. Máximo cinco adjuntos y 10 MiB por archivo. Privados,
         sin contenido activo; eliminarlos al cesar necesidad y como máximo 30 días tras cierre salvo bloqueo fundado.
-        Nunca PDF/documento de identidad en logs.
+        Nunca PDF/documento de identidad en logs. El tipo se decide por firma, no por nombre ni Content-Type (415):
+        las imágenes se recodifican sin metadatos; el PDF exige estructura válida y se rechaza con JavaScript, acciones,
+        archivos incrustados, XFA, cifrado o filtros opacos (422 con errors en archivo). Sexto documento: 422 TOO_MANY;
+        expediente concluido: 409; expediente de otro titular o correo: 404. Cuerpo declarado mayor al límite: 413
+        con Connection close. Se sirve solo por GET /media/{mediaId} al jugador que lo aportó, nunca por URL. Límite
+        por dirección: 20 por minuto.'
       x-roles:
       - JUGADOR
       - SOLICITANTE_PRIVACIDAD
@@ -3410,7 +3444,16 @@ paths:
       summary: Obtener archivo autorizado
       description: 'Verifica derecho actual por avatar propio, carta/etapa obtenida o gestión administrativa. Evidencia
         de identidad solo para admin autorizado al expediente o titular con sesión de jugador. IDs adivinados no
-        bastan. Archivo no autorizado: 404. No hacer bucket público.'
+        bastan. Archivo no autorizado: 404. No hacer bucket público. Implementado para JUGADOR: avatar vigente
+        propio, imagen base de carta obtenida, imagen de etapa obtenida y evidencia de solicitudes propias; el
+        derecho se revalida después de leer el almacenamiento. Responde los bytes, nunca una URL ni una clave de
+        almacenamiento, con Content-Security-Policy restrictiva. Implementado para ADMINISTRADOR: el derecho depende
+        del uso del archivo y no solo de la sesión. Imágenes de carta, etapa y unidad requieren ADMIN_MANAGE; la
+        evidencia de privacidad requiere ADMIN_PRIVACY e identidad confirmada en los últimos 5 minutos
+        (403 REAUTHENTICATION_REQUIRED si no), y cuando el expediente tiene titular con cuenta el acceso queda
+        registrado en la auditoría de datos personales antes de leer el archivo. Avatares y cualquier otro uso no
+        son legibles por administradores (404). Sesión y permiso se revalidan después de la espera del
+        almacenamiento sin registrar un segundo acceso. Límite por dirección: 240 por minuto.'
       x-roles:
       - JUGADOR
       - ADMINISTRADOR
@@ -7668,7 +7711,8 @@ paths:
       summary: Confirmar nuevo correo de rectificación aprobada
       description: Token de un uso diez minutos emitido solo por ejecución de rectificación aprobada al nuevo correo.
         Comprueba unicidad antes de aplicar y revoca sesiones anteriores; registra actor sistema con administrador/expediente
-        de origen. No permite cambiar otro campo ni crear cuenta.
+        de origen. No permite cambiar otro campo ni crear cuenta. Token inexistente, alterado o usado, 401 CODE_INVALID;
+        vencido, 401 CODE_EXPIRED (el operador lo reemite al volver a ejecutar); correo ya usado por otra cuenta, 409.
       x-roles:
       - PUBLICO
       security: []
@@ -11231,7 +11275,9 @@ components:
           type: string
           format: binary
           description: PNG/JPEG/WebP/PDF, máximo 10 MiB; cinco documentos por solicitud. Privado, validado y sin
-            contenido activo.
+            contenido activo. Un PDF se rechaza cuando alguno de sus flujos usa filtros o parámetros de decodificación
+            que no están escritos directamente en su diccionario, cadenas de filtros, decodificadores no admitidos o
+            datos en un archivo externo, porque su contenido no puede inspeccionarse.
       required:
       - archivo
     ExportedResponse:

@@ -59,6 +59,9 @@ export async function privacyCli(args: string[]) {
           admin,
           String(input.caseId),
           String(input.reason),
+          undefined,
+          // External cases: the holder account the operator attests.
+          typeof input.accountId === 'string' ? input.accountId : undefined,
         );
       case 'resolve':
         if (typeof input.approve !== 'boolean')

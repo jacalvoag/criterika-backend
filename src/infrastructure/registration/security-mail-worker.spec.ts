@@ -41,6 +41,19 @@ describe('composeSecurityMail', () => {
     expect(m.text).toContain('10 minutos');
     expect(m.text).not.toContain('http');
   });
+  it('canal de privacidad: código de seis dígitos, sin enlace ni sesión de juego', () => {
+    const m = composeSecurityMail({
+      kind: 'PRIVACY_INTAKE_CODE',
+      challengeId: ID,
+      destinationEmail: 'a@example.invalid',
+      code: '000042',
+      expiresAt: exp,
+    });
+    expect(m.subject).toContain('privacidad');
+    expect(m.text).toContain('000042');
+    expect(m.text).toContain('10 minutos');
+    expect(m.text).not.toContain('http');
+  });
   it('código administrativo', () => {
     const m = composeSecurityMail({
       kind: 'ADMIN_CODE',
@@ -63,9 +76,14 @@ function build(row: Record<string, unknown> | null, sealed: Uint8Array | null) {
   const client = { query, release: vi.fn() } as unknown as PoolClient;
   const pool = { connect: async () => client } as unknown as Pool;
   const repository = {
-    candidates: vi.fn(async () => [{ id: ID, accountId: 'acc' }]),
+    candidates: vi.fn(async () => [{ id: ID, lockKey: 'acc' }]),
     load: vi.fn(async () =>
-      row && sealed ? { ...row, mensaje_envio_cifrado: sealed } : null,
+      row && (sealed || row.finalidad === 'RECTIFICACION_CORREO')
+        ? { ...row, mensaje_envio_cifrado: sealed }
+        : null,
+    ),
+    arm: vi.fn(async (_c: unknown, _id: string, _v: Buffer, at: Date) =>
+      new Date(at.getTime() + 600_000),
     ),
     sent: vi.fn(),
     failed: vi.fn(),
@@ -130,6 +148,20 @@ describe('SecurityMailWorker', () => {
       sealRecovery(),
     );
     expect(await wrongEmail.worker.drain(20)).toMatchObject({ failed: 1 });
+  });
+  it('envía el código del canal de privacidad sellado al crear el desafío', async () => {
+    const { worker, send } = build(
+      { ...goodRow, finalidad: 'ENTRADA_ARCO' },
+      protection.protectMail({
+        kind: 'PRIVACY_INTAKE_CODE',
+        challengeId: ID,
+        destinationEmail: 'a@example.invalid',
+        code: '000042',
+        expiresAt: exp,
+      }),
+    );
+    expect(await worker.drain(20)).toMatchObject({ sent: 1 });
+    expect(send.mock.calls[0][0].text).toContain('000042');
   });
   it('un mensaje vencido o ya usado se omite', async () => {
     const { worker, send } = build(null, null);

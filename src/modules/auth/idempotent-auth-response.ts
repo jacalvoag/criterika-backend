@@ -24,6 +24,16 @@ export interface IdempotentUnitOfWork {
   ): Promise<UnitOfWorkResult>;
 }
 
+/** A unit of work that can tell whether an intention is known without creating it. */
+export interface ProbingUnitOfWork extends IdempotentUnitOfWork {
+  probe(
+    intention: IdempotencyIntention,
+    fingerprint: Buffer,
+    clock?: () => Date,
+    requestId?: string,
+  ): Promise<UnitOfWorkResult | { kind: 'UNKNOWN' }>;
+}
+
 export const FAILURE_STATUS = {
   INVALID_REQUEST: 400,
   IDEMPOTENCY_KEY_REQUIRED: 400,

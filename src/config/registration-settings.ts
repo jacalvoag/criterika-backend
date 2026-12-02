@@ -55,6 +55,9 @@ export function registrationSettings(env: Record<string, unknown>) {
       responsibleName: optionalText('PRIVACY_RESPONSIBLE_NAME'),
       contactEmail: optionalText('PRIVACY_CONTACT_EMAIL'),
       postalAddress: optionalText('PRIVACY_POSTAL_ADDRESS'),
+      /** GET /privacy/help answers 503 until both are configured. */
+      identityInstructions: optionalText('PRIVACY_IDENTITY_INSTRUCTIONS'),
+      retentionPolicyUrl: optionalText('PRIVACY_RETENTION_POLICY_URL'),
     },
     registrationTimeZone: 'Etc/UTC' as const,
     leapDayAnniversary: 'FEBRUARY_28' as const,
@@ -82,3 +85,5 @@ function adminPanelOrigins(raw: string | undefined): readonly string[] {
   }
   return [...new Set(origins)];
 }
+
+/** HTTPS page or the app scheme; no fragment, since the token is appended as one. */

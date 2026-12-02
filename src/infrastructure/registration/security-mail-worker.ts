@@ -6,6 +6,13 @@ import {
   type SecurityMailPayload,
 } from './security-mail-protection.js';
 
+const EXPECTED_KIND: Record<string, SecurityMailPayload['kind']> = {
+  RECUPERACION: 'RECOVERY_CODE',
+  LOGIN_ADMIN: 'ADMIN_CODE',
+  ENTRADA_ARCO: 'PRIVACY_INTAKE_CODE',
+  RECTIFICACION_CORREO: 'EMAIL_RECTIFICATION',
+};
+
 /** Subject and text of each security mail; the token or code is never logged. */
 export function composeSecurityMail(payload: SecurityMailPayload): {
   subject: string;
@@ -16,6 +23,12 @@ export function composeSecurityMail(payload: SecurityMailPayload): {
     return {
       subject: 'Código para recuperar tu contraseña de Criterika',
       text: `Tu código de recuperación es ${payload.code}. Escríbelo en la aplicación junto con tu correo y tu nueva contraseña.\nVence en 10 minutos (${until}) y solo puede usarse una vez. Si no lo solicitaste, ignora este mensaje.`,
+    };
+  }
+  if (payload.kind === 'PRIVACY_INTAKE_CODE') {
+    return {
+      subject: 'Código para tu solicitud de privacidad en Criterika',
+      text: `Tu código es ${payload.code}. Escríbelo en la aplicación para presentar o consultar solicitudes de privacidad de este correo.\nVence en 10 minutos (${until}). No inicia sesión en el juego ni acredita por sí solo tu identidad. Si no lo solicitaste, ignora este mensaje.`,
     };
   }
   if (payload.kind === 'EMAIL_RECTIFICATION') {
@@ -51,7 +64,7 @@ export class SecurityMailWorker {
       const candidates = await this.repository.candidates(client, limit);
       for (const c of candidates) {
         if (discard || signal?.aborted) break;
-        const lockName = 'criterika:security-mail:' + c.accountId;
+        const lockName = 'criterika:security-mail:' + c.lockKey;
         const { rows } = await client.query<{ locked: boolean }>(
           'SELECT pg_try_advisory_lock(hashtextextended($1,0)) AS locked',
           [lockName],
@@ -66,32 +79,26 @@ export class SecurityMailWorker {
             counts.skipped++;
             continue;
           }
-          let message: { subject: string; text: string };
           let payload: SecurityMailPayload;
           try {
+            if (!row.mensaje_envio_cifrado) throw new Error();
             payload = this.protection.recoverMail(
               c.id,
               row.mensaje_envio_cifrado,
             );
-            const expected =
-              row.finalidad === 'RECUPERACION'
-                ? 'RECOVERY_CODE'
-                : row.finalidad === 'RECTIFICACION_CORREO'
-                  ? 'EMAIL_RECTIFICATION'
-                  : 'ADMIN_CODE';
             if (
-              payload.kind !== expected ||
+              payload.kind !== EXPECTED_KIND[row.finalidad] ||
               payload.destinationEmail !== row.correo_destino ||
               payload.expiresAt.getTime() !== row.expira_en.getTime()
             )
               throw new Error('Mensaje no válido.');
-            message = composeSecurityMail(payload);
           } catch {
             // A message that cannot be recovered must not block the others.
             await this.repository.failed(client, c.id);
             counts.failed++;
             continue;
           }
+          const message = composeSecurityMail(payload);
           try {
             await this.mailer.send({
               to: payload.destinationEmail,

@@ -35,8 +35,20 @@ const FORMATS = {
   webp: 'image/webp',
 } as const satisfies Record<string, MediaContentType>;
 
+export type MediaFormat = keyof typeof FORMATS;
+
+/**
+ * How a multi-frame image is handled: content media rejects it (`reject`,
+ * the default); the avatar contract keeps only the first frame.
+ */
+export interface ProcessOptions {
+  animated?: 'reject' | 'firstFrame';
+  /** Ceiling for the input and the re-encoded output; content media keeps 5 MiB. */
+  maxBytes?: number;
+}
+
 /** The real type comes from the bytes, never from the file name or the declared type. */
-function sniff(bytes: Buffer): keyof typeof FORMATS | null {
+export function sniffImage(bytes: Buffer): MediaFormat | null {
   if (
     bytes.length >= 8 &&
     bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
@@ -75,12 +87,16 @@ export class MediaImageProcessor {
     sharp.concurrency(1);
   }
 
-  async process(input: Buffer): Promise<ProcessedImage> {
+  async process(
+    input: Buffer,
+    options: ProcessOptions = {},
+  ): Promise<ProcessedImage> {
     if (input.length === 0)
       throw new MediaRejected('VALIDATION_FAILED', 'MEDIA_EMPTY');
-    if (input.length > MAX_MEDIA_BYTES)
+    const maxBytes = options.maxBytes ?? MAX_MEDIA_BYTES;
+    if (input.length > maxBytes)
       throw new MediaRejected('PAYLOAD_TOO_LARGE', 'MEDIA_TOO_LARGE');
-    const declared = sniff(input);
+    const declared = sniffImage(input);
     if (!declared)
       throw new MediaRejected(
         'UNSUPPORTED_MEDIA_TYPE',
@@ -88,7 +104,12 @@ export class MediaImageProcessor {
       );
     await this.acquire();
     try {
-      return await this.run(input, declared);
+      return await this.run(
+        input,
+        declared,
+        options.animated ?? 'reject',
+        maxBytes,
+      );
     } finally {
       this.release();
     }
@@ -96,7 +117,9 @@ export class MediaImageProcessor {
 
   private async run(
     input: Buffer,
-    declared: keyof typeof FORMATS,
+    declared: MediaFormat,
+    animated: 'reject' | 'firstFrame',
+    maxBytes: number,
   ): Promise<ProcessedImage> {
     try {
       const options = {
@@ -110,7 +133,8 @@ export class MediaImageProcessor {
           'UNSUPPORTED_MEDIA_TYPE',
           'MEDIA_TYPE_UNSUPPORTED',
         );
-      if ((meta.pages ?? 1) > 1)
+      // `animated: false` already decodes only the first frame.
+      if (animated === 'reject' && (meta.pages ?? 1) > 1)
         throw new MediaRejected('VALIDATION_FAILED', 'MEDIA_ANIMATED');
       if (!meta.width || !meta.height)
         throw new MediaRejected('VALIDATION_FAILED', 'MEDIA_CORRUPT');
@@ -128,7 +152,7 @@ export class MediaImageProcessor {
       const { data, info } = await pipeline.toBuffer({
         resolveWithObject: true,
       });
-      if (data.length > MAX_MEDIA_BYTES)
+      if (data.length > maxBytes)
         throw new MediaRejected('PAYLOAD_TOO_LARGE', 'MEDIA_TOO_LARGE');
       return {
         bytes: data,

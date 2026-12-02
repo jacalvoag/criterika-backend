@@ -149,6 +149,8 @@ Todas las rutas de esta matriz llevan el prefijo `/api/v1`. Los indicadores de c
 | GET | `/me/gem-movements` | Consultar movimientos de gemas propios | JUGADOR |
 | PUT | `/me/password` | Cambiar contraseña y revocar sesiones anteriores | JUGADOR; clave |
 
+`PUT` y `DELETE /me/avatar` y `GET /media/{mediaId}` están implementados para JUGADOR; reglas de acceso, límites, códigos y almacenamiento en `docs/architecture/avatar-medios-http.md`. El acceso administrativo a `/media/{mediaId}` sigue pendiente.
+
 ### Aprendizaje
 
 | Método | Ruta | Operación | Acceso |
@@ -207,6 +209,10 @@ Todas las rutas de esta matriz llevan el prefijo `/api/v1`. Los indicadores de c
 | POST | `/privacy/requests/{requestId}/attachments` | Aportar documento privado para acreditar solicitud | JUGADOR/SOLICITANTE_PRIVACIDAD; clave |
 | POST | `/privacy/email-confirmations` | Confirmar nuevo correo de rectificación aprobada | PUBLICO; clave |
 | GET | `/privacy/requests` | Recuperar folios del canal alternativo verificado | SOLICITANTE_PRIVACIDAD |
+
+La ayuda y las solicitudes propias (`/privacy/help` y `/me/privacy/requests*`) están implementadas; reglas, códigos y configuración en `docs/architecture/privacidad-jugador-http.md`.
+
+El canal externo (`/privacy/intake-challenges*`, `/privacy/requests*` y `/privacy/email-confirmations`) está implementado; credenciales, límites, adjuntos y rectificación de correo en `docs/architecture/privacidad-canal-externo.md`.
 
 ### Medios
 

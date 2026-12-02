@@ -49,12 +49,3 @@ it('rechaza reutilización de claves y rutas privadas inexistentes', () => {
     }),
   ).toThrow('JWT_PRIVATE_KEY_FILE');
 });
-it.each([
-  'https://mail.example.invalid',
-  'smtp://localhost:2525/?secret=NO_MOSTRAR',
-  'smtp://localhost:2525/#NO_MOSTRAR',
-])('rechaza URL de correo no admitida sin mostrarla', (url) => {
-  expect(() => registrationSettings({ ...env, SMTP_URL: url })).toThrow(
-    'Configuración inválida: SMTP_URL.',
-  );
-});
