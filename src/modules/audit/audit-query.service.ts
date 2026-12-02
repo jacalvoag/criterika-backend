@@ -35,6 +35,10 @@ export function projectAuditEvent(record: AuditEventRecord): AuditEventView {
   return {
     id: record.id,
     administradorId: record.administradorId,
+    administradorNombre:
+      record.actorTipo === 'ADMINISTRADOR'
+        ? (record.administradorNombre ?? null)
+        : null,
     actorTipo: record.actorTipo,
     accion: record.accion,
     recursoTipo: record.recursoTipo,

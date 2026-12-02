@@ -115,6 +115,7 @@ describe('consulta administrativa de auditoría con PostgreSQL', () => {
           'accion',
           'actorTipo',
           'administradorId',
+          'administradorNombre',
           'cambios',
           'expiraEn',
           'id',
@@ -132,6 +133,35 @@ describe('consulta administrativa de auditoría con PostgreSQL', () => {
           : /"(ip|correo|contrasena|token)"/,
       );
     }
+  });
+
+  it('consulta el nombre actual del autor y conserva los actores sin administrador', async () => {
+    const { admin: reader } = await admin();
+    await h.asOperator([
+      [
+        'UPDATE criterika.cuentas SET nombre=$1, apellidos=$2 WHERE id=$3',
+        ['María', 'Prueba', OTHER_ADMIN_ID],
+      ],
+    ]);
+    await insert(1, 'ADMINISTRADOR', now(), { admin: OTHER_ADMIN_ID });
+    await insert(2, 'SISTEMA', now());
+    const s = service();
+    const page = await s.list(
+      reader,
+      { administradorId: OTHER_ADMIN_ID },
+      randomUUID(),
+    );
+    if (page.kind !== 'page') throw new Error('page');
+    expect(page.page.items[0]).toMatchObject({
+      administradorId: OTHER_ADMIN_ID,
+      administradorNombre: 'María Prueba',
+    });
+    const detail = await s.get(reader, evId(1), randomUUID());
+    if (detail.kind !== 'event') throw new Error('event');
+    expect(detail.event.administradorNombre).toBe('María Prueba');
+    const system = await s.get(reader, evId(2), randomUUID());
+    if (system.kind !== 'event') throw new Error('event');
+    expect(system.event.administradorNombre).toBeNull();
   });
 
   it('filtra por administrador y por rango y accion', async () => {

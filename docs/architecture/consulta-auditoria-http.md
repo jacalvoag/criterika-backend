@@ -51,7 +51,7 @@ Firma, estructura, versión, cuenta o filtros que no coincidan: 400 `INVALID_CUR
 
 ## Detalle
 
-`auditEventId` debe ser UUID (si no, 400). Evento inexistente o vencido: el mismo 404 `RESOURCE_NOT_FOUND`. Un evento de actor `JUGADOR` se devuelve con `administradorId: null`. `cambios` se devuelve tal como está saneado en base; no se consultan perfiles. La proyección contiene exactamente los campos de `AuditEvent`; no se exponen IP, correos, credenciales ni cargas.
+`auditEventId` debe ser UUID (si no, 400). Evento inexistente o vencido: el mismo 404 `RESOURCE_NOT_FOUND`. Un evento de actor `JUGADOR` se devuelve con `administradorId: null`. `cambios` se devuelve tal como está saneado en base; se consulta el nombre y apellidos actuales de la cuenta administradora autora para `administradorNombre` (null para otros actores o si la cuenta no está disponible). No es una captura del nombre al ocurrir el evento; la evidencia original y su `administradorId` se conservan. La proyección contiene exactamente los campos de `AuditEvent`; no se exponen IP, correos, credenciales ni cargas.
 
 ## HTTP
 

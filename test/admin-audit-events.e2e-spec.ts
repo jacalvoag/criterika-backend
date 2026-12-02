@@ -18,6 +18,7 @@ const EVENT = '5a3d816f-a27e-4ebf-8183-cf6071829304';
 const event = {
   id: EVENT,
   administradorId: null,
+  administradorNombre: null,
   actorTipo: 'JUGADOR',
   accion: 'UPDATE',
   recursoTipo: 'cuentas',

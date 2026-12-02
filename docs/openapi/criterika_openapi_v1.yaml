@@ -12822,6 +12822,11 @@ components:
           - type: string
             format: uuid
           - type: 'null'
+        administradorNombre:
+          description: Nombre y apellidos actuales de la cuenta administradora autora. No es una captura histórica; null si no aplica o ya no está disponible.
+          anyOf:
+          - type: string
+          - type: 'null'
         actorTipo:
           type: string
           enum:
@@ -12872,6 +12877,7 @@ components:
       required:
       - id
       - administradorId
+      - administradorNombre
       - actorTipo
       - accion
       - recursoTipo

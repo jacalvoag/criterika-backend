@@ -33,6 +33,7 @@ function bound(value: Date | string | undefined) {
 export interface AuditEventRecord {
   id: string;
   administradorId: string | null;
+  administradorNombre: string | null;
   actorTipo: 'JUGADOR' | 'ADMINISTRADOR' | 'SISTEMA' | 'MANTENIMIENTO';
   accion: string;
   recursoTipo: string;
@@ -54,6 +55,10 @@ interface Row extends Omit<AuditEventRecord, 'ocurridoEn' | 'expiraEn'> {
   cursorFecha: string;
 }
 const COLUMNS = `id,administrador_id AS "administradorId",actor_tipo AS "actorTipo",
+  (SELECT NULLIF(btrim(concat_ws(' ', a.nombre, a.apellidos)), '')
+   FROM criterika.cuentas a
+   WHERE a.id=eventos_auditoria.administrador_id
+     AND eventos_auditoria.actor_tipo='ADMINISTRADOR' AND a.rol='ADMINISTRADOR') AS "administradorNombre",
   accion,recurso_tipo AS "recursoTipo",recurso_id AS "recursoId",ocurrido_en AS "ocurridoEn",
   motivo,cambios_permitidos AS cambios,request_id AS "requestId",resultado,expira_en AS "expiraEn",
   to_char(ocurrido_en AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorFecha"`;
