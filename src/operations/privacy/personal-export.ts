@@ -38,6 +38,146 @@ export class PersonalExport {
     private readonly runner: TransactionRunner,
     private readonly objects: PrivateObjectReader,
   ) {}
+  /** The account's data as of `at`, plus the private objects that must be inlined. Authorization is the caller's. */
+  private async collect(tx: PoolClient, id: string, at: Date) {
+    const profile = await new PostgresPlayerProfileRepository().getOwned(
+        tx,
+        id,
+      ),
+      state = await new PostgresPlayerAccountStateRepository().getOwned(
+        tx,
+        id,
+        at,
+      ),
+      facts = await new PostgresEconomyReadRepository().getOwned(tx, id);
+    if (!profile || !state || !facts)
+      throw new PrivacyOperationError('EXPORT_INCONSISTENT');
+    const economy = projectEconomy({
+        state: facts.estadoJugador,
+        reserved: facts.reservadas ? 1 : 0,
+        at,
+      }),
+      progress = summarizeProgress({
+        ...facts,
+        path: await new GameContentRepository().findLearningPath(tx, id),
+      });
+    if (!economy.ok || !progress.ok)
+      throw new PrivacyOperationError('EXPORT_INCONSISTENT');
+    const data: Record<string, unknown> = {
+      versionFormato: '1.0',
+      generadoEn: at.toISOString(),
+      usuario: projectUserProfile(profile, state),
+      economia: economy.economy,
+      progreso: progress.progress,
+      ...(await exportOwnHistory(tx, id)),
+      cartas: await all((after: { cardId: string } | undefined) =>
+        new PostgresCollectionReadRepository().listOwned(tx, id, 100, after),
+      ),
+      movimientosGemas: (
+        await all((after: { movementId: string } | undefined) =>
+          new PostgresEconomyReadRepository().movementsOwned(
+            tx,
+            id,
+            100,
+            after,
+          ),
+        )
+      ).map((row) => {
+        const v = describeGemMovement(row);
+        if (!v.ok) throw new PrivacyOperationError('EXPORT_INCONSISTENT');
+        return v.movement;
+      }),
+      aceptaciones: (
+        await tx.query(
+          `SELECT a.id,a.cuenta_id AS "usuarioId",a.aceptada_en AS "aceptadaEn",a.ip::text AS ip,a.terminos_version_id AS "terminosVersionId",a.aviso_version_id AS "avisoVersionId",a.acepta_terminos AS "aceptaTerminos",a.reconoce_aviso_presentado AS "reconoceAvisoPresentado",ARRAY(SELECT finalidad_codigo FROM criterika.aceptacion_finalidades WHERE aceptacion_id=a.id ORDER BY finalidad_codigo) AS "consienteFinalidadesIds" FROM criterika.aceptaciones_legales a WHERE a.cuenta_id=$1 ORDER BY aceptada_en,id`,
+          [id],
+        )
+      ).rows,
+      avatar: null,
+      adjuntosPrivacidadPropios: [],
+    };
+    const binaries = (
+      await tx.query<{
+        id: string;
+        solicitudId: string | null;
+        creadoEn: Date;
+        tipoContenido: string;
+        key: string;
+      }>(
+        `SELECT a.id,s.id AS "solicitudId",ap.aportado_en AS "creadoEn",a.tipo_contenido AS "tipoContenido",a.clave_objeto AS key FROM criterika.archivos a JOIN criterika.adjuntos_privacidad ap ON ap.archivo_id=a.id JOIN criterika.solicitudes_privacidad s ON s.id=ap.solicitud_id WHERE s.titular_cuenta_id=$1 AND a.propietario_cuenta_id=$1 AND a.estado='ACTIVO'
+  UNION ALL SELECT a.id,NULL,a.creado_en,a.tipo_contenido,a.clave_objeto FROM criterika.archivos a JOIN criterika.cuentas c ON c.avatar_archivo_id=a.id WHERE c.id=$1 AND a.propietario_cuenta_id=$1 AND a.estado='ACTIVO'`,
+        [id],
+      )
+    ).rows;
+    return { data, binaries };
+  }
+  private async inline(snapshot: {
+    data: Record<string, unknown>;
+    binaries: {
+      id: string;
+      solicitudId: string | null;
+      creadoEn: Date;
+      tipoContenido: string;
+      key: string;
+    }[];
+  }) {
+    const attachments = [];
+    for (const object of snapshot.binaries) {
+      const contenidoBase64 = (await this.objects.read(object.key)).toString(
+        'base64',
+      );
+      if (object.solicitudId)
+        attachments.push({
+          id: object.id,
+          solicitudId: object.solicitudId,
+          creadoEn: object.creadoEn.toISOString(),
+          tipoContenido: object.tipoContenido,
+          contenidoBase64,
+        });
+      else
+        snapshot.data.avatar = {
+          tipoContenido: object.tipoContenido,
+          contenidoBase64,
+        };
+    }
+    snapshot.data.adjuntosPrivacidadPropios = attachments;
+  }
+  /**
+   * The export of the authenticated owner. `check` decides, inside the
+   * snapshot and again after the private objects were read, whether the
+   * session is still valid and recently confirmed.
+   */
+  async ofOwner(
+    accountId: string,
+    requestId: string,
+    check: (
+      tx: PoolClient,
+      at: Date,
+    ) => Promise<
+      'OK' | 'AUTHENTICATION_REQUIRED' | 'REAUTHENTICATION_REQUIRED'
+    >,
+    clock = () => new Date(),
+  ) {
+    requireUuid(accountId);
+    const context = {
+      tipo: 'JUGADOR' as const,
+      actorId: accountId,
+      requestId,
+    };
+    const snapshot = await this.runner.runSnapshot(context, async (tx) => {
+      await tx.query("SET LOCAL TIME ZONE 'UTC'");
+      const at = clock();
+      const verdict = await check(tx, at);
+      if (verdict !== 'OK') return verdict;
+      return { at, ...(await this.collect(tx, accountId, at)) };
+    });
+    if (typeof snapshot === 'string')
+      return { kind: 'rejected' as const, code: snapshot };
+    await this.inline(snapshot);
+    const after = await this.runner.read((tx) => check(tx, clock()));
+    if (after !== 'OK') return { kind: 'rejected' as const, code: after };
+    return { kind: 'exported' as const, at: snapshot.at, data: snapshot.data };
+  }
   async ofCase(admin: VerifiedAdmin, caseId: string, clock = () => new Date()) {
     requireUuid(caseId);
     const context = {
@@ -61,98 +201,11 @@ export class PersonalExport {
         id,
       ]);
       const at = await authorizePrivacyAdministrator(tx, admin, clock);
-      const profile = await new PostgresPlayerProfileRepository().getOwned(
-          tx,
-          id,
-        ),
-        state = await new PostgresPlayerAccountStateRepository().getOwned(
-          tx,
-          id,
-          at,
-        ),
-        facts = await new PostgresEconomyReadRepository().getOwned(tx, id);
-      if (!profile || !state || !facts)
-        throw new PrivacyOperationError('EXPORT_INCONSISTENT');
-      const economy = projectEconomy({
-          state: facts.estadoJugador,
-          reserved: facts.reservadas ? 1 : 0,
-          at,
-        }),
-        progress = summarizeProgress({
-          ...facts,
-          path: await new GameContentRepository().findLearningPath(tx, id),
-        });
-      if (!economy.ok || !progress.ok)
-        throw new PrivacyOperationError('EXPORT_INCONSISTENT');
-      const data: Record<string, unknown> = {
-        versionFormato: '1.0',
-        generadoEn: at.toISOString(),
-        usuario: projectUserProfile(profile, state),
-        economia: economy.economy,
-        progreso: progress.progress,
-        ...(await exportOwnHistory(tx, id)),
-        cartas: await all((after: { cardId: string } | undefined) =>
-          new PostgresCollectionReadRepository().listOwned(tx, id, 100, after),
-        ),
-        movimientosGemas: (
-          await all((after: { movementId: string } | undefined) =>
-            new PostgresEconomyReadRepository().movementsOwned(
-              tx,
-              id,
-              100,
-              after,
-            ),
-          )
-        ).map((row) => {
-          const v = describeGemMovement(row);
-          if (!v.ok) throw new PrivacyOperationError('EXPORT_INCONSISTENT');
-          return v.movement;
-        }),
-        aceptaciones: (
-          await tx.query(
-            `SELECT a.id,a.cuenta_id AS "usuarioId",a.aceptada_en AS "aceptadaEn",a.ip::text AS ip,a.terminos_version_id AS "terminosVersionId",a.aviso_version_id AS "avisoVersionId",a.acepta_terminos AS "aceptaTerminos",a.reconoce_aviso_presentado AS "reconoceAvisoPresentado",ARRAY(SELECT finalidad_codigo FROM criterika.aceptacion_finalidades WHERE aceptacion_id=a.id ORDER BY finalidad_codigo) AS "consienteFinalidadesIds" FROM criterika.aceptaciones_legales a WHERE a.cuenta_id=$1 ORDER BY aceptada_en,id`,
-            [id],
-          )
-        ).rows,
-        avatar: null,
-        adjuntosPrivacidadPropios: [],
-      };
-      const binaries = (
-        await tx.query<{
-          id: string;
-          solicitudId: string | null;
-          creadoEn: Date;
-          tipoContenido: string;
-          key: string;
-        }>(
-          `SELECT a.id,s.id AS "solicitudId",ap.aportado_en AS "creadoEn",a.tipo_contenido AS "tipoContenido",a.clave_objeto AS key FROM criterika.archivos a JOIN criterika.adjuntos_privacidad ap ON ap.archivo_id=a.id JOIN criterika.solicitudes_privacidad s ON s.id=ap.solicitud_id WHERE s.titular_cuenta_id=$1 AND a.propietario_cuenta_id=$1 AND a.estado='ACTIVO'
-    UNION ALL SELECT a.id,NULL,a.creado_en,a.tipo_contenido,a.clave_objeto FROM criterika.archivos a JOIN criterika.cuentas c ON c.avatar_archivo_id=a.id WHERE c.id=$1 AND a.propietario_cuenta_id=$1 AND a.estado='ACTIVO'`,
-          [id],
-        )
-      ).rows;
+      const collected = await this.collect(tx, id, at);
       await authorizePrivacyAdministrator(tx, admin, clock);
-      return { id, data, binaries };
+      return { id, ...collected };
     });
-    const attachments = [];
-    for (const object of snapshot.binaries) {
-      const contenidoBase64 = (await this.objects.read(object.key)).toString(
-        'base64',
-      );
-      if (object.solicitudId)
-        attachments.push({
-          id: object.id,
-          solicitudId: object.solicitudId,
-          creadoEn: object.creadoEn.toISOString(),
-          tipoContenido: object.tipoContenido,
-          contenidoBase64,
-        });
-      else
-        snapshot.data.avatar = {
-          tipoContenido: object.tipoContenido,
-          contenidoBase64,
-        };
-    }
-    snapshot.data.adjuntosPrivacidadPropios = attachments;
+    await this.inline(snapshot);
     // Revalidate after external storage without keeping a SQL transaction open there.
     await this.runner.run(context, async (tx: PoolClient) => {
       await authorizePrivacyAdministrator(tx, admin, clock);

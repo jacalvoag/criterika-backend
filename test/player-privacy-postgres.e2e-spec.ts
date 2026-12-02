@@ -308,5 +308,40 @@ describe.skipIf(!integrationEnabled)(
       );
       expect(await count()).toBe(before);
     });
+
+    it('exportación propia: 401 sin sesión, 403 sin identidad reciente y 200 con descarga privada del propietario', async () => {
+      const route = '/api/v1/me/privacy/export';
+      const anonymous = await request(server()).get(route);
+      expectProblem(anonymous, 401, 'AUTHENTICATION_REQUIRED');
+      await operator.query(
+        'UPDATE criterika.sesiones SET identidad_confirmada_en=NULL WHERE cuenta_id=$1',
+        [PLAYER],
+      );
+      const stale = await request(server())
+        .get(route)
+        .set('Authorization', `Bearer ${token}`);
+      expectProblem(stale, 403, 'REAUTHENTICATION_REQUIRED');
+      expect(stale.text).not.toContain('Nombre corregido');
+      await operator.query(
+        'UPDATE criterika.sesiones SET identidad_confirmada_en=now() WHERE cuenta_id=$1',
+        [PLAYER],
+      );
+      const ok = await request(server())
+        .get(route)
+        .set('Authorization', `Bearer ${token}`);
+      expect(ok.status).toBe(200);
+      expect(ok.headers['content-type']).toMatch(/^application\/json/);
+      expect(ok.headers['cache-control']).toBe('no-store');
+      expect(ok.headers['content-disposition']).toMatch(
+        /^attachment; filename="criterika-datos-\d{4}-\d{2}-\d{2}\.json"$/,
+      );
+      expect(ok.headers['x-request-id']).toBeTruthy();
+      expect(JSON.stringify(ok.body)).toContain(PLAYER);
+      expect(JSON.stringify(ok.body)).not.toContain(OTHER);
+      const other = await request(server())
+        .get(route)
+        .set('Authorization', `Bearer ${otherToken}`);
+      expectProblem(other, 403, 'REAUTHENTICATION_REQUIRED');
+    });
   },
 );
