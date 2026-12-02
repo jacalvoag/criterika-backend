@@ -13,6 +13,12 @@ import type {
 
 /** Route of the idempotency scope; the owner is always the verified account. */
 export const PRIVACY_REQUESTS_ROUTE = '/api/v1/me/privacy/requests';
+export const DELETION_REQUESTS_ROUTE = '/api/v1/me/deletion-requests';
+const DELETION_DESCRIPTION =
+  'Confirmación de cancelación total de la cuenta desde la aplicación.';
+export const DELETION_RECEIPT_MESSAGE =
+  'Tu cuenta quedó restringida y tus sesiones se cerraron. La eliminación no es inmediata: una persona revisará la solicitud y, si no hay una retención aplicable, la supresión se ejecutará después. El estado se consulta por el canal externo verificado.';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CURSOR_VERSION = 1;
 
@@ -24,7 +30,8 @@ export type PrivacyRejectionCode =
   | 'IDEMPOTENCY_KEY_REUSED'
   | 'REQUEST_IN_PROGRESS'
   | 'STATE_CONFLICT'
-  | 'PRIVACY_REQUEST_PENDING';
+  | 'PRIVACY_REQUEST_PENDING'
+  | 'REAUTHENTICATION_REQUIRED';
 type Rejected = { kind: 'rejected'; code: PrivacyRejectionCode };
 
 export interface PlayerPrivacyDependencies {
@@ -47,7 +54,18 @@ export interface PlayerPrivacyDependencies {
       sessionId: string,
       at: Date,
     ): Promise<boolean>;
+    hasRecentConfirmation(
+      tx: PoolClient,
+      accountId: string,
+      sessionId: string,
+      at: Date,
+    ): Promise<boolean>;
   };
+  restrictForCancellation(
+    tx: PoolClient,
+    accountId: string,
+    at: Date,
+  ): Promise<void>;
   idempotency: {
     claim(
       client: PoolClient,
@@ -258,6 +276,73 @@ export class PlayerPrivacyService {
     );
   }
 
+  /**
+   * The owner's confirmed cancellation: one transaction opens the CANCELACION
+   * case, restricts the account, revokes every session (the current one too)
+   * and cancels the active attempt. Nothing is erased here: the case follows
+   * the usual review, hold and erasure processes. The session that confirms
+   * dies in the same transaction, so the stored answer is the only way to
+   * replay it and the final session check is skipped.
+   */
+  async requestDeletion(
+    player: VerifiedPlayer,
+    input: { key: string; requestId: string },
+  ): Promise<
+    | {
+        kind: 'created';
+        receipt: {
+          solicitud: PrivacyReceiptView;
+          cuentaRestringida: true;
+          sesionesRevocadas: true;
+          mensaje: string;
+        };
+        replayed: boolean;
+      }
+    | Rejected
+  > {
+    return this.idempotent(
+      player,
+      DELETION_REQUESTS_ROUTE,
+      input,
+      { confirmarEliminacion: true },
+      async (tx) => {
+        const at = this.clock();
+        const created = await this.d.cases.createOwned(
+          tx,
+          player.accountId,
+          {
+            type: 'CANCELACION',
+            scope: 'TODOS_MIS_DATOS',
+            description: DELETION_DESCRIPTION,
+            rectifications: [],
+            purposes: [],
+          },
+          at,
+        );
+        if (!created.ok) throw new Rejection('PRIVACY_REQUEST_PENDING');
+        await this.d.restrictForCancellation(tx, player.accountId, at);
+        return {
+          status: 202,
+          body: {
+            solicitud: created.receipt,
+            cuentaRestringida: true,
+            sesionesRevocadas: true,
+            mensaje: DELETION_RECEIPT_MESSAGE,
+          },
+        };
+      },
+      { recentIdentity: true, revokesSession: true },
+    ).then((r) =>
+      r.kind === 'done'
+        ? {
+            kind: 'created' as const,
+            receipt: r.body as never,
+            replayed: r.replayed,
+          }
+        : r,
+    );
+  }
+
   async addMessage(
     player: VerifiedPlayer,
     input: { caseId: string; message: string; key: string; requestId: string },
@@ -309,6 +394,7 @@ export class PlayerPrivacyService {
     input: { key: string; requestId: string },
     body: unknown,
     effect: (tx: PoolClient) => Promise<{ status: number; body: object }>,
+    options: { recentIdentity?: boolean; revokesSession?: boolean } = {},
   ): Promise<{ kind: 'done'; body: unknown; replayed: boolean } | Rejected> {
     try {
       return await this.d.runner.run(
@@ -347,8 +433,18 @@ export class PlayerPrivacyService {
           if (claim.kind === 'IN_PROGRESS')
             throw new Rejection('REQUEST_IN_PROGRESS');
           if (claim.kind === 'EXPIRED') throw new Rejection('STATE_CONFLICT');
+          if (
+            options.recentIdentity &&
+            !(await this.d.management.hasRecentConfirmation(
+              tx,
+              player.accountId,
+              player.sessionId,
+              this.clock(),
+            ))
+          )
+            throw new Rejection('REAUTHENTICATION_REQUIRED');
           const result = await effect(tx);
-          if (!(await this.active(tx, player)))
+          if (!options.revokesSession && !(await this.active(tx, player)))
             throw new Rejection('AUTHENTICATION_REQUIRED');
           await this.d.idempotency.confirm(
             tx,

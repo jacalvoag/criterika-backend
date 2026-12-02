@@ -12,6 +12,7 @@ import { seedTaskStates } from '../database/tests/helpers/task-states.fixture.js
 const integrationEnabled = process.env['PRIVACY_HTTP_TEST'] === '1';
 const PLAYER = '00000000-0000-4000-8000-000000000011';
 const OTHER = '00000000-0000-4000-8000-000000000012';
+const LEAVING = '00000000-0000-4000-8000-000000000010';
 const NOTICE = '00000000-0000-4000-8000-000000000102';
 const body = {
   tipo: 'RECTIFICACION',
@@ -342,6 +343,102 @@ describe.skipIf(!integrationEnabled)(
         .get(route)
         .set('Authorization', `Bearer ${otherToken}`);
       expectProblem(other, 403, 'REAUTHENTICATION_REQUIRED');
+    });
+
+    it('eliminación de cuenta: exige identidad reciente, restringe, revoca sesiones y no borra nada', async () => {
+      const route = '/api/v1/me/deletion-requests';
+      const leaving = (await issue(LEAVING)).accessToken;
+      const post = (payload: unknown, key = randomUUID(), t = leaving) =>
+        request(server())
+          .post(route)
+          .set('Authorization', `Bearer ${t}`)
+          .set('Idempotency-Key', key)
+          .send(payload as object);
+      expectProblem(
+        await request(server())
+          .post(route)
+          .send({ confirmarEliminacion: true }),
+        401,
+        'AUTHENTICATION_REQUIRED',
+      );
+      await operator.query(
+        'UPDATE criterika.sesiones SET identidad_confirmada_en=NULL WHERE cuenta_id=$1',
+        [LEAVING],
+      );
+      const before = await count();
+      expectProblem(
+        await post({ confirmarEliminacion: true }),
+        403,
+        'REAUTHENTICATION_REQUIRED',
+      );
+      expect(await count()).toBe(before);
+      await operator.query(
+        'UPDATE criterika.sesiones SET identidad_confirmada_en=now() WHERE cuenta_id=$1',
+        [LEAVING],
+      );
+      for (const bad of [
+        {},
+        { confirmarEliminacion: false },
+        { confirmarEliminacion: true, otro: 1 },
+      ])
+        expectProblem(await post(bad), 422, 'VALIDATION_FAILED');
+      expect(await count()).toBe(before);
+      const key = randomUUID();
+      const ok = await post({ confirmarEliminacion: true }, key);
+      expect(ok.status).toBe(202);
+      expect(ok.headers['cache-control']).toBe('no-store');
+      expect(ok.headers['idempotency-replayed']).toBe('false');
+      expect(ok.body).toMatchObject({
+        cuentaRestringida: true,
+        sesionesRevocadas: true,
+        solicitud: { estado: expect.any(String) },
+      });
+      expect(ok.body.mensaje).toMatch(/no es inmediata/);
+      expect(await count()).toBe(before + 1);
+      const { rows } = await operator.query(
+        `SELECT c.situacion_operativa,
+                (SELECT count(*)::int FROM criterika.sesiones s WHERE s.cuenta_id=c.id AND s.revocada_en IS NULL) AS vivas,
+                (SELECT count(*)::int FROM criterika.solicitudes_privacidad p WHERE p.titular_cuenta_id=c.id AND p.tipo='CANCELACION' AND p.alcance='TODOS_MIS_DATOS' AND p.estado<>'COMPLETADA') AS abiertas,
+                (SELECT count(*)::int FROM control_sql.trabajos_eliminacion t WHERE t.cuenta_id=c.id) AS trabajos
+           FROM criterika.cuentas c WHERE c.id=$1`,
+        [LEAVING],
+      );
+      expect(rows[0]).toEqual({
+        situacion_operativa: 'CANCELACION_EN_PROCESO',
+        vivas: 0,
+        abiertas: 1,
+        trabajos: 0,
+      });
+      expectProblem(
+        await post({ confirmarEliminacion: true }, key),
+        401,
+        'AUTHENTICATION_REQUIRED',
+      );
+      expect(await count()).toBe(before + 1);
+    });
+
+    it('eliminación de cuenta: con una cancelación total ya abierta responde 409 y no cambia la cuenta', async () => {
+      await operator.query(
+        'UPDATE criterika.sesiones SET identidad_confirmada_en=now() WHERE cuenta_id=$1',
+        [OTHER],
+      );
+      const before = await count();
+      expectProblem(
+        await request(server())
+          .post('/api/v1/me/deletion-requests')
+          .set('Authorization', `Bearer ${otherToken}`)
+          .set('Idempotency-Key', randomUUID())
+          .send({ confirmarEliminacion: true }),
+        409,
+        'PRIVACY_REQUEST_PENDING',
+      );
+      expect(await count()).toBe(before);
+      const { rows } = await operator.query(
+        `SELECT situacion_operativa,(SELECT count(*)::int FROM criterika.sesiones s WHERE s.cuenta_id=c.id AND s.revocada_en IS NULL) AS vivas FROM criterika.cuentas c WHERE id=$1`,
+        [OTHER],
+      );
+      expect(rows[0].situacion_operativa).toBe('HABILITADA');
+      expect(rows[0].vivas).toBeGreaterThan(0);
     });
   },
 );

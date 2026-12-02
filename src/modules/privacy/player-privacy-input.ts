@@ -212,3 +212,31 @@ export function parsePrivacyMessageInput(body: unknown): ParseResult<string> {
     ? { ok: false, code: 'VALIDATION_FAILED', errors }
     : { ok: true, value: message };
 }
+
+/** Body of POST /me/deletion-requests: only the explicit confirmation, always true. */
+export function parseDeletionInput(body: unknown): ParseResult<true> {
+  if (!isRecord(body)) return { ok: false, code: 'INVALID_REQUEST' };
+  const errors: FieldError[] = [];
+  for (const key of Object.keys(body))
+    if (key !== 'confirmarEliminacion')
+      errors.push({
+        path: key,
+        code: 'UNKNOWN_FIELD',
+        message: MESSAGES['UNKNOWN_FIELD'],
+      });
+  if (!('confirmarEliminacion' in body))
+    errors.push({
+      path: 'confirmarEliminacion',
+      code: 'REQUIRED',
+      message: MESSAGES['REQUIRED'],
+    });
+  else if (body['confirmarEliminacion'] !== true)
+    errors.push({
+      path: 'confirmarEliminacion',
+      code: 'INVALID_VALUE',
+      message: MESSAGES['INVALID_VALUE'],
+    });
+  return errors.length
+    ? { ok: false, code: 'VALIDATION_FAILED', errors }
+    : { ok: true, value: true };
+}

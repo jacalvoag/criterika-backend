@@ -1,3 +1,4 @@
+import { restrictAccountForCancellation } from '../../src/operations/privacy/privacy-cases.js';
 import { randomUUID } from 'node:crypto';
 import { IdempotencyStore } from '../../src/database/idempotency-store.js';
 import { RegistrationTransactionLocks } from '../../src/infrastructure/registration/registration-transaction-locks.js';
@@ -43,6 +44,7 @@ const own = new PlayerPrivacyService({
   management: new PostgresSessionManagementRepository(),
   idempotency: new IdempotencyStore(Buffer.alloc(32, 7), Buffer.alloc(32, 8)),
   cases: new PostgresPlayerPrivacyRepository(),
+  restrictForCancellation: restrictAccountForCancellation,
 });
 const body = {
   nombreSolicitante: 'Persona Solicitante',

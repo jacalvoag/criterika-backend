@@ -568,21 +568,16 @@ export async function releaseExpiredHolds(
   return closed;
 }
 /**
- * Restricts the account and enqueues its erasure. The operator inserts the job
- * with the maintenance role; the API role has no privilege on the queue, so
- * the administrative API (`through: 'API'`) enqueues with the definer function
- * `criterika.encolar_eliminacion_cuenta`, which re-checks the case, the hold
- * and the restriction of the account, and records the erasure control, before
- * it inserts anything.
+ * Restricts the account for its cancellation: no ordinary use, every session
+ * revoked and the active attempt cancelled without consumption. Shared by the
+ * owner's confirmation and by the enqueueing of the resolved request; it
+ * repeats harmlessly on an account that is already restricted.
  */
-export async function enqueueCancellation(
+export async function restrictAccountForCancellation(
   tx: PoolClient,
   accountId: string,
-  requestId: string | null,
   at: Date,
-  through: 'MAINTENANCE' | 'API' = 'MAINTENANCE',
 ) {
-  await assertErasureAllowed(tx, accountId, at);
   const account = (
     await tx.query(
       "SELECT id FROM criterika.cuentas WHERE id=$1 AND rol='JUGADOR' FOR UPDATE",
@@ -607,6 +602,24 @@ export async function enqueueCancellation(
       motivoFinalizacion: 'PRIVACIDAD',
       finalizadoEn: at,
     });
+}
+/**
+ * Restricts the account and enqueues its erasure. The operator inserts the job
+ * with the maintenance role; the API role has no privilege on the queue, so
+ * the administrative API (`through: 'API'`) enqueues with the definer function
+ * `criterika.encolar_eliminacion_cuenta`, which re-checks the case, the hold
+ * and the restriction of the account, and records the erasure control, before
+ * it inserts anything.
+ */
+export async function enqueueCancellation(
+  tx: PoolClient,
+  accountId: string,
+  requestId: string | null,
+  at: Date,
+  through: 'MAINTENANCE' | 'API' = 'MAINTENANCE',
+) {
+  await assertErasureAllowed(tx, accountId, at);
+  await restrictAccountForCancellation(tx, accountId, at);
   if (through === 'MAINTENANCE') {
     const control = randomUUID();
     await tx.query(

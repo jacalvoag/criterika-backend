@@ -28,6 +28,8 @@ import {
   PlayerPrivacyHttpController,
   PrivacyHelpHttpController,
 } from './player-privacy-http.controller.js';
+import { restrictAccountForCancellation } from '../../operations/privacy/privacy-cases.js';
+import { PlayerDeletionHttpController } from './player-deletion-http.controller.js';
 import { PlayerPersonalExportHttpController } from './player-personal-export-http.controller.js';
 import { PlayerPersonalExportService } from './player-personal-export.service.js';
 import { PlayerPrivacyService } from './player-privacy.service.js';
@@ -66,6 +68,7 @@ import { PostgresPrivacyIntakeRepository } from './repositories/privacy-intake.r
     PrivacyHelpHttpController,
     PlayerPrivacyHttpController,
     PlayerPersonalExportHttpController,
+    PlayerDeletionHttpController,
     PrivacyIntakeHttpController,
     ExternalPrivacyHttpController,
   ],
@@ -215,7 +218,14 @@ import { PostgresPrivacyIntakeRepository } from './repositories/privacy-intake.r
         management: PostgresSessionManagementRepository,
         idempotency: IdempotencyStore,
         cases: PostgresPlayerPrivacyRepository,
-      ) => new PlayerPrivacyService({ runner, management, idempotency, cases }),
+      ) =>
+        new PlayerPrivacyService({
+          runner,
+          management,
+          idempotency,
+          cases,
+          restrictForCancellation: restrictAccountForCancellation,
+        }),
     },
   ],
 })
