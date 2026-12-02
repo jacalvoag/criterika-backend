@@ -42,6 +42,7 @@ import {
   parseAdminPlayerQuery,
   parseProgressCorrection,
   parseSensitiveAccess,
+  parseLegalAcceptanceAccess,
   type AdjustmentFields,
 } from './admin-player-request.js';
 import {
@@ -156,6 +157,33 @@ export class AdminPlayerHttpController {
       response,
       requestId,
       await this.service.accessPersonalData(admin, {
+        ...pre,
+        requestId,
+        fields: fields.value,
+      }),
+    );
+  }
+
+  @Post(':playerId/legal-acceptance-accesses')
+  @RegistrationRateLimited('admin_player_legal_acceptance_access')
+  @RequireSensitiveAdminPermission('ADMIN_MANAGE')
+  async legalAcceptances(
+    @CurrentAdmin() admin: VerifiedAdmin,
+    @Req() request: Request,
+    @Res() response: Response,
+    @Param('playerId') playerId: string,
+    @Headers('idempotency-key') key: unknown,
+    @Body() body: unknown,
+  ) {
+    const requestId = beginAdminResponse(response);
+    const pre = this.pre(request, response, requestId, playerId, key);
+    if (!pre) return;
+    const fields = parseLegalAcceptanceAccess(body);
+    if (!fields.ok) return this.problem(response, requestId, fields.reason);
+    return this.answer(
+      response,
+      requestId,
+      await this.service.accessLegalAcceptances(admin, {
         ...pre,
         requestId,
         fields: fields.value,

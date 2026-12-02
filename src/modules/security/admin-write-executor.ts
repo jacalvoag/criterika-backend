@@ -8,6 +8,7 @@ import type { SessionIdentity } from './repositories/session-access.repository.j
 
 /** Business and protocol rejections an administrative write can end with. */
 export type AdminWriteRejectionCode =
+  | 'INVALID_CURSOR'
   | 'AUTHENTICATION_REQUIRED'
   | 'RESOURCE_NOT_FOUND'
   | 'VERSION_CONFLICT'

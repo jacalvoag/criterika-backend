@@ -43,6 +43,7 @@ export type AdminProblemCode = keyof typeof ADMIN_PROBLEM_STATUS;
 
 // A rejection of the write executor must always have an HTTP mapping.
 const _covered: Record<AdminWriteRejectionCode, true> = {
+  INVALID_CURSOR: true,
   AUTHENTICATION_REQUIRED: true,
   RESOURCE_NOT_FOUND: true,
   VERSION_CONFLICT: true,

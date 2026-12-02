@@ -105,7 +105,10 @@ export function reference(
   return { ok: true, value: value.toLowerCase() };
 }
 
-export function onlyKeys(body: Record<string, unknown>, allowed: readonly string[]) {
+export function onlyKeys(
+  body: Record<string, unknown>,
+  allowed: readonly string[],
+) {
   return Object.keys(body).every((key) => allowed.includes(key));
 }
 
@@ -132,6 +135,52 @@ export function parseSensitiveAccess(
   return {
     ok: true,
     value: { motivo: motivo.value, solicitudPrivacidadId: solicitud.value },
+  };
+}
+
+export interface LegalAcceptanceAccessFields extends SensitiveAccessFields {
+  limit: number;
+  cursor: string | undefined;
+}
+
+/** Pagination is in the body, so a reason or privacy reference never travels in the URL. */
+export function parseLegalAcceptanceAccess(
+  body: unknown,
+): AdminParsed<LegalAcceptanceAccessFields> {
+  if (
+    !isPlainObject(body) ||
+    !onlyKeys(body, ['motivo', 'solicitudPrivacidadId', 'limit', 'cursor'])
+  )
+    return { ok: false, reason: 'INVALID_REQUEST' };
+  const access = parseSensitiveAccess({
+    motivo: body.motivo,
+    solicitudPrivacidadId: body.solicitudPrivacidadId,
+  });
+  if (!Object.hasOwn(body, 'solicitudPrivacidadId'))
+    return { ok: false, reason: 'INVALID_REQUEST' };
+  if (!access.ok) return access;
+  const limit = body.limit === undefined ? 20 : body.limit;
+  if (
+    typeof limit !== 'number' ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 100
+  )
+    return { ok: false, reason: 'VALIDATION_FAILED' };
+  if (
+    body.cursor !== undefined &&
+    (typeof body.cursor !== 'string' ||
+      body.cursor.length < 1 ||
+      body.cursor.length > 512)
+  )
+    return { ok: false, reason: 'INVALID_REQUEST' };
+  return {
+    ok: true,
+    value: {
+      ...access.value,
+      limit,
+      cursor: body.cursor as string | undefined,
+    },
   };
 }
 

@@ -103,6 +103,7 @@ export type RateLimitedOperation =
   | 'admin_player_detail'
   | 'admin_player_gem_movements'
   | 'admin_player_personal_access'
+  | 'admin_player_legal_acceptance_access'
   | 'admin_player_gem_adjust'
   | 'admin_player_xp_adjust'
   | 'admin_player_life_adjust'

@@ -1,3 +1,4 @@
+import { PostgresAdminLegalAcceptanceRepository } from '../accounts/repositories/admin-legal-acceptance.repository.js';
 import { Module, type DynamicModule, type Provider } from '@nestjs/common';
 import { PublicRegistrationIdempotency } from '../../database/public-registration-idempotency.js';
 import { RegistrationPasswords } from '../../infrastructure/registration/registration-crypto.js';
@@ -460,6 +461,7 @@ export class RegistrationHttpModule {
             PostgresPlayerProfileRepository,
             PostgresPlayerAccountStateRepository,
             REGISTRATION_SETTINGS,
+            RegistrationLegalService,
           ],
           useFactory: (
             runner: TransactionRunner,
@@ -472,6 +474,7 @@ export class RegistrationHttpModule {
             profiles: PostgresPlayerProfileRepository,
             states: PostgresPlayerAccountStateRepository,
             settings: RegistrationSettings,
+            legal: RegistrationLegalService,
           ) => {
             const rewards = new GameEconomyRepository();
             const game = new GameplayRepository();
@@ -484,6 +487,13 @@ export class RegistrationHttpModule {
                 sessions,
                 idempotency,
               }),
+              acceptances: new PostgresAdminLegalAcceptanceRepository(
+                new PostgresLegalAcceptanceRepository(legal),
+              ),
+              acceptanceCursors: new AdminPageCursor(
+                settings.idempotencyHmac,
+                'player-legal-acceptances',
+              ),
               players,
               writes,
               economy,

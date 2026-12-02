@@ -6422,6 +6422,72 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
       x-required-permission: ADMIN_MANAGE
+  /admin/players/{playerId}/legal-acceptance-accesses:
+    post:
+      operationId: accessPlayerLegalAcceptances
+      tags:
+      - Jugadores administrativos
+      summary: Consultar historial de aceptaciones legales con motivo auditado
+      description: 'Consulta paginada de evidencia original: versiones publicadas aceptadas, IP registrada y finalidades de ese aviso.
+        Motivo, cursor y solicitud relacionada se envían en el cuerpo. Cada página registra ACCESO_DATOS_PERSONALES para el titular.
+        Cursor firmado vinculado al administrador y jugador; no admite cursores de otra consulta. Solo lectura del historial.
+        Requiere identidad reciente, Idempotency-Key y permiso ADMIN_MANAGE. Lectura, auditoría y respuesta idempotente se confirman en una transacción.
+        No devuelve credenciales ni utiliza las versiones vigentes como sustituto de las históricas.'
+      x-history-order: aceptadaEn DESC, id DESC
+      x-roles:
+      - ADMINISTRADOR
+      x-recent-authentication-seconds: 300
+      x-audit-required: true
+      parameters:
+      - name: playerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LegalAcceptanceAccessInput'
+            example:
+              motivo: Ejemplo de revisión
+              solicitudPrivacidadId: 00000000-0000-4000-8000-000000001013
+      responses:
+        '200':
+          description: Consultar historial de aceptaciones legales con motivo auditado.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminLegalAcceptances'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      x-required-permission: ADMIN_MANAGE
   /admin/players/{playerId}/gem-movements:
     get:
       operationId: listPlayerGemMovements
@@ -12434,6 +12500,127 @@ components:
       - jugador
       - economia
       - progreso
+    AcceptedLegalDocument:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: string
+        publicadoEn:
+          type: string
+          format: date-time
+        sha256:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+      required: [id, version, publicadoEn, sha256]
+    AdminLegalAcceptance:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        usuarioId:
+          type: string
+          format: uuid
+        aceptadaEn:
+          type: string
+          format: date-time
+          description: Instante UTC RFC 3339, con sufijo Z.
+        ip:
+          anyOf:
+          - type: string
+            minLength: 3
+            maxLength: 45
+          - type: 'null'
+          description: IP obtenida de conexión confiable; null después de su depuración conforme a retención.
+        terminosVersionId:
+          type: string
+          format: uuid
+        avisoVersionId:
+          type: string
+          format: uuid
+        aceptaTerminos:
+          type: boolean
+          const: true
+        reconoceAvisoPresentado:
+          type: boolean
+          const: true
+        consienteFinalidadesIds:
+          type: array
+          items:
+            type: string
+          minItems: 1
+          maxItems: 30
+        terminos:
+          $ref: '#/components/schemas/AcceptedLegalDocument'
+        aviso:
+          $ref: '#/components/schemas/AcceptedLegalDocument'
+        finalidades:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              codigo:
+                type: string
+              descripcion:
+                type: string
+            required: [codigo, descripcion]
+      required:
+      - id
+      - usuarioId
+      - aceptadaEn
+      - ip
+      - terminosVersionId
+      - avisoVersionId
+      - aceptaTerminos
+      - reconoceAvisoPresentado
+      - consienteFinalidadesIds
+      - terminos
+      - aviso
+      - finalidades
+    AdminLegalAcceptances:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/AdminLegalAcceptance'
+        nextCursor:
+          anyOf:
+          - type: string
+            maxLength: 512
+          - type: 'null'
+      required: [items, nextCursor]
+    LegalAcceptanceAccessInput:
+      type: object
+      additionalProperties: false
+      properties:
+        motivo:
+          type: string
+          minLength: 10
+          maxLength: 500
+        solicitudPrivacidadId:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+        cursor:
+          type: string
+          minLength: 1
+          maxLength: 512
+      required: [motivo, solicitudPrivacidadId]
     SensitiveAccessInput:
       type: object
       additionalProperties: false
