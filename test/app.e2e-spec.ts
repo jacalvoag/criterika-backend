@@ -20,6 +20,24 @@ import { TransactionRunner } from '../src/database/transaction-runner.js';
 import { SecurityMailProtection } from '../src/infrastructure/registration/security-mail-protection.js';
 import { REGISTRATION_SETTINGS } from '../src/infrastructure/registration/registration-infrastructure.module.js';
 import { RegistrationCommands } from '../src/modules/auth/registration-commands.js';
+import { ADMIN_ACCESS_TOKEN_KEY } from '../src/modules/security/admin-session-verifier.js';
+import type { PlayerAccessTokenKey } from '../src/modules/security/player-access-token.js';
+
+const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+
+const TEST_JWT = {
+  issuer: 'criterika-prueba',
+  playerAudience: 'criterika-jugador-prueba',
+  adminAudience: 'criterika-admin-prueba',
+  keyId: 'clave-prueba',
+} as const;
+
+const TEST_ADMIN_ACCESS_TOKEN_KEY: PlayerAccessTokenKey = {
+  publicKey,
+  issuer: TEST_JWT.issuer,
+  audience: TEST_JWT.adminAudience,
+  keyId: TEST_JWT.keyId,
+};
 
 @Module({
   providers: [
@@ -32,17 +50,15 @@ import { RegistrationCommands } from '../src/modules/auth/registration-commands.
     { provide: SecurityMailProtection, useValue: {} },
     {
       provide: RegistrationJwtSigner,
-      useValue: {
-        publicKey: generateKeyPairSync('rsa', { modulusLength: 2048 })
-          .publicKey,
-      },
+      useValue: { publicKey },
     },
     {
       provide: REGISTRATION_SETTINGS,
       useValue: {
-        jwtIssuer: 'i',
-        jwtAudience: 'a',
-        jwtKeyId: 'k',
+        jwtIssuer: TEST_JWT.issuer,
+        jwtAudience: TEST_JWT.playerAudience,
+        jwtAdminAudience: TEST_JWT.adminAudience,
+        jwtKeyId: TEST_JWT.keyId,
         idempotencyHmac: Buffer.alloc(32, 1),
         idempotencyEncryption: Buffer.alloc(32, 2),
       },
@@ -99,6 +115,8 @@ describe('AppController (e2e)', () => {
     })
       .overrideModule(RegistrationInfrastructureModule)
       .useModule(TestRegistrationInfrastructureModule)
+      .overrideProvider(ADMIN_ACCESS_TOKEN_KEY)
+      .useValue(TEST_ADMIN_ACCESS_TOKEN_KEY)
       .overrideProvider(POSTGRES_POOL)
       .useValue({
         query: vi.fn().mockResolvedValue({
@@ -118,6 +136,12 @@ describe('AppController (e2e)', () => {
 
     app = moduleFixture.createNestApplication();
     await app.init();
+  });
+
+  it('el verificador administrativo usa la clave y la audiencia administrativa de prueba', () => {
+    const key = app.get(ADMIN_ACCESS_TOKEN_KEY, { strict: false });
+    expect(key).toEqual(TEST_ADMIN_ACCESS_TOKEN_KEY);
+    expect(key.audience).not.toBe(TEST_JWT.playerAudience);
   });
 
   it('/ (GET)', () => {
